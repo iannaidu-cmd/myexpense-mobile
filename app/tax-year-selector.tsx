@@ -19,6 +19,7 @@ import {
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { safeBack } from "@/lib/navigation";
+import { filingSeason } from "@/lib/sarsDates";
 
 type TaxYear = {
   id: string;
@@ -40,8 +41,10 @@ const isLeapYear = (y: number) => (y % 4 === 0 && y % 100 !== 0) || y % 400 === 
 // (late-Feb through mid-Jul, and again late-Jan through Feb) when no
 // filing window was actually open for that year at all.
 function isFilingOpen(endYear: number, today: Date): boolean {
-  const filingStart = new Date(endYear, 6, 13); // 13 Jul
-  const filingEnd = new Date(endYear + 1, 0, 22, 23, 59, 59, 999); // 22 Jan, end of day
+  const season = filingSeason(endYear);
+  const filingStart = season.eFilingOpens;
+  const filingEnd = new Date(season.provisionalDeadline);
+  filingEnd.setHours(23, 59, 59, 999);
   return today >= filingStart && today <= filingEnd;
 }
 
@@ -69,7 +72,7 @@ const STATUS_BADGE: Record<
   { label: string; bg: string; text: string } | null
 > = {
   current: null, // shown in hero, not in list
-  filing: { label: "Filing open", bg: colour.warning + "38", text: colour.text },
+  filing: { label: "Filing open", bg: colour.text, text: colour.white },
   closed: { label: "Closed", bg: colour.surface2, text: colour.textSub },
 };
 
@@ -343,9 +346,7 @@ export default function TaxYearSelectorScreen() {
                   alignItems: "center",
                   paddingVertical: 14,
                   paddingHorizontal: space.lg,
-                  backgroundColor: isSelected
-                    ? colour.primary50
-                    : "transparent",
+                  backgroundColor: "transparent",
                   borderBottomWidth: i < TAX_YEARS.length - 1 ? 1 : 0,
                   borderBottomColor: colour.borderLight,
                 }}

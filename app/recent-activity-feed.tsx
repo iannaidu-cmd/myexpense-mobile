@@ -51,134 +51,21 @@ interface Activity {
   navTarget?: string;
 }
 
-const ACTIVITIES: Activity[] = [
-  {
-    id: 1,
-    type: "expense_added",
-    title: "Expense added",
-    subtitle: "Engen Fuel · Travel · R 650",
-    time: "09:14",
-    date: "Today",
-    amount: "R 650",
-    read: false,
-    navTarget: "ExpenseDetail",
-  },
-  {
-    id: 2,
-    type: "receipt_scanned",
-    title: "Receipt scanned",
-    subtitle: "Microsoft 365 · Software · OCR matched",
-    time: "09:02",
-    date: "Today",
-    amount: "R 330",
-    read: false,
-    navTarget: "ExpenseDetail",
-  },
-  {
-    id: 3,
-    type: "budget_alert",
-    title: "Budget alert",
-    subtitle: "Equipment category 92% used this month",
-    time: "08:30",
-    date: "Today",
-    read: false,
-    navTarget: "BudgetVsActual",
-  },
-  {
-    id: 4,
-    type: "expense_added",
-    title: "Expense added",
-    subtitle: "Home Office Rent · R 1,200",
-    time: "17:45",
-    date: "Yesterday",
-    amount: "R 1,200",
-    read: true,
-    navTarget: "ExpenseDetail",
-  },
-  {
-    id: 5,
-    type: "report_generated",
-    title: "Monthly report ready",
-    subtitle: "February 2025 — 28 expenses captured",
-    time: "00:01",
-    date: "Yesterday",
-    read: true,
-    navTarget: "ReportsHome",
-  },
-  {
-    id: 6,
-    type: "deadline",
-    title: "SARS deadline reminder",
-    subtitle: "ITR12 filing period opens in 47 days",
-    time: "08:00",
-    date: "14 Mar",
-    read: true,
-    navTarget: "TaxSummary",
-  },
-  {
-    id: 7,
-    type: "expense_added",
-    title: "Expense added",
-    subtitle: "Business Lunch · Meals · R 480",
-    time: "13:22",
-    date: "14 Mar",
-    amount: "R 480",
-    read: true,
-    navTarget: "ExpenseDetail",
-  },
-  {
-    id: 8,
-    type: "export",
-    title: "Export completed",
-    subtitle: "ITR12 Summary PDF downloaded",
-    time: "11:10",
-    date: "13 Mar",
-    read: true,
-    navTarget: "ReportsHome",
-  },
-  {
-    id: 9,
-    type: "receipt_scanned",
-    title: "Receipt scanned",
-    subtitle: "Takealot · Equipment · R 1,499",
-    time: "10:05",
-    date: "12 Mar",
-    amount: "R 1,499",
-    read: true,
-    navTarget: "ExpenseDetail",
-  },
-  {
-    id: 10,
-    type: "budget_alert",
-    title: "Budget exceeded",
-    subtitle: "Travel category went R 200 over budget",
-    time: "09:00",
-    date: "10 Mar",
-    read: true,
-    navTarget: "BudgetVsActual",
-  },
-  {
-    id: 11,
-    type: "login",
-    title: "Signed in",
-    subtitle: "Samsung Galaxy S24 · Cape Town",
-    time: "08:15",
-    date: "10 Mar",
-    read: true,
-  },
-];
+// Phase 2 scaffold: no activity source is wired up yet, so the feed stays
+// empty rather than showing made-up entries. Fill this from real records.
+const ACTIVITIES: Activity[] = [];
 
 const TYPE_META: Record<
   ActivityType,
   { icon: string; color: string; bg: string }
 > = {
-  expense_added:    { icon: "doc.fill",                      color: C.primary,  bg: C.primary50  },
-  receipt_scanned:  { icon: "camera.fill",                   color: C.brandTeal,  bg: C.brandTeal + "2E" },
-  report_generated: { icon: "chart.bar.fill",                color: C.textSub,    bg: C.surface2         },
-  deadline:         { icon: "calendar",                      color: C.warning,    bg: C.warningBg        },
-  budget_alert:     { icon: "exclamationmark.triangle.fill", color: C.danger,     bg: C.dangerBg         },
-  export:           { icon: "square.and.arrow.up.fill",      color: C.accentDeep, bg: C.primary100       },
-  login:            { icon: "lock.fill",                     color: C.textSub,  bg: C.surface2   },
+  expense_added:    { icon: "doc.fill",                      color: C.primary,  bg: "transparent"  },
+  receipt_scanned:  { icon: "camera.fill",                   color: C.brandTeal,  bg: "transparent" },
+  report_generated: { icon: "chart.bar.fill",                color: C.textSub,    bg: "transparent"         },
+  deadline:         { icon: "calendar",                      color: C.warning,    bg: "transparent"        },
+  budget_alert:     { icon: "exclamationmark.triangle.fill", color: C.danger,     bg: "transparent"         },
+  export:           { icon: "square.and.arrow.up.fill",      color: C.accentDeep, bg: "transparent"       },
+  login:            { icon: "lock.fill",                     color: C.textSub,  bg: "transparent"   },
 };
 
 function ActivityRow({
@@ -199,7 +86,7 @@ function ActivityRow({
         paddingVertical: 13,
         borderBottomWidth: 1,
         borderBottomColor: C.border,
-        backgroundColor: item.read ? C.white : C.primary50,
+        backgroundColor: C.white,
       }}
     >
       <View style={{ position: "relative", marginRight: 14 }}>
@@ -268,7 +155,7 @@ function ActivityRow({
             style={{
               marginTop: 6,
               alignSelf: "flex-start",
-              backgroundColor: C.primary50,
+              backgroundColor: C.white, borderWidth: 1, borderColor: C.border,
               borderRadius: 8,
               paddingHorizontal: 8,
               paddingVertical: 3,

@@ -98,9 +98,7 @@ function AuthField({
         borderWidth: focused ? 1.5 : 1,
         borderColor: focused ? colour.primary : colour.borderLight,
         ...Platform.select({
-          ios: focused
-            ? { shadowColor: colour.primary50, shadowOffset: { width: 0, height: 0 }, shadowOpacity: 1, shadowRadius: 4 }
-            : { shadowColor: "#000", shadowOffset: { width: 0, height: 1 }, shadowOpacity: 0.04, shadowRadius: 2 },
+          ios: { shadowColor: "#000", shadowOffset: { width: 0, height: 1 }, shadowOpacity: 0.04, shadowRadius: 2 },
           android: {},
         }),
       }}>
@@ -423,7 +421,7 @@ export function SignupScreen() {
                 alignItems: "center", justifyContent: "center", marginTop: compact ? 14 : 18,
                 opacity: ctaDisabled ? 0.45 : 1,
                 ...(!ctaDisabled ? Platform.select({
-                  ios: { shadowColor: colour.primary, shadowOffset: { width: 0, height: 8 }, shadowOpacity: 0.32, shadowRadius: 18 },
+                  ios: { shadowColor: "#000", shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0.12, shadowRadius: 6 },
                   android: { elevation: 4 },
                 }) : {}),
               }}

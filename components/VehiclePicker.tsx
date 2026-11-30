@@ -32,7 +32,7 @@ export function VehiclePicker({ vehicles, selectedId, onSelect, onAddVehicle }: 
               paddingVertical: space.sm,
               paddingHorizontal: space.sm,
               borderRadius: radius.md,
-              backgroundColor: selected ? colour.primary50 : "transparent",
+              backgroundColor: "transparent",
               marginBottom: 4,
               gap: space.md,
             }}

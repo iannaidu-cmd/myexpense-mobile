@@ -268,7 +268,7 @@ export default function ScanReceiptProcessingScreen() {
               width: 80,
               height: 80,
               borderRadius: 40,
-              backgroundColor: colour.brandTeal + "38",
+              backgroundColor: "transparent",
               alignItems: "center",
               justifyContent: "center",
               marginBottom: space.xxl,
@@ -297,11 +297,11 @@ export default function ScanReceiptProcessingScreen() {
                 width: 96,
                 height: 96,
                 borderRadius: 48,
-                backgroundColor: colour.primary50,
+                backgroundColor: "transparent",
                 alignItems: "center",
                 justifyContent: "center",
                 borderWidth: 2,
-                borderColor: colour.primary100,
+                borderColor: colour.border,
               }}>
                 <Animated.View style={{ transform: [{ rotate: spinDeg }] }}>
                   <IconSymbol name="gearshape" size={44} color={colour.primary} />
@@ -364,7 +364,7 @@ export default function ScanReceiptProcessingScreen() {
                       paddingVertical: space.md,
                       borderBottomWidth: i < STEPS.length - 1 ? 1 : 0,
                       borderBottomColor: colour.borderLight,
-                      backgroundColor: isActive ? colour.primary50 : colour.white,
+                      backgroundColor: colour.white,
                     }}
                   >
                     <View style={{

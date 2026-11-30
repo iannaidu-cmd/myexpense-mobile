@@ -427,8 +427,8 @@ export default function VATSummaryScreen() {
                   paddingVertical: 10,
                   borderRadius: radius.md,
                   borderWidth: 1.5,
-                  borderColor: vatRegistered === opt.value ? colour.primary : colour.borderLight,
-                  backgroundColor: vatRegistered === opt.value ? colour.primary50 : colour.white,
+                  borderColor: vatRegistered === opt.value ? colour.text : colour.borderLight,
+                  backgroundColor: vatRegistered === opt.value ? colour.text : colour.white,
                   alignItems: "center",
                 }}
               >
@@ -436,7 +436,7 @@ export default function VATSummaryScreen() {
                   style={{
                     fontSize: 12,
                     fontWeight: "600",
-                    color: vatRegistered === opt.value ? colour.accentDeep : colour.textSub,
+                    color: vatRegistered === opt.value ? colour.white : colour.textSub,
                   }}
                 >
                   {opt.label}
@@ -476,15 +476,15 @@ export default function VATSummaryScreen() {
                       paddingVertical: 8,
                       borderRadius: radius.md,
                       borderWidth: 1.5,
-                      borderColor: vatCategory === opt.value ? colour.primary : colour.borderLight,
-                      backgroundColor: vatCategory === opt.value ? colour.primary50 : colour.white,
+                      borderColor: vatCategory === opt.value ? colour.text : colour.borderLight,
+                      backgroundColor: vatCategory === opt.value ? colour.text : colour.white,
                       alignItems: "center",
                     }}
                   >
-                    <Text style={{ fontSize: 12, fontWeight: "600", color: vatCategory === opt.value ? colour.accentDeep : colour.textSub }}>
+                    <Text style={{ fontSize: 12, fontWeight: "600", color: vatCategory === opt.value ? colour.white : colour.textSub }}>
                       {opt.months}
                     </Text>
-                    <Text style={{ fontSize: 10, color: colour.textSub, marginTop: 2 }}>{opt.label}</Text>
+                    <Text style={{ fontSize: 10, color: vatCategory === opt.value ? colour.onNoir2 : colour.textSub, marginTop: 2 }}>{opt.label}</Text>
                   </TouchableOpacity>
                 ))}
               </View>
@@ -713,11 +713,11 @@ export default function VATSummaryScreen() {
               <View
                 style={{
                   flex: 1,
-                  backgroundColor: colour.primaryLight,
+                  backgroundColor: colour.white,
                   borderRadius: radius.md,
                   padding: space.md,
-                  borderLeftWidth: 3,
-                  borderLeftColor: colour.primary,
+                  borderWidth: 1,
+                  borderColor: colour.border,
                 }}
               >
                 <Text
@@ -741,8 +741,8 @@ export default function VATSummaryScreen() {
                   backgroundColor: colour.white,
                   borderRadius: radius.md,
                   padding: space.md,
-                  borderLeftWidth: 3,
-                  borderLeftColor: colour.brandTeal,
+                  borderWidth: 1,
+                  borderColor: colour.border,
                 }}
               >
                 <Text
@@ -753,7 +753,7 @@ export default function VATSummaryScreen() {
                 <Text
                   style={{
                     ...typography.amountS,
-                    color: colour.accentDeep,
+                    color: colour.textPrimary,
                     marginTop: 2,
                   }}
                 >
@@ -765,8 +765,10 @@ export default function VATSummaryScreen() {
             {nonClaimable > 0 && (
               <View
                 style={{
-                  backgroundColor: colour.warning + "38",
+                  backgroundColor: colour.white,
                   borderRadius: radius.md,
+                  borderWidth: 1,
+                  borderColor: colour.border,
                   padding: space.md,
                   flexDirection: "row",
                   justifyContent: "space-between",
@@ -774,12 +776,12 @@ export default function VATSummaryScreen() {
                   marginBottom: space.xl,
                 }}
               >
-                <View>
+                <View style={{ flex: 1, marginRight: space.md }}>
                   <Text style={{ ...typography.labelM, color: colour.text }}>
                     VAT you can't claim back
                   </Text>
                   <Text
-                    style={{ ...typography.caption, color: colour.text }}
+                    style={{ ...typography.caption, color: colour.textSecondary }}
                   >
                     Personal costs, the personal part of mixed costs, and entertainment
                   </Text>

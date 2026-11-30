@@ -160,7 +160,9 @@ export default function ProfileScreen() {
             onPress={handleSave}
             disabled={saving}
             style={{
-              backgroundColor: colour.primary50,
+              backgroundColor: colour.white,
+              borderWidth: 1,
+              borderColor: colour.border,
               borderRadius: radius.pill,
               paddingHorizontal: space.md,
               paddingVertical: space.xs,
@@ -169,7 +171,7 @@ export default function ProfileScreen() {
             {saving ? (
               <ActivityIndicator color={colour.white} size="small" />
             ) : (
-              <Text style={{ ...typography.labelS, color: colour.accentDeep }}>
+              <Text style={{ ...typography.labelS, color: colour.text }}>
                 Save
               </Text>
             )}
@@ -226,7 +228,9 @@ export default function ProfileScreen() {
                 </View>
                 <View
                   style={{
-                    backgroundColor: colour.primary50,
+                    backgroundColor: colour.white,
+                    borderWidth: 1,
+                    borderColor: colour.border,
                     borderRadius: radius.pill,
                     paddingHorizontal: space.md,
                     paddingVertical: 4,
@@ -376,14 +380,14 @@ export default function ProfileScreen() {
                           paddingHorizontal: space.md,
                           borderRadius: radius.pill,
                           borderWidth: 1.5,
-                          borderColor: workType === wt.id ? colour.primary : colour.borderLight,
-                          backgroundColor: workType === wt.id ? colour.primary50 : colour.white,
+                          borderColor: workType === wt.id ? colour.text : colour.borderLight,
+                          backgroundColor: workType === wt.id ? colour.text : colour.white,
                         }}
                       >
                         <Text
                           style={{
                             ...typography.fchipText,
-                            color: workType === wt.id ? colour.accentDeep : colour.textSub,
+                            color: workType === wt.id ? colour.white : colour.textSub,
                           }}
                         >
                           {wt.label}
@@ -485,8 +489,8 @@ export default function ProfileScreen() {
                           paddingVertical: 10,
                           borderRadius: radius.md,
                           borderWidth: 1.5,
-                          borderColor: taxDisability === opt.value ? colour.primary : colour.borderLight,
-                          backgroundColor: taxDisability === opt.value ? colour.primary50 : colour.white,
+                          borderColor: taxDisability === opt.value ? colour.text : colour.borderLight,
+                          backgroundColor: taxDisability === opt.value ? colour.text : colour.white,
                           alignItems: "center",
                         }}
                       >
@@ -494,7 +498,7 @@ export default function ProfileScreen() {
                           style={{
                             fontSize: 12,
                             fontWeight: "600",
-                            color: taxDisability === opt.value ? colour.accentDeep : colour.textSub,
+                            color: taxDisability === opt.value ? colour.white : colour.textSub,
                           }}
                         >
                           {opt.label}

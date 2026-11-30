@@ -159,7 +159,7 @@ function ReceiptViewer({
             width: 36,
             height: 36,
             borderRadius: 18,
-            backgroundColor: "rgba(255,255,255,0.15)",
+            backgroundColor: "transparent",
             alignItems: "center",
             justifyContent: "center",
           }}
@@ -386,9 +386,9 @@ export default function ExpenseDetailScreen() {
         right={isWearAndTear ? undefined : (
           <TouchableOpacity
             onPress={() => router.push(`/edit-expense?id=${expense.id}` as any)}
-            style={{ backgroundColor: colour.primary50, borderRadius: radius.pill, paddingHorizontal: space.md, paddingVertical: space.xs }}
+            style={{ backgroundColor: colour.white, borderWidth: 1, borderColor: colour.border, borderRadius: radius.pill, paddingHorizontal: space.md, paddingVertical: space.xs }}
           >
-            <Text style={{ ...typography.labelS, color: colour.accentDeep }}>Edit</Text>
+            <Text style={{ ...typography.labelS, color: colour.text }}>Edit</Text>
           </TouchableOpacity>
         )}
       />
@@ -533,7 +533,7 @@ export default function ExpenseDetailScreen() {
           }}
         >
           <View style={{ flexDirection: "row", alignItems: "center" }}>
-            <View style={{ width: 36, height: 36, borderRadius: radius.md, backgroundColor: hasReceipt ? "rgba(255,255,255,0.15)" : colour.surface2, alignItems: "center", justifyContent: "center", marginRight: space.sm }}>
+            <View style={{ width: 36, height: 36, borderRadius: radius.md, backgroundColor: "transparent", alignItems: "center", justifyContent: "center", marginRight: space.sm }}>
               <IconSymbol name={hasReceipt ? "doc.fill" : "paperclip"} size={16} color={hasReceipt ? colour.white : colour.textSub} />
             </View>
             <View>

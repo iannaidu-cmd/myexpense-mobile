@@ -228,7 +228,7 @@ export default function SettingsTabScreen() {
                 >
                   <View style={{
                     width: 30, height: 30, borderRadius: radius.pill,
-                    backgroundColor: colour.primary50,
+                    backgroundColor: "transparent",
                     alignItems: "center", justifyContent: "center", marginRight: 12,
                   }}>
                     <IconSymbol name={item.icon as any} size={14} color={colour.accentDeep} />

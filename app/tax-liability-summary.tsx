@@ -283,9 +283,9 @@ export default function TaxLiabilitySummaryScreen() {
               alignItems: "flex-start",
               padding: space.md,
               borderRadius: radius.note,
-              backgroundColor: colour.primary + "17",
+              backgroundColor: colour.white,
               borderWidth: 1,
-              borderColor: colour.primary + "29",
+              borderColor: colour.border,
               marginBottom: space.md,
             }}
           >

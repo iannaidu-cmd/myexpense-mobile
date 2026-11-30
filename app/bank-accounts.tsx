@@ -200,13 +200,15 @@ export default function BankAccountsScreen() {
           <TouchableOpacity
             onPress={() => setShowModal(true)}
             style={{
-              backgroundColor: colour.primary50,
+              backgroundColor: colour.white,
+              borderWidth: 1,
+              borderColor: colour.border,
               borderRadius: radius.pill,
               paddingHorizontal: space.md,
               paddingVertical: space.xs,
             }}
           >
-            <Text style={{ ...typography.labelS, color: colour.accentDeep }}>
+            <Text style={{ ...typography.labelS, color: colour.text }}>
               + Add
             </Text>
           </TouchableOpacity>
@@ -276,7 +278,9 @@ export default function BankAccountsScreen() {
                 {account.is_primary && (
                   <View
                     style={{
-                      backgroundColor: colour.primaryLight,
+                      backgroundColor: colour.white,
+                      borderWidth: 1,
+                      borderColor: colour.border,
                       borderRadius: radius.pill,
                       paddingHorizontal: space.sm,
                       paddingVertical: 2,
@@ -307,7 +311,7 @@ export default function BankAccountsScreen() {
                       width: 44,
                       height: 44,
                       borderRadius: 12,
-                      backgroundColor: colour.primaryLight,
+                      backgroundColor: "transparent",
                       alignItems: "center",
                       justifyContent: "center",
                       marginRight: space.md,

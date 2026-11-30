@@ -325,8 +325,7 @@ export default function ProfileSetupScreen() {
                     paddingHorizontal: space.lg,
                     borderBottomWidth: i < WORK_TYPES.length - 1 ? 1 : 0,
                     borderBottomColor: colour.border,
-                    backgroundColor:
-                      workType === wt.id ? colour.primaryLight : colour.white,
+                    backgroundColor: colour.white,
                   }}
                 >
                   <View
@@ -371,9 +370,9 @@ export default function ProfileSetupScreen() {
             {/* SARS info callout */}
             <View
               style={{
-                backgroundColor: colour.primary + "17",
+                backgroundColor: colour.white,
                 borderWidth: 1,
-                borderColor: colour.primary + "29",
+                borderColor: colour.border,
                 borderRadius: radius.note,
                 padding: space.md,
                 marginBottom: space["2xl"],

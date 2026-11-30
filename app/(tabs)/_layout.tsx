@@ -40,10 +40,10 @@ function CustomTabBar({
   const fabShadow =
     Platform.OS === "ios"
       ? {
-          shadowColor: colour.primary,
-          shadowOffset: { width: 0, height: 8 },
-          shadowOpacity: 0.45,
-          shadowRadius: 16,
+          shadowColor: "#000",
+          shadowOffset: { width: 0, height: 2 },
+          shadowOpacity: 0.12,
+          shadowRadius: 6,
         }
       : { elevation: 10 };
 
@@ -160,10 +160,10 @@ export default function TabLayout() {
   const fabShadow =
     Platform.OS === "ios"
       ? {
-          shadowColor: colour.primary,
-          shadowOffset: { width: 0, height: 8 },
-          shadowOpacity: 0.45,
-          shadowRadius: 16,
+          shadowColor: "#000",
+          shadowOffset: { width: 0, height: 2 },
+          shadowOpacity: 0.12,
+          shadowRadius: 6,
         }
       : { elevation: 10 };
 

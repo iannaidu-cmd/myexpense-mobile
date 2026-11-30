@@ -274,9 +274,9 @@ export default function EditExpenseScreen() {
         {expenseType === "personal" && (
           <View
             style={{
-              backgroundColor: colour.primary + "17",
+              backgroundColor: colour.white,
               borderWidth: 1,
-              borderColor: colour.primary + "29",
+              borderColor: colour.border,
               borderRadius: radius.note,
               padding: space.sm,
               marginBottom: space.lg,
@@ -371,9 +371,9 @@ export default function EditExpenseScreen() {
         {selectedCat && (
           <View
             style={{
-              backgroundColor: isDeductible
-                ? colour.primary50
-                : colour.warning + "38",
+              backgroundColor: colour.white,
+              borderWidth: 1,
+              borderColor: colour.border,
               borderRadius: radius.sm,
               padding: space.sm,
               marginBottom: space.lg,
@@ -382,7 +382,7 @@ export default function EditExpenseScreen() {
             <Text
               style={{
                 ...typography.bodyS,
-                color: isDeductible ? colour.accentDeep : colour.text,
+                color: colour.text,
               }}
             >
               {isDeductible ? "Deductible" : "Non-deductible"}{" "}
@@ -524,7 +524,9 @@ export default function EditExpenseScreen() {
         {error ? (
           <View
             style={{
-              backgroundColor: colour.dangerLight,
+              backgroundColor: colour.white,
+              borderWidth: 1,
+              borderColor: colour.border,
               borderRadius: radius.sm,
               padding: space.md,
               marginBottom: space.lg,
@@ -601,10 +603,7 @@ export default function EditExpenseScreen() {
                   padding: space.lg,
                   borderBottomWidth: 1,
                   borderBottomColor: colour.border,
-                  backgroundColor:
-                    category === item.name
-                      ? colour.primaryLight
-                      : colour.bgCard,
+                  backgroundColor: colour.bgCard,
                 }}
               >
                 <View style={{ flex: 1 }}>

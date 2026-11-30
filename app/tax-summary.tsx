@@ -24,6 +24,7 @@ import {
     View,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
+import { filingSeasonForTaxYear, fmtShortDate, nextNonProvisionalDeadline } from "@/lib/sarsDates";
 
 function NavRow({
   icon,
@@ -54,7 +55,7 @@ function NavRow({
           width: 42,
           height: 42,
           borderRadius: 12,
-          backgroundColor: colour.primary50,
+          backgroundColor: "transparent",
           alignItems: "center",
           justifyContent: "center",
           marginRight: 14,
@@ -164,8 +165,8 @@ export default function TaxSummaryScreen() {
 
   // Deadline for the tax year being VIEWED (used by the Key Dates card below)
   // — always that year's own future deadline, even while it's still open.
-  const deadlineYear = parseInt(activeTaxYear.split("/")[0]) + 1;
-  const deadlineDate = new Date(deadlineYear, 9, 23); // Oct 23 of the second year
+  const season = filingSeasonForTaxYear(activeTaxYear);
+  const deadlineDate = season.nonProvisionalDeadline;
   const today = new Date();
   today.setHours(0, 0, 0, 0);
 
@@ -175,11 +176,7 @@ export default function TaxSummaryScreen() {
   // own eventual deadline, over a year away) instead of the deadline that's
   // actually imminent right now for whichever year is currently in its
   // filing window.
-  const thisCalendarYearDeadline = new Date(today.getFullYear(), 9, 23);
-  const nextDeadline =
-    today > thisCalendarYearDeadline
-      ? new Date(today.getFullYear() + 1, 9, 23)
-      : thisCalendarYearDeadline;
+  const nextDeadline = nextNonProvisionalDeadline(today);
   const daysToDeadline = Math.max(
     0,
     Math.ceil((nextDeadline.getTime() - today.getTime()) / (1000 * 60 * 60 * 24)),
@@ -188,12 +185,13 @@ export default function TaxSummaryScreen() {
   // SARS key dates for the tax year being viewed — derived the same way as
   // deadlineDate above, so this stays correct as activeTaxYear changes and
   // never goes stale the way hardcoded literals previously did.
-  const fmtKeyDate = (d: Date) =>
-    d.toLocaleDateString("en-ZA", { day: "numeric", month: "short", year: "numeric" });
-  const taxYearEndDate = new Date(deadlineYear, 1, 28); // 28 Feb
-  const autoAssessmentStartDate = new Date(deadlineYear, 6, 1); // 1 Jul
-  const efilingOpensDate = new Date(deadlineYear, 6, 13); // 13 Jul
-  const provisionalDate = new Date(deadlineYear + 1, 0, 22); // 22 Jan, following year
+  const fmtKeyDate = fmtShortDate;
+  const {
+    taxYearEnd: taxYearEndDate,
+    autoAssessmentStarts: autoAssessmentStartDate,
+    eFilingOpens: efilingOpensDate,
+    provisionalDeadline: provisionalDate,
+  } = season;
   const sarsKeyDates = [
     { label: "Tax year end", date: fmtKeyDate(taxYearEndDate), done: today > taxYearEndDate },
     { label: "Auto-assessment notices", date: fmtKeyDate(autoAssessmentStartDate), done: today > autoAssessmentStartDate },
@@ -222,7 +220,9 @@ export default function TaxSummaryScreen() {
         right={
           <View
             style={{
-              backgroundColor: colour.primary50,
+              backgroundColor: colour.white,
+              borderWidth: 1,
+              borderColor: colour.border,
               borderRadius: 10,
               paddingHorizontal: 12,
               paddingVertical: 6,
@@ -230,7 +230,7 @@ export default function TaxSummaryScreen() {
           >
             <Text
               style={{
-                color: colour.accentDeep,
+                color: colour.text,
                 fontSize: 12,
                 fontWeight: "600",
               }}
@@ -824,7 +824,7 @@ export default function TaxSummaryScreen() {
                   <Text style={{ fontSize: 13, fontWeight: "700", color: colour.text, marginBottom: 4 }}>
                     Medical Aid Tax Credits (S6A)
                   </Text>
-                  <Text style={{ fontSize: 11, color: colour.text, marginBottom: 12, backgroundColor: colour.primary + "17", borderRadius: 6, padding: 8 }}>
+                  <Text style={{ fontSize: 11, color: colour.text, marginBottom: 12, backgroundColor: colour.white, borderWidth: 1, borderColor: colour.border, borderRadius: 6, padding: 8 }}>
                     Medical Aid is a tax credit (reduces your tax bill directly), not a deduction from income. It is NOT included in your total deductions above.
                   </Text>
                   <View style={{ flexDirection: "row", justifyContent: "space-between", marginBottom: 6 }}>
@@ -834,7 +834,7 @@ export default function TaxSummaryScreen() {
                     <Text style={{ fontSize: 14, fontWeight: "800", color: colour.accentDeep }}>{fmt(annualMTC)}</Text>
                   </View>
                   {hasDisability && (
-                    <View style={{ backgroundColor: colour.primary50, borderRadius: 6, padding: 8, marginBottom: 6 }}>
+                    <View style={{ backgroundColor: colour.white, borderWidth: 1, borderColor: colour.border, borderRadius: 6, padding: 8, marginBottom: 6 }}>
                       <Text style={{ fontSize: 11, color: colour.accentDeep, fontWeight: "600" }}>
                         Disability: out-of-pocket medical expenses fully deductible (no 7.5% floor). Attach ITR-DD.
                       </Text>

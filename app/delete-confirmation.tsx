@@ -3,7 +3,7 @@ import { MXTabBar } from "@/components/MXTabBar";
 import { IconSymbol } from "@/components/ui/icon-symbol";
 import { colour, radius, space, typography } from "@/tokens";
 import * as Haptics from "expo-haptics";
-import { useRouter } from "expo-router";
+import { useLocalSearchParams, useRouter } from "expo-router";
 import React, { useState } from "react";
 import {
     ActivityIndicator,
@@ -17,11 +17,13 @@ import { safeBack } from "@/lib/navigation";
 
 export default function DeleteConfirmationScreen() {
   const router = useRouter();
+  // Phase 2 scaffold: the expense comes from route params, never a hard-coded record.
+  const params = useLocalSearchParams<{ description?: string; amount?: string; category?: string; date?: string }>();
   const expense = {
-    description: "Telkom Fibre — March 2026",
-    amount: 1250,
-    category: "Phone & Internet",
-    date: "15 Mar 2026",
+    description: params.description ?? "",
+    amount: params.amount ?? "0",
+    category: params.category ?? "",
+    date: params.date ?? "",
   };
   const [loading, setLoading] = useState(false);
   const [deleted, setDeleted] = useState(false);
@@ -51,7 +53,7 @@ export default function DeleteConfirmationScreen() {
             width: 72,
             height: 72,
             borderRadius: 36,
-            backgroundColor: colour.brandTeal + "38",
+            backgroundColor: "transparent",
             alignItems: "center",
             justifyContent: "center",
             marginBottom: space.xl,
@@ -109,7 +111,7 @@ export default function DeleteConfirmationScreen() {
                 width: 80,
                 height: 80,
                 borderRadius: 40,
-                backgroundColor: colour.dangerLight,
+                backgroundColor: "transparent",
                 alignItems: "center",
                 justifyContent: "center",
               }}
@@ -147,10 +149,10 @@ export default function DeleteConfirmationScreen() {
           {/* Expense summary card */}
           <View
             style={{
-              backgroundColor: colour.dangerLight,
+              backgroundColor: colour.white,
               borderRadius: radius.md,
               borderWidth: 1,
-              borderColor: colour.danger,
+              borderColor: colour.border,
               padding: space.lg,
             }}
           >
@@ -227,7 +229,9 @@ export default function DeleteConfirmationScreen() {
 
           <View
             style={{
-              backgroundColor: colour.warning + "38",
+              backgroundColor: colour.white,
+              borderWidth: 1,
+              borderColor: colour.border,
               borderRadius: radius.sm,
               padding: space.md,
               marginTop: space.lg,

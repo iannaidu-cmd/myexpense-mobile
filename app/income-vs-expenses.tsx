@@ -392,11 +392,13 @@ export default function IncomeVsExpensesScreen() {
                 </Text>
                 {currentMonth && (
                   <View style={{
-                    backgroundColor: colour.primary50,
+                    backgroundColor: colour.white,
+                    borderWidth: 1,
+                    borderColor: colour.border,
                     borderRadius: radius.pill,
                     paddingHorizontal: 10, paddingVertical: 4,
                   }}>
-                    <Text style={{ fontSize: 10, fontWeight: "600", color: colour.accentDeep }}>
+                    <Text style={{ fontSize: 10, fontWeight: "600", color: colour.text }}>
                       {currentMonth.label} {new Date().getFullYear()}
                     </Text>
                   </View>

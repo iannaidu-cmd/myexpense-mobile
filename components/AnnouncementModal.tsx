@@ -160,10 +160,10 @@ export function AnnouncementModal({
                       height: 50,
                       alignItems: "center",
                       justifyContent: "center",
-                      shadowColor: colour.primary,
-                      shadowOffset: { width: 0, height: 10 },
-                      shadowOpacity: 0.5,
-                      shadowRadius: 12,
+                      shadowColor: "#000",
+                      shadowOffset: { width: 0, height: 2 },
+                      shadowOpacity: 0.12,
+                      shadowRadius: 6,
                       elevation: 6,
                     }}
                   >

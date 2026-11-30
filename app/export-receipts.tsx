@@ -244,7 +244,7 @@ export default function ExportReceiptsScreen() {
           <View
             style={{
               width: 42, height: 42, borderRadius: 12,
-              backgroundColor: "rgba(255,255,255,0.15)",
+              backgroundColor: "transparent",
               alignItems: "center", justifyContent: "center",
             }}
           >

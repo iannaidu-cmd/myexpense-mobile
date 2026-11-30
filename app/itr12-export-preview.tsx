@@ -704,7 +704,9 @@ export default function ITR12ExportPreviewScreen() {
           onPress={() => router.push("/itr12-efiling-guide" as any)}
           style={{
             marginHorizontal: space.md,
-            backgroundColor: colour.primary50,
+            backgroundColor: colour.white,
+            borderWidth: 1,
+            borderColor: colour.border,
             borderRadius: radius.md,
             padding: 14,
             alignItems: "center",

@@ -10,6 +10,7 @@ import {
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import * as Notifications from "expo-notifications";
 import { Platform } from "react-native";
+import { filingSeason, fmtDayMonth, nextProvisionalDeadline } from "@/lib/sarsDates";
 
 Notifications.setNotificationHandler({
   handleNotification: async () => ({
@@ -204,13 +205,15 @@ export async function scheduleMonthlyReportReminder(): Promise<void> {
 }
 
 export async function scheduleSARSDeadlineReminders(): Promise<void> {
-  const year = new Date().getFullYear();
   const now = new Date();
+  const season = filingSeason(now.getFullYear(), 8);
+  const provisionalDeadline = nextProvisionalDeadline(now);
+  provisionalDeadline.setHours(8, 0, 0, 0);
 
-  // Auto-assessment notices go out 1–12 Jul; eFiling opens for everyone else
-  // (manual submission, non-provisional and provisional) on 13 Jul. Both
+  // Auto-assessment notices start first; eFiling then opens for everyone else
+  // (manual submission, non-provisional and provisional). Both
   // fire ON the day, not early, since the message says "opens/starts today".
-  const autoAssessmentStartDate = new Date(year, 6, 1, 8, 0, 0);
+  const autoAssessmentStartDate = season.autoAssessmentStarts;
   if (autoAssessmentStartDate > now && !(await isAlreadyScheduled("sars-auto-assessment-start"))) {
     await Notifications.scheduleNotificationAsync({
       identifier: "sars-auto-assessment-start",
@@ -226,7 +229,7 @@ export async function scheduleSARSDeadlineReminders(): Promise<void> {
     });
   }
 
-  const efilingOpenDate = new Date(year, 6, 13, 8, 0, 0);
+  const efilingOpenDate = season.eFilingOpens;
   if (efilingOpenDate > now && !(await isAlreadyScheduled("sars-efiling-open"))) {
     await Notifications.scheduleNotificationAsync({
       identifier: "sars-efiling-open",
@@ -246,23 +249,14 @@ export async function scheduleSARSDeadlineReminders(): Promise<void> {
   const deadlines = [
     {
       id: "sars-nonprovisional-deadline",
-      date: new Date(year, 9, 23, 8, 0, 0),
-      body: "The last day to file your tax return is 23 October. Get your expenses ready now.",
+      date: season.nonProvisionalDeadline,
+      body: `The last day to file your tax return is ${fmtDayMonth(season.nonProvisionalDeadline)}. Get your expenses ready now.`,
     },
     {
-      // Provisional/trust filing deadline is 22 Jan — the *next* occurrence:
-      // if we're still in Jan on/before the 22nd, that's this year; otherwise
-      // it's next year's 22 Jan. (Always using year+1 is wrong for the window
-      // between 1 Jan and the deadline itself, since that miscomputes a full
-      // year ahead of the actual upcoming deadline.)
+      // Next provisional and trusts deadline (this January or next).
       id: "sars-provisional-deadline",
-      date: new Date(
-        now.getMonth() === 0 && now.getDate() <= 22 ? year : year + 1,
-        0,
-        22,
-        8, 0, 0,
-      ),
-      body: "If you pay provisional tax, the last day to file your tax return is 22 January.",
+      date: provisionalDeadline,
+      body: `If you pay provisional tax, the last day to file your tax return is ${fmtDayMonth(provisionalDeadline)}.`,
     },
   ];
 

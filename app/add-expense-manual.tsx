@@ -220,7 +220,7 @@ export default function AddExpenseScreen() {
     const expenseDate = displayDateToISO(date.trim());
     if (!isValidISODate(expenseDate)) {
       setSaving(false);
-      showNotice({ title: "Check the date", message: "Enter the date as day/month/year, for example 05/03/2026." });
+      showNotice({ title: "Check the date", message: `Enter the date as day/month/year, for example ${isoToDisplayDate(localISODate(new Date()))}.` });
       return;
     }
 
@@ -515,7 +515,7 @@ export default function AddExpenseScreen() {
           {/* Contextual notes per category */}
           {(category === "Telephone & Cell" || category === "Telephone & Internet") && (
             <View>
-              <View style={{ backgroundColor: colour.primary + "17", borderWidth: 1, borderColor: colour.primary + "29", borderRadius: radius.note, padding: 10, marginBottom: 10 }}>
+              <View style={{ backgroundColor: colour.white, borderWidth: 1, borderColor: colour.border, borderRadius: radius.note, padding: 10, marginBottom: 10 }}>
                 <Text style={{ fontSize: 12, color: colour.text, lineHeight: 18 }}>
                   What percentage of your phone is used for work? Enter that number below — we'll only claim that portion as a deduction.
                 </Text>
@@ -546,7 +546,7 @@ export default function AddExpenseScreen() {
             />
           )}
           {category === "Equipment & Tools" && !!amount && parseFloat(amount) > 7000 && (
-            <View style={{ backgroundColor: colour.primary + "17", borderWidth: 1, borderColor: colour.primary + "29", borderRadius: radius.note, padding: 10, marginBottom: 10 }}>
+            <View style={{ backgroundColor: colour.white, borderWidth: 1, borderColor: colour.border, borderRadius: radius.note, padding: 10, marginBottom: 10 }}>
               <Text style={{ fontSize: 12, color: colour.text, lineHeight: 18 }}>
                 Big-ticket items like this may need to be claimed over a few years instead of all at once (e.g. 3 years for computers, 6 years for furniture). Check with your tax practitioner.
               </Text>
@@ -590,14 +590,14 @@ export default function AddExpenseScreen() {
             </View>
           )}
           {category === "Retirement Annuity" && (
-            <View style={{ backgroundColor: colour.primary + "17", borderWidth: 1, borderColor: colour.primary + "29", borderRadius: radius.note, padding: 10, marginBottom: 10 }}>
+            <View style={{ backgroundColor: colour.white, borderWidth: 1, borderColor: colour.border, borderRadius: radius.note, padding: 10, marginBottom: 10 }}>
               <Text style={{ fontSize: 12, color: colour.text, lineHeight: 18 }}>
                 {`You can claim up to 27.5% of your income (max R${taxDataForYear(activeTaxYear).raDeductionAnnualCap.toLocaleString("en-ZA")} a year) for RA contributions. You'll need a certificate (IT3a) from your RA provider to submit with your tax return.`}
               </Text>
             </View>
           )}
           {category === "Meals & Entertainment" && (
-            <View style={{ backgroundColor: colour.primary + "17", borderWidth: 1, borderColor: colour.primary + "29", borderRadius: radius.note, padding: 10, marginBottom: 10 }}>
+            <View style={{ backgroundColor: colour.white, borderWidth: 1, borderColor: colour.border, borderRadius: radius.note, padding: 10, marginBottom: 10 }}>
               <Text style={{ fontSize: 12, color: colour.text, lineHeight: 18 }}>
                 {"Only claim meals and entertainment for your business, like taking a client out. Your own meals don't count. Keep the slip and note who you met and why."}
               </Text>

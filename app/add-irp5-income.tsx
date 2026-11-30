@@ -190,9 +190,9 @@ export default function AddIRP5IncomeScreen() {
           {existingThisYear.length > 0 && (
             <View
               style={{
-                backgroundColor: colour.primary + "17",
+                backgroundColor: colour.white,
                 borderWidth: 1,
-                borderColor: colour.primary + "29",
+                borderColor: colour.border,
                 borderRadius: radius.note,
                 padding: space.md,
                 marginBottom: space.xl,

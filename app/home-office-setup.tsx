@@ -372,7 +372,7 @@ export default function HomeOfficeSetupScreen() {
                   alignItems: "center",
                   padding: space.md,
                   backgroundColor:
-                    arrangementType === opt.key ? colour.primary50 : "transparent",
+                    "transparent",
                   borderBottomWidth: i < ARRANGEMENTS.length - 1 ? 1 : 0,
                   borderBottomColor: colour.borderLight,
                 }}
@@ -599,7 +599,7 @@ export default function HomeOfficeSetupScreen() {
                     width: 32,
                     height: 32,
                     borderRadius: radius.sm,
-                    backgroundColor: colour.primary50,
+                    backgroundColor: "transparent",
                     alignItems: "center",
                     justifyContent: "center",
                     marginRight: space.md,

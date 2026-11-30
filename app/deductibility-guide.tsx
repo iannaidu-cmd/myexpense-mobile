@@ -29,7 +29,7 @@ interface GuideEntry {
 const GUIDE: GuideEntry[] = [
   {
     icon: "car.fill",
-    iconBg: colour.brandTeal + "2E",
+    iconBg: "transparent",
     iconColor: colour.text,
     category: "Travel & Vehicle",
     section: "S11(a)",
@@ -40,7 +40,7 @@ const GUIDE: GuideEntry[] = [
   },
   {
     icon: "house.fill",
-    iconBg: colour.warning + "38",
+    iconBg: "transparent",
     iconColor: colour.text,
     category: "Home Office",
     section: "S11(a)",
@@ -52,7 +52,7 @@ const GUIDE: GuideEntry[] = [
   },
   {
     icon: "building.columns.fill",
-    iconBg: colour.primary50,
+    iconBg: "transparent",
     iconColor: colour.primary,
     category: "Home Office — Bond Interest",
     section: "S11(a)",
@@ -64,7 +64,7 @@ const GUIDE: GuideEntry[] = [
   },
   {
     icon: "key.fill",
-    iconBg: colour.warning + "38",
+    iconBg: "transparent",
     iconColor: colour.text,
     category: "Home Office — Rent",
     section: "S11(a)",
@@ -87,7 +87,7 @@ const GUIDE: GuideEntry[] = [
   },
   {
     icon: "laptopcomputer",
-    iconBg: colour.primary50,
+    iconBg: "transparent",
     iconColor: colour.accentDeep,
     category: "Software & Subscr.",
     section: "S11(a)",
@@ -98,7 +98,7 @@ const GUIDE: GuideEntry[] = [
   },
   {
     icon: "fork.knife",
-    iconBg: colour.warning + "38",
+    iconBg: "transparent",
     iconColor: colour.text,
     category: "Meals & Entertain.",
     section: "S11(a)",
@@ -109,7 +109,7 @@ const GUIDE: GuideEntry[] = [
   },
   {
     icon: "doc.text.fill",
-    iconBg: colour.primary50,
+    iconBg: "transparent",
     iconColor: colour.accentDeep,
     category: "Professional Fees",
     section: "S11(a)",
@@ -120,7 +120,7 @@ const GUIDE: GuideEntry[] = [
   },
   {
     icon: "bolt.fill",
-    iconBg: colour.warning + "38",
+    iconBg: "transparent",
     iconColor: colour.text,
     category: "Utilities",
     section: "S11(a)",
@@ -131,7 +131,7 @@ const GUIDE: GuideEntry[] = [
   },
   {
     icon: "megaphone.fill",
-    iconBg: colour.brandTeal + "2E",
+    iconBg: "transparent",
     iconColor: colour.text,
     category: "Marketing & Adverts",
     section: "S11(a)",
@@ -153,7 +153,7 @@ const GUIDE: GuideEntry[] = [
   },
   {
     icon: "phone.fill",
-    iconBg: colour.primary50,
+    iconBg: "transparent",
     iconColor: colour.primary,
     category: "Communication",
     section: "S11(a)",
@@ -164,7 +164,7 @@ const GUIDE: GuideEntry[] = [
   },
   {
     icon: "graduationcap.fill",
-    iconBg: colour.brandTeal + "2E",
+    iconBg: "transparent",
     iconColor: colour.text,
     category: "Training & CPD",
     section: "S11(a)",
@@ -225,7 +225,7 @@ function GuideCard({
             width: 36,
             height: 36,
             borderRadius: radius.md,
-            backgroundColor: entry.iconBg,
+            backgroundColor: "transparent",
             alignItems: "center",
             justifyContent: "center",
             marginRight: space.md,
