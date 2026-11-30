@@ -1,6 +1,9 @@
 import { MXHeader } from "@/components/MXHeader";
 import { MXTabBar } from "@/components/MXTabBar";
 import { CATEGORIES as EXPENSE_CATEGORIES } from "@/constants/categories";
+import { DateRow } from "@/components/DateRow";
+import { DATE_OPTIONS, type DateKey, type DeductibleKey, type SortKey } from "@/lib/expenseFilters";
+import { DEFAULT_EXPENSE_FILTERS, useExpenseFilterStore } from "@/stores/expenseFilterStore";
 import { colour, radius, space, typography } from "@/tokens";
 import { useRouter } from "expo-router";
 import React, { useState } from "react";
@@ -13,8 +16,6 @@ import {
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { safeBack } from "@/lib/navigation";
-
-type SortKey = "date_desc" | "date_asc" | "amount_desc" | "amount_asc";
 
 const SORT_OPTIONS: { key: SortKey; label: string; sub: string }[] = [
   {
@@ -40,21 +41,12 @@ const SORT_OPTIONS: { key: SortKey; label: string; sub: string }[] = [
 ];
 
 // Canonical names only: the old hard-coded list had labels no expense uses.
-const CATEGORIES = ["All categories", ...EXPENSE_CATEGORIES.map((c) => c.label)];
-const DATE_RANGES = [
-  "All time",
-  "This month",
-  "Last month",
-  "This quarter",
-  "This tax year",
-  "Last tax year",
-  "Custom range",
-];
-const DEDUCTIBILITY = [
-  "All",
-  "Fully deductible (100%)",
-  "Partially deductible",
-  "Non-deductible (0%)",
+const ALL_CATEGORIES = "All categories";
+const CATEGORIES = [ALL_CATEGORIES, ...EXPENSE_CATEGORIES.map((c) => c.label)];
+const DEDUCTIBILITY: { key: DeductibleKey; label: string }[] = [
+  { key: "all", label: "All" },
+  { key: "deductible", label: "Deductible" },
+  { key: "non", label: "Personal" },
 ];
 
 // Module scope so it keeps a stable identity across renders.
@@ -123,30 +115,34 @@ const RadioGroup = ({
 
 export default function FilterSortScreen() {
   const router = useRouter();
-  const [sortBy, setSortBy] = useState<SortKey>("date_desc");
-  const [category, setCategory] = useState("All categories");
-  const [dateRange, setDateRange] = useState("This month");
-  const [deductible, setDeductible] = useState("All");
-  const [minAmount, setMinAmount] = useState("");
-  const [maxAmount, setMaxAmount] = useState("");
-
-  const activeFilterCount = [
-    sortBy !== "date_desc",
-    category !== "All categories",
-    dateRange !== "This month",
-    deductible !== "All",
-  ].filter(Boolean).length;
+  const { filters, setFilters } = useExpenseFilterStore();
+  // Edited here, saved to the store (and so Expense history) on Apply.
+  const [sortBy, setSortBy] = useState<SortKey>(filters.sortBy);
+  const [category, setCategory] = useState(filters.category ?? ALL_CATEGORIES);
+  const [dateKey, setDateKey] = useState<DateKey>(filters.dateKey);
+  const [customRange, setCustomRange] = useState(filters.customRange);
+  const [deductible, setDeductible] = useState<DeductibleKey>(filters.deductible);
 
   const handleReset = () => {
-    setSortBy("date_desc");
-    setCategory("All categories");
-    setDateRange("This month");
-    setDeductible("All");
-    setMinAmount("");
-    setMaxAmount("");
+    setSortBy(DEFAULT_EXPENSE_FILTERS.sortBy);
+    setCategory(ALL_CATEGORIES);
+    setDateKey(DEFAULT_EXPENSE_FILTERS.dateKey);
+    setDeductible(DEFAULT_EXPENSE_FILTERS.deductible);
   };
 
-  const handleApply = () => safeBack(router);
+  const handleApply = () => {
+    setFilters({
+      sortBy,
+      category: category === ALL_CATEGORIES ? null : category,
+      dateKey,
+      customRange,
+      deductible,
+    });
+    safeBack(router);
+  };
+
+  const dateLabel = DATE_OPTIONS.find((o) => o.key === dateKey)?.label ?? "";
+  const deductibleLabel = DEDUCTIBILITY.find((o) => o.key === deductible)?.label ?? "";
 
   return (
     <SafeAreaView
@@ -236,10 +232,24 @@ export default function FilterSortScreen() {
 
         <RadioGroup
           label="DATE RANGE"
-          options={DATE_RANGES}
-          value={dateRange}
-          onChange={setDateRange}
+          options={DATE_OPTIONS.map((o) => o.label)}
+          value={dateLabel}
+          onChange={(label) => setDateKey(DATE_OPTIONS.find((o) => o.label === label)?.key ?? "all")}
         />
+        {dateKey === "custom" && (
+          <View style={{ flexDirection: "row", gap: space.sm, marginTop: -space.md, marginBottom: space.xl }}>
+            <DateRow
+              label="From"
+              value={customRange.start}
+              onChange={(iso) => setCustomRange((r) => ({ start: iso > r.end ? r.end : iso, end: r.end }))}
+            />
+            <DateRow
+              label="To"
+              value={customRange.end}
+              onChange={(iso) => setCustomRange((r) => ({ start: r.start, end: iso < r.start ? r.start : iso }))}
+            />
+          </View>
+        )}
         <RadioGroup
           label="CATEGORY"
           options={CATEGORIES}
@@ -248,9 +258,9 @@ export default function FilterSortScreen() {
         />
         <RadioGroup
           label="DEDUCTIBILITY"
-          options={DEDUCTIBILITY}
-          value={deductible}
-          onChange={setDeductible}
+          options={DEDUCTIBILITY.map((o) => o.label)}
+          value={deductibleLabel}
+          onChange={(label) => setDeductible(DEDUCTIBILITY.find((o) => o.label === label)?.key ?? "all")}
         />
       </ScrollView>
 

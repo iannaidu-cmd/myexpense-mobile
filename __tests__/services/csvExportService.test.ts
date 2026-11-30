@@ -6,7 +6,7 @@ jest.mock("@/lib/supabase", () => ({
   },
 }));
 
-import { generateCSV } from "@/services/csvExportService";
+import { generateCategoryCSV, generateCSV } from "@/services/csvExportService";
 import type { Expense } from "@/types/database";
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
@@ -165,5 +165,35 @@ describe("generateCSV ITR12 fields and privacy", () => {
   it("maps old category names to the right eFiling field", () => {
     const row = generateCSV([makeExpense({ category: "Telephone & Cell" })]).split("\r\n")[1];
     expect(row).toContain("Telephone & Internet,Telephone,");
+  });
+});
+
+// ─── generateCategoryCSV ──────────────────────────────────────────────────────
+
+describe("generateCategoryCSV", () => {
+  const rows = [
+    makeExpense({ id: "a", category: "Professional Fees", amount: 200, vat_amount: 26.09, expense_date: "2024-09-10" }),
+    makeExpense({ id: "b", category: "Equipment & Tools", amount: 500, expense_date: "2024-10-01", is_deductible: false }),
+    makeExpense({ id: "c", category: "Professional Fees", amount: 100, expense_date: "2024-09-02" }),
+  ];
+  const csv = generateCategoryCSV(rows, false, {}, ["Title line", "Dates: x"]);
+  const lines = csv.slice(1).split("\r\n");
+
+  it("puts the title lines first, then the header", () => {
+    expect(lines[0]).toBe("Title line");
+    expect(lines[3]).toMatch(/^Date,Vendor,Category/);
+  });
+
+  it("groups by category A to Z, oldest first, with subtotals", () => {
+    const body = lines.slice(4);
+    expect(body[0]).toMatch(/^2024-10-01,.*Equipment & Tools/);
+    expect(body[1]).toBe(',Subtotal: Equipment & Tools (1),,,500.00,0.00,0.00');
+    expect(body[3]).toMatch(/^2024-09-02,.*Professional Fees/);
+    expect(body[4]).toMatch(/^2024-09-10,.*Professional Fees/);
+    expect(body[5]).toBe(',Subtotal: Professional Fees (2),,,300.00,26.09,300.00');
+  });
+
+  it("ends with a grand total", () => {
+    expect(lines[lines.length - 1]).toBe(',Total (3 expenses),,,800.00,26.09,300.00');
   });
 });

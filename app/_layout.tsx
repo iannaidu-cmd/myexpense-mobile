@@ -487,6 +487,7 @@ function RootLayout() {
         />
         {/* Has its own MXHeader. Undeclared, it also got the default stack header. */}
         <Stack.Screen name="export-receipts" options={{ headerShown: false }} />
+        <Stack.Screen name="export-expenses" options={{ headerShown: false }} />
         <Stack.Screen
           name="itr12-efiling-guide"
           options={{ headerShown: false }}

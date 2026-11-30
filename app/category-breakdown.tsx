@@ -6,6 +6,9 @@ import { expenseService } from "@/services/expenseService";
 import { profileService } from "@/services/profileService";
 import { useAuthStore } from "@/stores/authStore";
 import { useExpenseStore } from "@/stores/expenseStore";
+import { useExpenseFilterStore } from "@/stores/expenseFilterStore";
+import { dateFilterForTaxYear } from "@/lib/expenseFilters";
+import { canonicalCategory } from "@/lib/itr12Summary";
 import { floorRatio, useHomeOfficeStore } from "@/stores/homeOfficeStore";
 import { logbookBusinessUse, useVehicleStore } from "@/stores/vehicleStore";
 import type { MileageTrip } from "@/services/mileageService";
@@ -71,6 +74,17 @@ export default function CategoryBreakdownScreen() {
   const router = useRouter();
   const { user } = useAuthStore();
   const { activeTaxYear } = useExpenseStore();
+  const setExpenseFilters = useExpenseFilterStore((st) => st.setFilters);
+  // Opens Expense history showing just this category for this tax year.
+  const openCategoryExpenses = (name: string) => {
+    setExpenseFilters({
+      category: canonicalCategory(name),
+      deductible: "all",
+      sortBy: "date_desc",
+      ...dateFilterForTaxYear(activeTaxYear),
+    });
+    router.push("/expense-history");
+  };
   const [loading, setLoading] = useState(true);
   const [breakdown, setBreakdown] = useState<Record<string, number>>({});
   // "Home office setup: 10% of R 120 000 annual rent" when that's the claim.
@@ -376,6 +390,13 @@ export default function CategoryBreakdownScreen() {
                     </View>
                   ))}
                 </View>
+                <TouchableOpacity
+                  onPress={() => openCategoryExpenses(selectedCat.name)}
+                  style={{ flexDirection: "row", alignItems: "center", marginTop: space.md, gap: 4 }}
+                >
+                  <Text style={{ ...typography.labelS, color: C.onPrimary }}>See these expenses</Text>
+                  <IconSymbol name="chevron.right" size={12} color={C.onPrimary} />
+                </TouchableOpacity>
               </View>
             )}
 
