@@ -3,7 +3,7 @@ import AsyncStorage from "@react-native-async-storage/async-storage";
 import { AnnouncementModal } from "@/components/AnnouncementModal";
 import { ConfirmModal } from "@/components/ConfirmModal";
 import { InfoBanner } from "@/components/InfoBanner";
-import { useKeepAwake } from "expo-keep-awake";
+import { activateKeepAwakeAsync, deactivateKeepAwake } from "expo-keep-awake";
 import { IconSymbol } from "@/components/ui/icon-symbol";
 import { MXHeader } from "@/components/MXHeader";
 import { MXTabBar } from "@/components/MXTabBar";
@@ -244,7 +244,19 @@ export default function MileageTrackerScreen() {
   const [showEndConfirm, setShowEndConfirm] = useState(false);
   const [showDiscardConfirm, setShowDiscardConfirm] = useState(false);
 
-  useKeepAwake(status !== "idle" ? "mileage-trip" : undefined);
+  // Keep the screen on only while a trip is running. (useKeepAwake always
+  // activates: an undefined tag just falls back to its own id, so the screen
+  // stayed on while idle too.) Both calls can reject on Android when the
+  // activity has gone, e.g. the app is closed mid-trip (Sentry REACT-NATIVE-N),
+  // so the errors are caught: there's no screen left to keep awake.
+  const tripRunning = status !== "idle";
+  useEffect(() => {
+    if (!tripRunning) return;
+    activateKeepAwakeAsync("mileage-trip").catch(() => {});
+    return () => {
+      deactivateKeepAwake("mileage-trip").catch(() => {});
+    };
+  }, [tripRunning]);
 
   const mapRef = useRef<MapView>(null);
   const locationSub = useRef<Location.LocationSubscription | null>(null);
