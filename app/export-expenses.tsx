@@ -113,7 +113,7 @@ export default function ExportExpensesScreen() {
   const [customRange, setCustomRange] = useState<DateRange>(defaultCustomRange);
   // null = every category.
   const [categories, setCategories] = useState<string[] | null>(null);
-  const [includePersonal, setIncludePersonal] = useState(true);
+  const [includePersonal, setIncludePersonal] = useState(false);
   const [exporting, setExporting] = useState(false);
 
   useEffect(() => {
