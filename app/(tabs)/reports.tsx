@@ -41,6 +41,7 @@ const TAX_TOOLS_LINKS: { icon: string; label: string; sub: string; route: string
 const TRANSACTIONS_LINKS: { icon: string; label: string; sub: string; route: string }[] = [
   { icon: "list.bullet",             label: "Expense history", sub: "Full expense list", route: "/expense-history" },
   { icon: "dollarsign.circle.fill",  label: "Income history",  sub: "Full income list",  route: "/income-history"  },
+  { icon: "square.and.arrow.up",     label: "Export expenses", sub: "Spreadsheet by dates and category", route: "/export-expenses" },
 ];
 
 function LinkGroup({

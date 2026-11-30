@@ -30,6 +30,7 @@ import {
   vatNeedsReview,
 } from "@/lib/vat";
 import { validateVATNumber } from "@/lib/validation";
+import { shareCsvFile } from "@/services/csvExportService";
 import { expenseService } from "@/services/expenseService";
 import { loadVehicleLogbook } from "@/services/vehicleLogbookService";
 import { withLogbookShare, type VehicleLogbook } from "@/lib/vehicleClaim";
@@ -45,7 +46,6 @@ import {
     ActivityIndicator,
 
     ScrollView,
-    Share,
     StatusBar,
     Text,
     TextInput,
@@ -301,21 +301,27 @@ export default function VATSummaryScreen() {
         ].join(","),
       );
 
+      // A total row: label in the first column, plain number in the second
+      // (formatted rands like "R 1 234,56" would split across columns).
+      const totalRow = (label: string, n: number) => `${csvField(label)},${n.toFixed(2)}`;
+
       const lines = [
-        "MyExpense VAT Report",
-        `Period: ${periodLabel}`,
-        `Dates: ${rangeLabel(range)}`,
-        `Generated: ${now.toLocaleDateString("en-ZA", { day: "numeric", month: "short", year: "numeric" })}`,
-        vatRegistered
-          ? `VAT vendor status: Registered${vatNumber ? ` (${vatNumber})` : ""}`
-          : "VAT vendor status: Not registered. The VAT below is a cost, not something you can claim back.",
+        ...[
+          "MyExpense VAT Report",
+          `Period: ${periodLabel}`,
+          `Dates: ${rangeLabel(range)}`,
+          `Generated: ${now.toLocaleDateString("en-ZA", { day: "numeric", month: "short", year: "numeric" })}`,
+          vatRegistered
+            ? `VAT vendor status: Registered${vatNumber ? ` (${vatNumber})` : ""}`
+            : "VAT vendor status: Not registered. The VAT below is a cost, not something you can claim back.",
+        ].map(csvField),
         "",
         header,
         ...rows,
         "",
-        `Total VAT paid,${fmt(totalVAT)}`,
-        `VAT you can claim back,${fmt(claimableVAT)}`,
-        `VAT you can't claim back,${fmt(nonClaimable)}`,
+        totalRow("Total VAT paid (ZAR)", totalVAT),
+        totalRow("VAT you can claim back (ZAR)", claimableVAT),
+        totalRow("VAT you can't claim back (ZAR)", nonClaimable),
         ...(vatRegistered
           ? [
               "",
@@ -331,15 +337,19 @@ export default function VATSummaryScreen() {
                 ].join(","),
               ),
               "",
-              `Total VAT charged,${fmt(outputVAT)}`,
+              totalRow("Total VAT charged (ZAR)", outputVAT),
               netVAT >= 0
-                ? `VAT to pay SARS (charged minus claimable),${fmt(netVAT)}`
-                : `VAT SARS owes you (claimable minus charged),${fmt(-netVAT)}`,
+                ? totalRow("VAT to pay SARS: charged minus claimable (ZAR)", netVAT)
+                : totalRow("VAT SARS owes you: claimable minus charged (ZAR)", -netVAT),
             ]
           : []),
-      ].join("\n");
+      ].join("\r\n");
 
-      await Share.share({ message: lines, title: "VAT Report" });
+      await shareCsvFile(
+        "\uFEFF" + lines,
+        `MyExpense_VAT_${range.start}_to_${range.end}.csv`,
+        "MyExpense VAT report",
+      );
     } catch {
       showNotice({ title: "Couldn't export your VAT report", message: "Please try again." });
     }

@@ -7,6 +7,14 @@ import { loadVehicleLogbook } from "@/services/vehicleLogbookService";
 import { withLogbookShare, type VehicleLogbook } from "@/lib/vehicleClaim";
 import { cancelReceiptReminders } from "@/services/notificationService";
 import { useAuthStore } from "@/stores/authStore";
+import { useExpenseFilterStore } from "@/stores/expenseFilterStore";
+import {
+  activeFilterCount,
+  applyExpenseFilters,
+  DATE_OPTIONS,
+  rangeForDateKey,
+} from "@/lib/expenseFilters";
+import { rangeLabel } from "@/lib/vatPeriod";
 import { colour, radius, space, typography } from "@/tokens";
 import { useFocusEffect, useRouter } from "expo-router";
 import { useAppForeground } from "@/hooks/use-app-foreground";
@@ -41,9 +49,7 @@ const deductibleColour = (isDeductible: boolean) =>
 const deductibleChipBg = (isDeductible: boolean) =>
   isDeductible ? colour.primary50 : colour.warning + "38";
 
-type Filter = "all" | "deductible" | "non";
-
-const FILTERS: { key: Filter; label: string }[] = [
+const FILTERS: { key: "all" | "deductible" | "non"; label: string }[] = [
   { key: "all", label: "All" },
   { key: "deductible", label: "Deductible" },
   { key: "non", label: "Personal" },
@@ -61,7 +67,20 @@ export default function ExpenseHistoryScreen() {
   // One logbook per tax year shown, for the vehicle share in "claimable".
   const [logbooks, setLogbooks] = useState<Record<string, VehicleLogbook>>({});
   const [search, setSearch] = useState("");
-  const [activeFilter, setActiveFilter] = useState<Filter>("all");
+  // Dates, category, sort and the All/Deductible/Personal chips live in a
+  // store so the Filter & sort screen and Category breakdown can set them.
+  const { filters, setFilters, reset: resetFilters } = useExpenseFilterStore();
+  const activeFilter = filters.deductible;
+  const setActiveFilter = (deductible: typeof activeFilter) => setFilters({ deductible });
+  const extraFilters = activeFilterCount(filters);
+  const filterSummary = [
+    filters.category,
+    filters.dateKey === "custom"
+      ? rangeLabel(rangeForDateKey("custom", filters.customRange)!)
+      : filters.dateKey !== "all"
+        ? DATE_OPTIONS.find((o) => o.key === filters.dateKey)?.label
+        : null,
+  ].filter(Boolean).join(" · ");
 
   // Bulk edit mode
   const [editMode, setEditMode] = useState(false);
@@ -174,20 +193,13 @@ export default function ExpenseHistoryScreen() {
 
   const filtered = useMemo(() => {
     const q = search.toLowerCase();
-    return expenses.filter((e) => {
-      const matchSearch =
+    return applyExpenseFilters(expenses, filters).filter(
+      (e) =>
         (e.vendor ?? "").toLowerCase().includes(q) ||
         (e.category ?? "").toLowerCase().includes(q) ||
-        (e.description ?? "").toLowerCase().includes(q);
-      const matchFilter =
-        activeFilter === "all"
-          ? true
-          : activeFilter === "deductible"
-            ? e.is_deductible
-            : !e.is_deductible;
-      return matchSearch && matchFilter;
-    });
-  }, [expenses, search, activeFilter]);
+        (e.description ?? "").toLowerCase().includes(q),
+    );
+  }, [expenses, search, filters]);
 
   const total = useMemo(
     () => filtered.reduce((s, e) => s + Number(e.amount), 0),
@@ -383,13 +395,16 @@ export default function ExpenseHistoryScreen() {
               borderRadius: radius.full,
               paddingVertical: space.xs,
               paddingHorizontal: space.md,
-              backgroundColor: colour.bgPage,
+              backgroundColor: filters.category ? colour.primary : colour.bgPage,
               borderWidth: 1,
-              borderColor: colour.border,
+              borderColor: filters.category ? colour.primary : colour.border,
             }}
           >
-            <Text style={{ ...typography.fchipText, color: colour.textSecondary }}>
-              Category
+            <Text
+              numberOfLines={1}
+              style={{ ...typography.fchipText, color: filters.category ? colour.textOnPrimary : colour.textSecondary, maxWidth: 120 }}
+            >
+              {filters.category ?? "Category"}
             </Text>
           </TouchableOpacity>
 
@@ -417,6 +432,25 @@ export default function ExpenseHistoryScreen() {
             </TouchableOpacity>
           )}
         </View>
+
+        {extraFilters > 0 && (
+          <View
+            style={{
+              flexDirection: "row",
+              alignItems: "center",
+              paddingHorizontal: space.lg,
+              marginBottom: space.sm,
+              gap: space.sm,
+            }}
+          >
+            <Text numberOfLines={1} style={{ ...typography.caption, color: colour.textSecondary, flex: 1 }}>
+              {filterSummary || "Sorted"}
+            </Text>
+            <TouchableOpacity onPress={resetFilters} hitSlop={8}>
+              <Text style={{ ...typography.labelS, color: colour.primary }}>Clear filters</Text>
+            </TouchableOpacity>
+          </View>
+        )}
 
         {/* Edit mode: select-all bar */}
         {editMode && (
