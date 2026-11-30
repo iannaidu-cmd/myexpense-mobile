@@ -23,6 +23,7 @@ export interface UpdateProfile {
   has_disability?: boolean;
   vat_registered?: boolean;
   vat_number?: string | null;
+  vat_category?: "A" | "B" | null;
 }
 
 export const profileService = {
