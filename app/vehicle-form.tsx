@@ -457,7 +457,7 @@ export default function VehicleFormScreen() {
                     alignItems: "center",
                     padding: space.sm,
                     borderRadius: radius.md,
-                    backgroundColor: selected ? colour.primary50 : "transparent",
+                    backgroundColor: "transparent",
                     gap: space.md,
                   }}
                 >

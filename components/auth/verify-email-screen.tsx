@@ -222,7 +222,9 @@ export function VerifyEmailScreen({
         {resendSent ? (
           <View
             style={{
-              backgroundColor: colour.primary50,
+              backgroundColor: colour.white,
+              borderWidth: 1,
+              borderColor: colour.border,
               borderRadius: radius.md,
               padding: space.md,
               marginBottom: space.md,

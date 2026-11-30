@@ -105,7 +105,7 @@ function CategoryPickerModal({
                   alignItems: "center",
                   paddingHorizontal: space.lg,
                   paddingVertical: 12,
-                  backgroundColor: isSelected ? colour.primary50 : colour.white,
+                  backgroundColor: colour.white,
                 }}
               >
                 <View
@@ -289,7 +289,9 @@ function TransactionRow({
       {tx.type === 'income' ? (
         <View
           style={{
-            backgroundColor: colour.brandTeal + "2E",
+            backgroundColor: colour.white,
+            borderWidth: 1,
+            borderColor: colour.border,
             borderRadius: radius.pill,
             paddingHorizontal: 8,
             paddingVertical: 4,
@@ -304,7 +306,9 @@ function TransactionRow({
         <TouchableOpacity
           onPress={onCategoryPress}
           style={{
-            backgroundColor: isPersonal ? colour.surface2 : colour.primary50,
+            backgroundColor: colour.white,
+            borderWidth: 1,
+            borderColor: colour.border,
             borderRadius: radius.pill,
             paddingHorizontal: 8,
             paddingVertical: 4,
@@ -504,7 +508,9 @@ function IdleState({ onPick, loading }: { onPick: () => void; loading: boolean }
       {/* How-to */}
       <View
         style={{
-          backgroundColor: colour.primary50,
+          backgroundColor: colour.white,
+          borderWidth: 1,
+          borderColor: colour.border,
           borderRadius: radius.md,
           padding: space.md,
         }}
@@ -889,7 +895,7 @@ export default function BankImportScreen() {
               justifyContent: "space-between",
             }}
           >
-            <View>
+            <View style={{ flex: 1, marginRight: space.sm }}>
               <Text style={{ fontSize: 13, fontWeight: "700", color: colour.text }}>
                 {transactions.length} transactions found
               </Text>

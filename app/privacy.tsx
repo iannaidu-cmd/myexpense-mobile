@@ -94,12 +94,14 @@ export default function PrivacyScreen() {
         <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: space.xs, marginBottom: space.xl }}>
           {['POPIA Compliant', 'TLS 1.3 Encrypted', 'No data sold'].map((chip) => (
             <View key={chip} style={{
-              backgroundColor: colour.primary50,
+              backgroundColor: colour.white,
+              borderWidth: 1,
+              borderColor: colour.border,
               borderRadius: radius.pill,
               paddingHorizontal: 10,
               paddingVertical: 4,
             }}>
-              <Text style={{ fontSize: 11, fontWeight: '600', color: colour.accentDeep }}>{chip}</Text>
+              <Text style={{ fontSize: 11, fontWeight: '600', color: colour.text }}>{chip}</Text>
             </View>
           ))}
         </View>

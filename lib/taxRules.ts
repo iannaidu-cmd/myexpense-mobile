@@ -95,7 +95,7 @@ export function taxDataForYear(taxYear: string): YearTaxData {
 // wants "the current year's brackets" and none pass a tax year explicitly.
 // Physically derived from TAX_DATA_BY_YEAR so there is exactly one copy of
 // each year's figures, not two that can drift apart.
-export const TAX_BRACKETS = TAX_DATA_BY_YEAR["2026/27"].brackets;
+export const TAX_BRACKETS = taxDataForYear(TAX_YEAR).brackets;
 
 export function getMarginalRate(income: number): number {
   for (const bracket of TAX_BRACKETS) {

@@ -448,7 +448,9 @@ export default function AddIncomeScreen() {
           {source ? (
             <View
               style={{
-                backgroundColor: colour.brandTeal + "2E",
+                backgroundColor: colour.white,
+                borderWidth: 1,
+                borderColor: colour.border,
                 borderRadius: radius.pill,
                 paddingHorizontal: space.sm,
                 paddingVertical: 4,
@@ -555,9 +557,9 @@ export default function AddIncomeScreen() {
               gap: space.sm,
               marginHorizontal: space.lg,
               marginBottom: space.md,
-              backgroundColor: colour.primary + "17",
+              backgroundColor: colour.white,
               borderWidth: 1,
-              borderColor: colour.primary + "29",
+              borderColor: colour.border,
               borderRadius: radius.note,
               padding: space.md,
             }}

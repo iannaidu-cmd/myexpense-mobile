@@ -233,7 +233,9 @@ export default function IncomeDetailScreen() {
             {/* ITR12 note */}
             <View
               style={{
-                backgroundColor: colour.primary50,
+                backgroundColor: colour.white,
+                borderWidth: 1,
+                borderColor: colour.border,
                 borderRadius: radius.lg,
                 padding: space.md,
                 flexDirection: "row",

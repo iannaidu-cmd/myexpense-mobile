@@ -402,7 +402,7 @@ export default function CategoryBreakdownScreen() {
 
             {/* ── Meals & Entertainment: business only ─────────────────────── */}
             {selected === 'Meals & Entertainment' && selectedCat && (
-              <View style={{ marginHorizontal: space.md, backgroundColor: C.warning + "38", borderRadius: radius.md, padding: space.md, marginBottom: space.md }}>
+              <View style={{ marginHorizontal: space.md, backgroundColor: colour.white, borderWidth: 1, borderColor: colour.border, borderRadius: radius.md, padding: space.md, marginBottom: space.md }}>
                 <Text style={{ ...typography.labelS, color: C.text, marginBottom: space.xs }}>
                   Business meals only
                 </Text>

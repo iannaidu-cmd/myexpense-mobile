@@ -115,7 +115,9 @@ function AccordionSection({
               width: 26,
               height: 26,
               borderRadius: 13,
-              backgroundColor: done ? colour.brandTeal + "38" : colour.surface2,
+              backgroundColor: "transparent",
+              borderWidth: 1,
+              borderColor: colour.border,
               alignItems: "center",
               justifyContent: "center",
               flexShrink: 0,
@@ -139,13 +141,15 @@ function AccordionSection({
         {expanded ? (
           <View
             style={{
-              backgroundColor: colour.primary50,
+              backgroundColor: colour.white,
+              borderWidth: 1,
+              borderColor: colour.border,
               borderRadius: radius.pill,
               paddingHorizontal: space.sm,
               paddingVertical: 4,
             }}
           >
-            <Text style={{ ...typography.chipText, color: colour.accentDeep }}>Open</Text>
+            <Text style={{ ...typography.chipText, color: colour.text }}>Open</Text>
           </View>
         ) : (
           <IconSymbol name="chevron.right" size={14} color={colour.textHint} />

@@ -136,7 +136,7 @@ export default function MileageTripSummaryScreen() {
               width: 56,
               height: 56,
               borderRadius: 28,
-              backgroundColor: colour.brandTeal + "38",
+              backgroundColor: "transparent",
               alignItems: "center",
               justifyContent: "center",
               marginBottom: space.sm,
@@ -164,7 +164,9 @@ export default function MileageTripSummaryScreen() {
 
           <View
             style={{
-              backgroundColor: colour.primary50,
+              backgroundColor: colour.white,
+              borderWidth: 1,
+              borderColor: colour.border,
               borderRadius: radius.md,
               paddingHorizontal: space.xl,
               paddingVertical: space.md,
@@ -193,7 +195,9 @@ export default function MileageTripSummaryScreen() {
           <View
             style={{
               marginTop: space.md,
-              backgroundColor: colour.brandTeal + "2E",
+              backgroundColor: colour.white,
+              borderWidth: 1,
+              borderColor: colour.border,
               borderRadius: radius.md,
               paddingHorizontal: space.md,
               paddingVertical: space.xs,
@@ -362,9 +366,9 @@ export default function MileageTripSummaryScreen() {
           style={{
             marginHorizontal: space.md,
             marginTop: space.md,
-            backgroundColor: colour.primary + "17",
+            backgroundColor: colour.white,
             borderWidth: 1,
-            borderColor: colour.primary + "29",
+            borderColor: colour.border,
             borderRadius: radius.note,
             padding: space.sm,
           }}

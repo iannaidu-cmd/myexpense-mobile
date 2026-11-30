@@ -53,7 +53,7 @@ export function ForgotPasswordScreen() {
           </TouchableOpacity>
 
           {/* Icon */}
-          <View style={{ width: 72, height: 72, borderRadius: 36, backgroundColor: colour.primary50, alignItems: "center", justifyContent: "center", marginBottom: space.xl }}>
+          <View style={{ width: 72, height: 72, borderRadius: 36, backgroundColor: "transparent", alignItems: "center", justifyContent: "center", marginBottom: space.xl }}>
             <IconSymbol name="envelope.fill" size={32} color={colour.primary} />
           </View>
 
@@ -68,7 +68,7 @@ export function ForgotPasswordScreen() {
           </Text>
 
           {/* Tips */}
-          <View style={{ backgroundColor: colour.primary50, borderRadius: radius.md, padding: space.md, marginBottom: space.xl }}>
+          <View style={{ backgroundColor: colour.white, borderWidth: 1, borderColor: colour.border, borderRadius: radius.md, padding: space.md, marginBottom: space.xl }}>
             <Text style={{ ...typography.labelS, color: colour.primary, fontWeight: "700", marginBottom: space.sm }}>
               Can't find the email?
             </Text>

@@ -182,7 +182,7 @@ export default function OnboardingScreen() {
                     gap: 12,
                     backgroundColor: colour.white,
                     borderWidth: 1.5,
-                    borderColor: on ? colour.primary : colour.borderLight,
+                    borderColor: on ? colour.text : colour.borderLight,
                     borderRadius: 18,
                     paddingVertical: 11,
                     paddingHorizontal: 14,
@@ -195,7 +195,7 @@ export default function OnboardingScreen() {
                       borderRadius: 12,
                       borderWidth: 1,
                       borderColor: colour.borderLight,
-                      backgroundColor: on ? colour.primary50 : colour.white,
+                      backgroundColor: colour.white,
                       alignItems: 'center',
                       justifyContent: 'center',
                     }}

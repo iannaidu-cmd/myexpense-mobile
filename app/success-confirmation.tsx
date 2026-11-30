@@ -227,7 +227,9 @@ export default function SuccessConfirmationScreen() {
               style={{
                 flexDirection: "row",
                 alignItems: "center",
-                backgroundColor: colour.primary50,
+                backgroundColor: colour.white,
+                borderWidth: 1,
+                borderColor: colour.border,
                 borderRadius: radius.pill,
                 paddingVertical: 6,
                 paddingHorizontal: space.md,

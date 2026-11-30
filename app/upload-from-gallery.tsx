@@ -306,7 +306,9 @@ export default function UploadFromGalleryScreen() {
         {/* Tips */}
         <View
           style={{
-            backgroundColor: colour.primaryLight,
+            backgroundColor: colour.white,
+            borderWidth: 1,
+            borderColor: colour.border,
             borderRadius: radius.md,
             padding: space.md,
             marginBottom: space.lg,

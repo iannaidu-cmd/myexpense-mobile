@@ -82,7 +82,7 @@ export default function VehiclesScreen() {
             width: 40,
             height: 40,
             borderRadius: 20,
-            backgroundColor: colour.primaryLight,
+            backgroundColor: "transparent",
             alignItems: "center",
             justifyContent: "center",
             marginRight: space.md,
@@ -149,13 +149,15 @@ export default function VehiclesScreen() {
           <TouchableOpacity
             onPress={() => router.push("/vehicle-form")}
             style={{
-              backgroundColor: colour.primary50,
+              backgroundColor: colour.white,
+              borderWidth: 1,
+              borderColor: colour.border,
               borderRadius: radius.pill,
               paddingHorizontal: space.md,
               paddingVertical: space.xs,
             }}
           >
-            <Text style={{ ...typography.chipText, color: colour.accentDeep }}>+ Add</Text>
+            <Text style={{ ...typography.chipText, color: colour.text }}>+ Add</Text>
           </TouchableOpacity>
         }
       />
@@ -176,7 +178,7 @@ export default function VehiclesScreen() {
                 width: 64,
                 height: 64,
                 borderRadius: 32,
-                backgroundColor: colour.primaryLight,
+                backgroundColor: "transparent",
                 alignItems: "center",
                 justifyContent: "center",
                 marginBottom: space.md,

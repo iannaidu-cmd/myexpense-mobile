@@ -74,9 +74,9 @@ function ReceiptIllustration() {
           padding: space.md,
           borderWidth: 1.5,
           borderColor: colour.border,
-          shadowColor: colour.primary,
+          shadowColor: "#000",
           shadowOpacity: 0.12,
-          shadowRadius: 12,
+          shadowRadius: 6,
           elevation: 6,
         }}
       >

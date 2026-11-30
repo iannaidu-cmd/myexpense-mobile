@@ -128,13 +128,15 @@ function FaqItem({ faq, isLast }: { faq: Faq; isLast: boolean }) {
               accessibilityRole="link"
               style={{
                 alignSelf: "flex-start",
-                backgroundColor: colour.primary50,
+                backgroundColor: colour.white,
+                borderWidth: 1,
+                borderColor: colour.border,
                 borderRadius: radius.pill,
                 paddingHorizontal: space.md,
                 paddingVertical: space.xs,
               }}
             >
-              <Text style={{ ...typography.chipText, color: colour.accentDeep }}>
+              <Text style={{ ...typography.chipText, color: colour.text }}>
                 {faq.link.label} ›
               </Text>
             </TouchableOpacity>
@@ -178,7 +180,7 @@ function LinkRow({
           width: 40,
           height: 40,
           borderRadius: radius.sm,
-          backgroundColor: colour.primary50,
+          backgroundColor: "transparent",
           alignItems: "center",
           justifyContent: "center",
           marginRight: space.md,

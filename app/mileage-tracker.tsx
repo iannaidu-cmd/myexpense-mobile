@@ -675,13 +675,15 @@ export default function MileageTrackerScreen() {
             <TouchableOpacity
               onPress={() => router.push("/mileage-history")}
               style={{
-                backgroundColor: colour.primary50,
+                backgroundColor: colour.white,
+                borderWidth: 1,
+                borderColor: colour.border,
                 borderRadius: radius.pill,
                 paddingHorizontal: space.md,
                 paddingVertical: space.xs,
               }}
             >
-              <Text style={{ ...typography.actionS, color: colour.accentDeep }}>
+              <Text style={{ ...typography.actionS, color: colour.text }}>
                 History
               </Text>
             </TouchableOpacity>
@@ -946,7 +948,7 @@ export default function MileageTrackerScreen() {
             >
               <View
                 style={{
-                  backgroundColor: colour.primary50,
+                  backgroundColor: "transparent",
                   borderRadius: radius.md,
                   padding: space.sm,
                 }}
@@ -964,7 +966,9 @@ export default function MileageTrackerScreen() {
               </View>
               <View
                 style={{
-                  backgroundColor: colour.primary50,
+                  backgroundColor: colour.white,
+                  borderWidth: 1,
+                  borderColor: colour.border,
                   borderRadius: radius.sm,
                   paddingHorizontal: space.sm,
                   paddingVertical: 4,
@@ -1230,10 +1234,7 @@ export default function MileageTrackerScreen() {
                   paddingVertical: space.sm,
                   paddingHorizontal: space.sm,
                   borderRadius: radius.md,
-                  backgroundColor:
-                    selectedPurpose.key === p.key
-                      ? colour.primary50
-                      : "transparent",
+                  backgroundColor: "transparent",
                   marginBottom: 4,
                 }}
               >

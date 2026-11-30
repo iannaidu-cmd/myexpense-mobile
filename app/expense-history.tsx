@@ -44,10 +44,10 @@ const formatDate = (dateStr: string) => {
 };
 
 const deductibleColour = (isDeductible: boolean) =>
-  isDeductible ? colour.accentDeep : colour.text;
+  colour.text;
 
 const deductibleChipBg = (isDeductible: boolean) =>
-  isDeductible ? colour.primary50 : colour.warning + "38";
+  colour.white;
 
 const FILTERS: { key: "all" | "deductible" | "non"; label: string }[] = [
   { key: "all", label: "All" },
@@ -461,7 +461,9 @@ export default function ExpenseHistoryScreen() {
               paddingHorizontal: space.lg,
               paddingVertical: space.sm,
               marginBottom: space.xs,
-              backgroundColor: colour.primaryLight,
+              backgroundColor: colour.white,
+              borderWidth: 1,
+              borderColor: colour.border,
               borderRadius: radius.md,
               marginHorizontal: space.lg,
             }}
@@ -570,7 +572,7 @@ export default function ExpenseHistoryScreen() {
                     paddingVertical: space.md,
                     borderBottomWidth: 1,
                     borderBottomColor: colour.border,
-                    backgroundColor: isSelected && editMode ? colour.primaryLight : "transparent",
+                    backgroundColor: "transparent",
                   }}
                 >
                   {/* Checkbox (edit mode only) */}
@@ -601,7 +603,7 @@ export default function ExpenseHistoryScreen() {
                         width: 40,
                         height: 40,
                         borderRadius: 20,
-                        backgroundColor: colour.primaryLight,
+                        backgroundColor: "transparent",
                         alignItems: "center",
                         justifyContent: "center",
                         marginRight: space.md,
@@ -740,9 +742,9 @@ export default function ExpenseHistoryScreen() {
                   gap: 4,
                   paddingVertical: 10,
                   borderRadius: radius.md,
-                  backgroundColor: selectedIds.size > 0 ? colour.danger + "18" : colour.bgPage,
+                  backgroundColor: colour.white,
                   borderWidth: selectedIds.size > 0 ? 1 : 0,
-                  borderColor: selectedIds.size > 0 ? colour.danger : "transparent",
+                  borderColor: colour.border,
                   opacity: selectedIds.size === 0 ? 0.4 : 1,
                 }}
               >

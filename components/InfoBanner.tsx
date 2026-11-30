@@ -19,9 +19,9 @@ export function InfoBanner({ icon = "info.circle", title, body, style }: InfoBan
     <View
       style={[
         {
-          backgroundColor: colour.primary + "17",
+          backgroundColor: colour.white,
           borderWidth: 1,
-          borderColor: colour.primary + "29",
+          borderColor: colour.border,
           borderRadius: radius.note,
           padding: space.md,
           flexDirection: "row",
@@ -31,7 +31,7 @@ export function InfoBanner({ icon = "info.circle", title, body, style }: InfoBan
         style,
       ]}
     >
-      <IconSymbol name={icon as any} size={15} color={colour.primary} style={{ marginTop: 1 } as any} />
+      <IconSymbol name={icon as any} size={15} color={colour.textSecondary} style={{ marginTop: 1 } as any} />
       <View style={{ flex: 1 }}>
         {title ? (
           <Text style={{ ...typography.rowValue, color: colour.text, marginBottom: 2 }}>

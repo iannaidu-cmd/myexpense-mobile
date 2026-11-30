@@ -117,7 +117,9 @@ function OfflineChip({ label }: { label: string }) {
       style={{
         flexDirection: "row",
         alignItems: "center",
-        backgroundColor: colour.brandTeal + "2E",
+        backgroundColor: colour.white,
+        borderWidth: 1,
+        borderColor: colour.border,
         borderRadius: radius.pill,
         paddingVertical: space.xxs,
         paddingHorizontal: space.sm,
@@ -281,10 +283,10 @@ export default function ErrorNoInternetScreen() {
             marginBottom: space.sm,
             ...(Platform.OS === "ios"
               ? {
-                  shadowColor: colour.primary,
+                  shadowColor: "#000",
                   shadowOffset: { width: 0, height: 4 },
-                  shadowOpacity: 0.25,
-                  shadowRadius: 8,
+                  shadowOpacity: 0.12,
+                  shadowRadius: 6,
                 }
               : Platform.OS === "android"
                 ? { elevation: 3 }

@@ -148,7 +148,7 @@ export default function ResetPasswordScreen() {
                     width: 72,
                     height: 72,
                     borderRadius: 36,
-                    backgroundColor: colour.brandTeal + "38",
+                    backgroundColor: "transparent",
                     alignItems: "center",
                     justifyContent: "center",
                     marginBottom: space.xl,
@@ -328,7 +328,9 @@ export default function ResetPasswordScreen() {
                 {error ? (
                   <View
                     style={{
-                      backgroundColor: colour.dangerLight,
+                      backgroundColor: colour.white,
+                      borderWidth: 1,
+                      borderColor: colour.border,
                       borderRadius: radius.sm,
                       padding: space.md,
                       marginBottom: space.lg,

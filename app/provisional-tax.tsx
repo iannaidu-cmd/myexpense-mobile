@@ -138,11 +138,7 @@ function DeadlineRow({
           width: 30,
           height: 30,
           borderRadius: 15,
-          backgroundColor: isPast
-            ? "rgba(255,255,255,0.07)"
-            : isNext
-              ? colour.primary
-              : "rgba(255,255,255,0.12)",
+          backgroundColor: "transparent",
           alignItems: "center",
           justifyContent: "center",
           marginTop: 2,
@@ -218,7 +214,7 @@ function CheckRow({ label, value, pass }: { label: string; value: string; pass: 
           width: 22,
           height: 22,
           borderRadius: 11,
-          backgroundColor: pass ? colour.brandTeal + "38" : colour.dangerBg,
+          backgroundColor: "transparent",
           alignItems: "center",
           justifyContent: "center",
           flexShrink: 0,
@@ -334,9 +330,9 @@ export default function ProvisionalTaxScreen() {
               <View style={{ paddingTop: space.md }}>
                 <View
                   style={{
-                    backgroundColor: colour.primary + "17",
+                    backgroundColor: colour.white,
                     borderWidth: 1,
-                    borderColor: colour.primary + "29",
+                    borderColor: colour.border,
                     borderRadius: radius.note,
                     padding: space.md,
                     flexDirection: "row",
@@ -560,7 +556,9 @@ export default function ProvisionalTaxScreen() {
                       width: 24,
                       height: 24,
                       borderRadius: 12,
-                      backgroundColor: colour.primary50,
+                      backgroundColor: "transparent",
+                      borderWidth: 1,
+                      borderColor: colour.border,
                       alignItems: "center",
                       justifyContent: "center",
                       flexShrink: 0,

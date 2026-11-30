@@ -183,13 +183,15 @@ export default function MileageHistoryScreen() {
           <TouchableOpacity
             onPress={() => router.push("/mileage-tracker")}
             style={{
-              backgroundColor: colour.primary50,
+              backgroundColor: colour.white,
+              borderWidth: 1,
+              borderColor: colour.border,
               borderRadius: radius.pill,
               paddingHorizontal: space.md,
               paddingVertical: space.xs,
             }}
           >
-            <Text style={{ ...typography.chipText, color: colour.accentDeep }}>+ Track a trip</Text>
+            <Text style={{ ...typography.chipText, color: colour.text }}>+ Track a trip</Text>
           </TouchableOpacity>
         }
       />
@@ -292,7 +294,7 @@ export default function MileageHistoryScreen() {
               width: 40,
               height: 40,
               borderRadius: 20,
-              backgroundColor: colour.primaryLight,
+              backgroundColor: "transparent",
               alignItems: "center",
               justifyContent: "center",
               marginRight: space.md,
@@ -379,7 +381,7 @@ export default function MileageHistoryScreen() {
                 width: 64,
                 height: 64,
                 borderRadius: 32,
-                backgroundColor: colour.primaryLight,
+                backgroundColor: "transparent",
                 alignItems: "center",
                 justifyContent: "center",
                 marginBottom: space.md,
@@ -442,7 +444,7 @@ export default function MileageHistoryScreen() {
                         width: 40,
                         height: 40,
                         borderRadius: 20,
-                        backgroundColor: colour.primaryLight,
+                        backgroundColor: "transparent",
                         alignItems: "center",
                         justifyContent: "center",
                         marginRight: space.md,

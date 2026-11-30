@@ -57,7 +57,7 @@ function PreferenceRow({
           width: 32,
           height: 32,
           borderRadius: radius.pill,
-          backgroundColor: colour.primary50,
+          backgroundColor: "transparent",
           alignItems: "center",
           justifyContent: "center",
           marginRight: space.md,

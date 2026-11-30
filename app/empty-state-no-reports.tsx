@@ -20,6 +20,8 @@ import {
   View,
 } from "react-native";
 import { safeBack } from "@/lib/navigation";
+import { assessmentPeriod } from "@/lib/itr12Summary";
+import { ACTIVE_TAX_YEAR } from "@/types/database";
 
 // ─── Illustration ─────────────────────────────────────────────────────────────
 // Simple SVG-style inline illustration using View primitives
@@ -39,7 +41,7 @@ function EmptyIllustration() {
           width: 120,
           height: 120,
           borderRadius: 60,
-          backgroundColor: colour.primary100,
+          backgroundColor: "transparent",
           alignItems: "center",
           justifyContent: "center",
         }}
@@ -225,7 +227,9 @@ export default function EmptyStateNoReportsScreen() {
           style={{
             flexDirection: "row",
             alignItems: "center",
-            backgroundColor: colour.primary50,
+            backgroundColor: colour.white,
+            borderWidth: 1,
+            borderColor: colour.border,
             borderRadius: radius.pill,
             paddingVertical: space.xs,
             paddingHorizontal: space.md,
@@ -240,7 +244,7 @@ export default function EmptyStateNoReportsScreen() {
               fontWeight: "600",
             }}
           >
-            Tax year: 1 Mar 2025 – 28 Feb 2026
+            Tax year: {assessmentPeriod(ACTIVE_TAX_YEAR)}
           </Text>
         </View>
 
@@ -292,10 +296,10 @@ export default function EmptyStateNoReportsScreen() {
             width: "100%",
             ...(Platform.OS === "ios"
               ? {
-                  shadowColor: colour.primary,
+                  shadowColor: "#000",
                   shadowOffset: { width: 0, height: 4 },
-                  shadowOpacity: 0.3,
-                  shadowRadius: 8,
+                  shadowOpacity: 0.12,
+                  shadowRadius: 6,
                 }
               : Platform.OS === "android"
                 ? { elevation: 4 }

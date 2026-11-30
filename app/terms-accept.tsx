@@ -44,7 +44,7 @@ export default function TermsAcceptScreen() {
           <View style={{ alignItems: "center", marginBottom: space["2xl"] }}>
             <View style={{
               width: 80, height: 80, borderRadius: 40,
-              backgroundColor: colour.primary50,
+              backgroundColor: "transparent",
               alignItems: "center", justifyContent: "center",
             }}>
               <IconSymbol name="doc.text.fill" size={36} color={colour.primary} />
@@ -80,7 +80,7 @@ export default function TermsAcceptScreen() {
             >
               <View style={{
                 width: 36, height: 36, borderRadius: radius.md,
-                backgroundColor: colour.primary50,
+                backgroundColor: "transparent",
                 alignItems: "center", justifyContent: "center", marginRight: space.md,
               }}>
                 <IconSymbol name="doc.text.fill" size={16} color={colour.primary} />
@@ -103,7 +103,7 @@ export default function TermsAcceptScreen() {
             >
               <View style={{
                 width: 36, height: 36, borderRadius: radius.md,
-                backgroundColor: colour.primary50,
+                backgroundColor: "transparent",
                 alignItems: "center", justifyContent: "center", marginRight: space.md,
               }}>
                 <IconSymbol name="lock.shield.fill" size={16} color={colour.primary} />

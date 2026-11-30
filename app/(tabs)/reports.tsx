@@ -28,6 +28,7 @@ import {
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import Svg, { G, Rect, Text as SvgText } from "react-native-svg";
+import { nextNonProvisionalDeadline } from "@/lib/sarsDates";
 
 type Period = "1M" | "3M" | "6M" | "YTD" | "FY";
 const PERIODS: Period[] = ["1M", "3M", "6M", "YTD", "FY"];
@@ -74,7 +75,7 @@ function LinkGroup({
         >
           <View style={{
             width: 32, height: 32, borderRadius: 10,
-            backgroundColor: colour.primary50,
+            backgroundColor: "transparent",
             alignItems: "center", justifyContent: "center", marginRight: 12,
           }}>
             <IconSymbol name={r.icon as any} size={14} color={colour.accentDeep} />
@@ -121,11 +122,7 @@ const fmtShort = (n: number) => {
 function getDaysToDeadline(): number {
   const today = new Date();
   today.setHours(0, 0, 0, 0);
-  const thisCalendarYearDeadline = new Date(today.getFullYear(), 9, 23); // Oct 23
-  const deadline =
-    today > thisCalendarYearDeadline
-      ? new Date(today.getFullYear() + 1, 9, 23)
-      : thisCalendarYearDeadline;
+  const deadline = nextNonProvisionalDeadline(today);
   return Math.ceil((deadline.getTime() - today.getTime()) / 86400000);
 }
 
@@ -442,7 +439,7 @@ export default function ReportsTabScreen() {
             style={{
               flexDirection: "row", alignItems: "center", gap: 6,
               paddingHorizontal: 10, paddingVertical: 5,
-              borderRadius: 100, backgroundColor: colour.primary50,
+              borderRadius: 100, backgroundColor: colour.white, borderWidth: 1, borderColor: colour.border,
             }}
           >
             <View style={{ width: 6, height: 6, borderRadius: 3, backgroundColor: colour.primary }} />
@@ -695,7 +692,7 @@ export default function ReportsTabScreen() {
               </View>
               <View style={{
                 width: 32, height: 32, borderRadius: 16,
-                backgroundColor: "rgba(255,255,255,0.15)",
+                backgroundColor: "transparent",
                 alignItems: "center", justifyContent: "center",
               }}>
                 <IconSymbol name="chevron.right" size={14} color={colour.white} />
@@ -745,7 +742,7 @@ export default function ReportsTabScreen() {
               </View>
               <View style={{
                 width: 32, height: 32, borderRadius: 16,
-                backgroundColor: "rgba(255,255,255,0.15)",
+                backgroundColor: "transparent",
                 alignItems: "center", justifyContent: "center",
               }}>
                 <IconSymbol name="chevron.right" size={14} color={colour.white} />
@@ -804,7 +801,7 @@ export default function ReportsTabScreen() {
                 </View>
                 <View style={{
                   width: 32, height: 32, borderRadius: 16,
-                  backgroundColor: "rgba(255,255,255,0.15)",
+                  backgroundColor: "transparent",
                   alignItems: "center", justifyContent: "center",
                 }}>
                   <IconSymbol name="chevron.right" size={14} color={colour.white} />
@@ -868,7 +865,7 @@ export default function ReportsTabScreen() {
               }} />
               <View style={{
                 width: 42, height: 42, borderRadius: 12,
-                backgroundColor: "rgba(255,255,255,0.15)",
+                backgroundColor: "transparent",
                 alignItems: "center", justifyContent: "center",
               }}>
                 <IconSymbol name="square.and.arrow.up" size={20} color={colour.white} />
@@ -883,7 +880,7 @@ export default function ReportsTabScreen() {
               </View>
               <View style={{
                 width: 32, height: 32, borderRadius: 16,
-                backgroundColor: "rgba(255,255,255,0.15)",
+                backgroundColor: "transparent",
                 alignItems: "center", justifyContent: "center",
               }}>
                 <IconSymbol name="chevron.right" size={14} color={colour.white} />

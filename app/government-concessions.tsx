@@ -38,7 +38,7 @@ function Card({
       <View style={{ flexDirection: "row", alignItems: "center", padding: space.md, gap: space.md }}>
         <View style={{
           width: 40, height: 40, borderRadius: 12,
-          backgroundColor: colour.primary50,
+          backgroundColor: "transparent",
           alignItems: "center", justifyContent: "center", flexShrink: 0,
         }}>
           <IconSymbol name={icon as any} size={18} color={colour.accentDeep} />
@@ -48,13 +48,14 @@ function Card({
           <Text style={{ fontSize: 11, color: colour.textSub, marginTop: 1 }}>{subtitle}</Text>
         </View>
         <View style={{
-          backgroundColor: appliesToMe ? colour.primary50 : colour.surface2,
+          borderWidth: 1,
+          borderColor: colour.border,
           borderRadius: radius.pill,
           paddingHorizontal: 8, paddingVertical: 3,
         }}>
           <Text style={{
             fontSize: 10, fontWeight: "700",
-            color: appliesToMe ? colour.accentDeep : colour.textSub,
+            color: appliesToMe ? colour.text : colour.textSub,
           }}>
             {appliesToMe ? "May apply" : "Unlikely to apply"}
           </Text>
@@ -85,7 +86,7 @@ function Fact({ label, value }: { label: string; value: string }) {
 function Note({ text }: { text: string }) {
   return (
     <View style={{
-      backgroundColor: colour.primary + "17", borderWidth: 1, borderColor: colour.primary + "29",
+      backgroundColor: colour.white, borderWidth: 1, borderColor: colour.border,
       borderRadius: radius.note,
       padding: space.sm, marginTop: space.sm,
       flexDirection: "row", gap: space.xs, alignItems: "flex-start",

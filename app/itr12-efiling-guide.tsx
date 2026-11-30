@@ -15,6 +15,7 @@ import {
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { safeBack } from "@/lib/navigation";
+import { filingSeason, fmtShortDate } from "@/lib/sarsDates";
 
 // Steps 1-2, 4-6 don't reference a specific tax year, so they stay static;
 // step 3's tip is filled in at render time with the tax year being filed for.
@@ -88,13 +89,14 @@ export default function ITR12EFilingGuideScreen() {
   // while activeTaxYear at that point reads "2026/27").
   const filingStartYear = parseInt(activeTaxYear.split("/")[0], 10) - 1;
   const filingYearLabel = `${filingStartYear}/${String(filingStartYear + 1).slice(-2)}`;
-  const fmtKeyDate = (d: Date) =>
-    d.toLocaleDateString("en-ZA", { day: "numeric", month: "short", year: "numeric" });
-  const taxYearEndDate = new Date(filingStartYear + 1, 1, 28); // 28 Feb
-  const autoAssessmentStartDate = new Date(filingStartYear + 1, 6, 1); // 1 Jul
-  const efilingOpensDate = new Date(filingStartYear + 1, 6, 13); // 13 Jul
-  const nonProvisionalDate = new Date(filingStartYear + 1, 9, 23); // 23 Oct
-  const provisionalDate = new Date(filingStartYear + 2, 0, 22); // 22 Jan, following year
+  const fmtKeyDate = fmtShortDate;
+  const {
+    taxYearEnd: taxYearEndDate,
+    autoAssessmentStarts: autoAssessmentStartDate,
+    eFilingOpens: efilingOpensDate,
+    nonProvisionalDeadline: nonProvisionalDate,
+    provisionalDeadline: provisionalDate,
+  } = filingSeason(filingStartYear + 1);
   const now = new Date();
   const KEY_DATES = [
     { label: "Tax year end", date: fmtKeyDate(taxYearEndDate), past: now > taxYearEndDate },
@@ -104,7 +106,7 @@ export default function ITR12EFilingGuideScreen() {
     { label: "Provisional (auto)", date: fmtKeyDate(provisionalDate), past: now > provisionalDate },
   ];
   const STEPS = getSteps(
-    `Select the correct tax year — ${filingYearLabel} means 1 March ${filingStartYear} to 28 February ${filingStartYear + 1}.`,
+    `Select the correct tax year — ${filingYearLabel} means 1 March ${filingStartYear} to ${taxYearEndDate.getDate()} February ${filingStartYear + 1}.`,
   );
 
   const toggleStep = (num: string) => {
@@ -345,7 +347,9 @@ export default function ITR12EFilingGuideScreen() {
                       </Text>
                       <View
                         style={{
-                          backgroundColor: colour.primary50,
+                          backgroundColor: colour.white,
+                          borderWidth: 1,
+                          borderColor: colour.border,
                           borderRadius: radius.sm,
                           padding: space.sm,
                           marginTop: space.sm,
@@ -421,8 +425,6 @@ export default function ITR12EFilingGuideScreen() {
             marginBottom: space.md,
             borderWidth: 1,
             borderColor: colour.borderLight,
-            borderLeftWidth: 4,
-            borderLeftColor: colour.warning,
           }}
         >
           <View
@@ -459,7 +461,9 @@ export default function ITR12EFilingGuideScreen() {
         <View
           style={{
             marginHorizontal: space.md,
-            backgroundColor: colour.primaryLight,
+            backgroundColor: colour.white,
+            borderWidth: 1,
+            borderColor: colour.border,
             borderRadius: radius.md,
             padding: space.md,
             marginBottom: space.md,

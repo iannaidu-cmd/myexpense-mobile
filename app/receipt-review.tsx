@@ -84,7 +84,9 @@ function FieldLabel({
         <View
           style={{
             marginLeft: space.xs,
-            backgroundColor: colour.primary50,
+            backgroundColor: colour.white,
+            borderWidth: 1,
+            borderColor: colour.border,
             borderRadius: 4,
             paddingHorizontal: 5,
             paddingVertical: 1,
@@ -232,7 +234,7 @@ export default function ReceiptReviewScreen() {
   const handleSave = async (skipSetupPrompt = false) => {
     if (!canSave || !user) return;
     if (!isValidISODate(displayDateToISO(date.trim()))) {
-      showNotice({ title: "Check the date", message: "Enter the date as day/month/year, for example 05/03/2026." });
+      showNotice({ title: "Check the date", message: `Enter the date as day/month/year, for example ${isoToDisplayDate(localISODate(new Date()))}.` });
       return;
     }
     // Without a setup we'd claim 100%. Rows saved anyway keep gross_amount and
@@ -355,7 +357,9 @@ export default function ReceiptReviewScreen() {
             />
             <View
               style={{
-                backgroundColor: colour.primary50,
+                backgroundColor: colour.white,
+                borderWidth: 1,
+                borderColor: colour.border,
                 padding: space.sm,
                 flexDirection: "row",
                 alignItems: "center",
@@ -478,9 +482,9 @@ export default function ReceiptReviewScreen() {
           {expenseType === "personal" && (
             <View
               style={{
-                backgroundColor: colour.primary + "17",
+                backgroundColor: colour.white,
                 borderWidth: 1,
-                borderColor: colour.primary + "29",
+                borderColor: colour.border,
                 borderRadius: radius.note,
                 padding: space.sm,
                 marginBottom: space.lg,
@@ -662,9 +666,9 @@ export default function ReceiptReviewScreen() {
           {selectedCat && (
             <View
               style={{
-                backgroundColor: isDeductible
-                  ? colour.primary50
-                  : colour.warning + "38",
+                backgroundColor: colour.white,
+                borderWidth: 1,
+                borderColor: colour.border,
                 borderRadius: radius.sm,
                 paddingHorizontal: space.sm,
                 paddingVertical: 4,
@@ -676,7 +680,7 @@ export default function ReceiptReviewScreen() {
                 style={{
                   ...typography.bodyXS,
                   fontWeight: "700",
-                  color: isDeductible ? colour.accentDeep : colour.text,
+                  color: colour.text,
                 }}
               >
                 {expenseType === "personal" ? "N/A" : selectedCat.code} ·{" "}
@@ -802,7 +806,9 @@ export default function ReceiptReviewScreen() {
         {anyOcr && (
           <View
             style={{
-              backgroundColor: colour.primary50,
+              backgroundColor: colour.white,
+              borderWidth: 1,
+              borderColor: colour.border,
               borderRadius: radius.md,
               padding: space.md,
               marginBottom: space.md,

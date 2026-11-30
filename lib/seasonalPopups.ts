@@ -2,11 +2,12 @@
 // derived from the date, so the popup rolls forward every year on its own
 // instead of needing hand-edited dates and storage keys each cycle.
 //
-// SARS dates assumed to repeat each year (same as app/itr12-efiling-guide.tsx):
-// provisional and trusts filing deadline 22 Jan.
+// SARS filing dates come from lib/sarsDates.ts.
 //
 // A "Tax season is open" popup used to live here too. It was removed on
 // 2026-11-23; its provisional and trusts deadline now shows in period2.
+
+import { filingSeason, lastDayOfFeb } from "@/lib/sarsDates";
 
 export type SeasonalPopupKind = "period2";
 
@@ -24,17 +25,16 @@ export type SeasonalPopup = {
 
 const fmt = (d: Date) =>
   d.toLocaleDateString("en-ZA", { day: "numeric", month: "short", year: "numeric" });
-const lastDayOfFeb = (year: number) => new Date(year, 2, 0); // leap-safe
 const endOfDay = (d: Date) => new Date(d.getFullYear(), d.getMonth(), d.getDate(), 23, 59, 59, 999);
 
 // Second provisional tax period: 1 Sep until the tax year ends on the last
-// day of February. The provisional and trusts filing deadline (22 Jan) falls
-// inside it, so it's listed here.
+// day of February. The provisional and trusts filing deadline falls inside
+// it, so it's listed here.
 export function period2Popup(now: Date = new Date()): SeasonalPopup | null {
   // Jan/Feb belong to the period that started the previous September.
   const s = now.getMonth() < 2 ? now.getFullYear() - 1 : now.getFullYear();
   const starts = new Date(s, 8, 1);
-  const provisional = new Date(s + 1, 0, 22);
+  const provisional = filingSeason(s).provisionalDeadline;
   const ends = lastDayOfFeb(s + 1);
   if (now < starts || now > endOfDay(ends)) return null;
 

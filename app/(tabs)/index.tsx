@@ -458,7 +458,7 @@ export default function HomeScreen() {
           flexDirection: "row", justifyContent: "space-between",
           alignItems: "center", marginBottom: 14, marginTop: 6,
         }}>
-          <View style={{ flexDirection: "row", alignItems: "center", gap: 10 }}>
+          <View style={{ flexDirection: "row", alignItems: "center", gap: 10, flex: 1, marginRight: space.md }}>
             <View style={{
               width: 38, height: 38, borderRadius: 11,
               borderWidth: 1, borderColor: colour.borderLight,
@@ -466,7 +466,7 @@ export default function HomeScreen() {
             }}>
               <MXLogo size={26} variant="dark" />
             </View>
-            <View>
+            <View style={{ flexShrink: 1 }}>
               <Text style={{ fontSize: 11, color: colour.textSub, fontWeight: "500" }}>{dayName}</Text>
               <Text style={{ fontSize: 16, fontWeight: "700", color: colour.text, letterSpacing: -0.3, marginTop: 1 }}>
                 {greeting}{firstName ? `, ${firstName}` : ""}
@@ -624,7 +624,7 @@ export default function HomeScreen() {
               >
                 <View style={{
                   width: 28, height: 28, borderRadius: 8,
-                  backgroundColor: colour.brandTeal + "2E", alignItems: "center", justifyContent: "center",
+                  backgroundColor: "transparent", alignItems: "center", justifyContent: "center",
                 }}>
                   <IconSymbol name="arrow.down.left" size={15} color={colour.text} weight="semibold" />
                 </View>
@@ -641,7 +641,7 @@ export default function HomeScreen() {
               >
                 <View style={{
                   width: 28, height: 28, borderRadius: 8,
-                  backgroundColor: colour.primary50, alignItems: "center", justifyContent: "center",
+                  backgroundColor: "transparent", alignItems: "center", justifyContent: "center",
                 }}>
                   <IconSymbol name="arrow.up.right" size={15} color={colour.accentDeep} weight="semibold" />
                 </View>
@@ -747,7 +747,7 @@ export default function HomeScreen() {
                 >
                   <View style={{
                     width: 32, height: 32, borderRadius: 10,
-                    backgroundColor: item.type === 'income' ? colour.brandTeal + "2E" : colour.surface1,
+                    backgroundColor: colour.surface1,
                     alignItems: "center", justifyContent: "center",
                   }}>
                     {item.type === 'income' ? (
@@ -802,7 +802,7 @@ export default function HomeScreen() {
               }} />
               <View style={{
                 width: 42, height: 42, borderRadius: 12,
-                backgroundColor: "rgba(255,255,255,0.15)",
+                backgroundColor: "transparent",
                 alignItems: "center", justifyContent: "center",
               }}>
                 <IconSymbol name="doc.text.fill" size={20} color={colour.white} />
@@ -817,7 +817,7 @@ export default function HomeScreen() {
               </View>
               <View style={{
                 width: 32, height: 32, borderRadius: 16,
-                backgroundColor: "rgba(255,255,255,0.15)",
+                backgroundColor: "transparent",
                 alignItems: "center", justifyContent: "center",
               }}>
                 <IconSymbol name="chevron.right" size={14} color={colour.white} />

@@ -185,13 +185,15 @@ export default function IncomeHistoryScreen() {
           <TouchableOpacity
             onPress={() => router.push("/add-income" as any)}
             style={{
-              backgroundColor: colour.primary50,
+              backgroundColor: colour.white,
+              borderWidth: 1,
+              borderColor: colour.border,
               borderRadius: radius.pill,
               paddingHorizontal: space.md,
               paddingVertical: space.xs,
             }}
           >
-            <Text style={{ ...typography.labelS, color: colour.accentDeep }}>
+            <Text style={{ ...typography.labelS, color: colour.text }}>
               + Add
             </Text>
           </TouchableOpacity>
@@ -416,9 +418,9 @@ export default function IncomeHistoryScreen() {
                     alignItems: "flex-start",
                     padding: space.md,
                     borderRadius: radius.note,
-                    backgroundColor: colour.primary + "17",
+                    backgroundColor: colour.white,
                     borderWidth: 1,
-                    borderColor: colour.primary + "29",
+                    borderColor: colour.border,
                     marginTop: space.sm,
                   }}
                 >
@@ -486,7 +488,7 @@ export default function IncomeHistoryScreen() {
                     width: 44,
                     height: 44,
                     borderRadius: 22,
-                    backgroundColor: colour.brandTeal + "2E",
+                    backgroundColor: "transparent",
                     alignItems: "center",
                     justifyContent: "center",
                     marginRight: space.md,
