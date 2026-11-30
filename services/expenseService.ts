@@ -110,6 +110,26 @@ export const expenseService = {
     return result;
   },
 
+  // ── Get all expenses within a date range ─────────────────────────────────
+  // Used by the VAT summary, where a VAT period (e.g. Feb–Mar) can cross the
+  // 1 March tax-year boundary. Not cached: ranges are user-chosen.
+  getExpensesInRange: async (
+    userId: string,
+    startDate: string,
+    endDate: string,
+  ): Promise<Expense[]> => {
+    const { data, error } = await allRows(supabase
+      .from("expenses")
+      .select("*")
+      .eq("user_id", userId)
+      .gte("expense_date", startDate)
+      .lte("expense_date", endDate)
+      .order("expense_date", { ascending: false }));
+
+    if (error) throw new Error(error.message);
+    return (data ?? []) as Expense[];
+  },
+
   // ── Get expenses with a receipt attached, within a date range ────────────
   // Used by the bulk receipt export (ZIP) — deliberately NOT cached since
   // date ranges are arbitrary and user-chosen, unlike the fixed tax-year keys above.

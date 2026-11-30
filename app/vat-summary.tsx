@@ -1,3 +1,4 @@
+import { DateRow } from "@/components/DateRow";
 import { InfoBanner } from "@/components/InfoBanner";
 import { GroupRow, GroupTotal, SectionCard } from "@/components/MXSection";
 import { SuccessModal } from "@/components/SuccessModal";
@@ -5,7 +6,20 @@ import { useNotice } from "@/components/useNotice";
 import { MXHeader } from "@/components/MXHeader";
 import { MXTabBar } from "@/components/MXTabBar";
 import { IconSymbol } from "@/components/ui/icon-symbol";
-import { VAT_RATE } from "@/lib/taxRules";
+import { taxYearForDate, VAT_RATE } from "@/lib/taxRules";
+import {
+  isInRange,
+  lastFinishedVatPeriod,
+  monthContaining,
+  rangeLabel,
+  shiftVatPeriod,
+  taxYearRange,
+  taxYearsInRange,
+  vatPeriodLabel,
+  type DateRange,
+  type VatCategory,
+} from "@/lib/vatPeriod";
+import { localISODate } from "@/lib/dateInput";
 import {
   claimableInputVat,
   countsTowardVatTurnover,
@@ -26,7 +40,7 @@ import { useExpenseStore } from "@/stores/expenseStore";
 import { colour, radius, space, typography } from "@/tokens";
 import { useFocusEffect, useRouter } from "expo-router";
 import { useAppForeground } from "@/hooks/use-app-foreground";
-import React, { useCallback, useState } from "react";
+import React, { useCallback, useMemo, useState } from "react";
 import {
     ActivityIndicator,
 
@@ -59,7 +73,23 @@ function csvField(val: string | number | null | undefined): string {
 
 // No "quarter" option: SARS VAT returns run in two-month periods (Category
 // A/B), not calendar quarters, so a quarter total matched no real return.
-type Period = "month" | "year";
+// "vatPeriod" steps through those two-month periods (lib/vatPeriod.ts);
+// "custom" is any From/To range.
+type Period = "month" | "vatPeriod" | "custom" | "year";
+
+// Custom dates start on the last two full months: the usual return window.
+function defaultCustomRange(): DateRange {
+  const now = new Date();
+  return {
+    start: localISODate(new Date(now.getFullYear(), now.getMonth() - 2, 1)),
+    end: localISODate(new Date(now.getFullYear(), now.getMonth(), 0)),
+  };
+}
+
+const VAT_CATEGORY_OPTIONS: { value: VatCategory; months: string; label: string }[] = [
+  { value: "B", months: "Jan–Feb, Mar–Apr …", label: "Category B" },
+  { value: "A", months: "Dec–Jan, Feb–Mar …", label: "Category A" },
+];
 
 export default function VATSummaryScreen() {
   const router = useRouter();
@@ -69,9 +99,15 @@ export default function VATSummaryScreen() {
   const { activeTaxYear } = useExpenseStore();
   const [loading, setLoading] = useState(true);
   const [expenses, setExpenses] = useState<any[]>([]);
-  // This tax year's income entries that include VAT (output tax).
+  const [expensesLoading, setExpensesLoading] = useState(true);
+  // Income entries that include VAT (output tax), any date.
   const [vatIncome, setVatIncome] = useState<any[]>([]);
-  const [period, setPeriod] = useState<Period>("month");
+  // null until the user taps a chip: then the default follows VAT status.
+  const [period, setPeriod] = useState<Period | null>(null);
+  const [vatCategory, setVatCategory] = useState<VatCategory | null>(null);
+  // 0 = the last finished VAT period, -1 the one before, 1 the current one.
+  const [vatPeriodOffset, setVatPeriodOffset] = useState(0);
+  const [customRange, setCustomRange] = useState<DateRange>(defaultCustomRange);
   const [trailing12Revenue, setTrailing12Revenue] = useState(0);
   const [vatRegistered, setVatRegistered] = useState(false);
   const [vatNumber, setVatNumber] = useState("");
@@ -81,23 +117,41 @@ export default function VATSummaryScreen() {
   const VAT_THRESHOLD = VAT_COMPULSORY_THRESHOLD;
   const fmtRand = (n: number) => `R${Math.round(n).toLocaleString("en-ZA")}`;
 
-  const [logbook, setLogbook] = useState<VehicleLogbook | null>(null);
+  // Vehicle logbook per tax year: a VAT period can cross 1 March.
+  const [logbooks, setLogbooks] = useState<Record<string, VehicleLogbook>>({});
+
+  const now = new Date();
+  const effectivePeriod: Period =
+    period === "vatPeriod" && !vatRegistered
+      ? "month"
+      : period ?? (vatRegistered ? "vatPeriod" : "month");
+  const today = localISODate(new Date());
+  const range = useMemo((): DateRange | null => {
+    const [y, m, d] = today.split("-").map(Number);
+    const day = new Date(y, m - 1, d);
+    if (effectivePeriod === "month") return monthContaining(day);
+    if (effectivePeriod === "vatPeriod")
+      return vatCategory
+        ? shiftVatPeriod(lastFinishedVatPeriod(vatCategory, day), vatPeriodOffset)
+        : null;
+    if (effectivePeriod === "custom") return customRange;
+    return taxYearRange(activeTaxYear);
+  }, [today, effectivePeriod, vatCategory, vatPeriodOffset, customRange, activeTaxYear]);
+  const rangeStart = range?.start ?? null;
+  const rangeEnd = range?.end ?? null;
 
   const loadData = useCallback(async () => {
     if (!user) { setLoading(false); return; }
     setLoading(true);
     try {
-      const [data, allIncome, profile, lb] = await Promise.all([
-        expenseService.getExpenses(user.id, activeTaxYear),
+      const [allIncome, profile] = await Promise.all([
         incomeService.getIncome(user.id),
         profileService.getProfile(user.id),
-        loadVehicleLogbook(user.id, activeTaxYear),
       ]);
-      setLogbook(lb);
-      setExpenses(data.filter((e) => e.vat_amount && Number(e.vat_amount) > 0));
-      setVatIncome(allIncome.filter((i) => i.tax_year === activeTaxYear && incomeVat(i) > 0));
+      setVatIncome(allIncome.filter((i) => incomeVat(i) > 0));
       setVatRegistered(profile?.vat_registered ?? false);
       setVatNumber(profile?.vat_number ?? "");
+      setVatCategory(profile?.vat_category ?? null);
 
       // Rolling 12-month business turnover for the VAT threshold. Salary and
       // other employment income aren't business turnover (VAT 404), and nor
@@ -114,14 +168,60 @@ export default function VATSummaryScreen() {
     } finally {
       setLoading(false);
     }
-  }, [user, activeTaxYear]);
+  }, [user]);
+
+  const loadExpenses = useCallback(async () => {
+    if (!user || !rangeStart || !rangeEnd) {
+      setExpenses([]);
+      setExpensesLoading(false);
+      return;
+    }
+    setExpensesLoading(true);
+    try {
+      const r = { start: rangeStart, end: rangeEnd };
+      const years = taxYearsInRange(r);
+      const [data, lbs] = await Promise.all([
+        expenseService.getExpensesInRange(user.id, r.start, r.end),
+        Promise.all(years.map((y) => loadVehicleLogbook(user.id, y))),
+      ]);
+      setLogbooks(Object.fromEntries(years.map((y, i) => [y, lbs[i]])));
+      setExpenses(data.filter((e) => e.vat_amount && Number(e.vat_amount) > 0));
+    } catch (e) {
+      console.error("VATSummary expenses load error:", e);
+    } finally {
+      setExpensesLoading(false);
+    }
+  }, [user, rangeStart, rangeEnd]);
 
   useFocusEffect(
     useCallback(() => {
       loadData();
     }, [loadData]),
   );
-  useAppForeground(loadData);
+  // Reloads on focus, and again whenever the period changes (new callback).
+  useFocusEffect(
+    useCallback(() => {
+      loadExpenses();
+    }, [loadExpenses]),
+  );
+  useAppForeground(() => {
+    loadData();
+    loadExpenses();
+  });
+
+  const handlePickCategory = async (category: VatCategory) => {
+    setVatCategory(category);
+    setVatPeriodOffset(0);
+    if (!user) return;
+    try {
+      await profileService.updateProfile(user.id, { vat_category: category });
+    } catch {
+      showNotice({
+        title: "Couldn't save your VAT months",
+        message: "Please check your internet connection and try again.",
+      });
+    }
+  };
 
   const handleSaveVatRegistration = async () => {
     if (!user) return;
@@ -137,6 +237,7 @@ export default function VATSummaryScreen() {
       await profileService.updateProfile(user.id, {
         vat_registered: vatRegistered,
         vat_number: vatRegistered ? vatNumber.trim() : null,
+        vat_category: vatRegistered ? vatCategory : null,
       });
       setVatSaved(true);
     } catch {
@@ -149,17 +250,8 @@ export default function VATSummaryScreen() {
     }
   };
 
-  const now = new Date();
-  const inPeriod = (dateStr: string) => {
-    const d = new Date(dateStr);
-    if (period === "month")
-      return (
-        d.getMonth() === now.getMonth() && d.getFullYear() === now.getFullYear()
-      );
-    return true;
-  };
-  const filtered = expenses.filter((e) => inPeriod(e.expense_date));
-  const filteredIncome = vatIncome.filter((i) => inPeriod(i.date));
+  const filtered = range ? expenses.filter((e) => isInRange(e.expense_date, range)) : [];
+  const filteredIncome = range ? vatIncome.filter((i) => isInRange(i.date, range)) : [];
   // VAT charged on income (output tax). Only a vendor charges VAT.
   const outputVAT = vatRegistered ? filteredIncome.reduce((s, i) => s + incomeVat(i), 0) : 0;
 
@@ -168,8 +260,11 @@ export default function VATSummaryScreen() {
   // an unregistered user's VAT is just a cost, regardless of is_deductible.
   // Only the business share counts, and never entertainment (lib/vat.ts).
   // Vehicle running costs: only the logbook share of the VAT (lib/vehicleClaim.ts).
-  const entryClaimable = (e: any) =>
-    vatRegistered ? claimableInputVat(logbook ? withLogbookShare(e, logbook) : e) : 0;
+  const entryClaimable = (e: any) => {
+    if (!vatRegistered) return 0;
+    const logbook = logbooks[e.tax_year ?? taxYearForDate(e.expense_date)];
+    return claimableInputVat(logbook ? withLogbookShare(e, logbook) : e);
+  };
   const claimableVAT = filtered.reduce((s, e) => s + entryClaimable(e), 0);
   const nonClaimable = totalVAT - claimableVAT;
   // Positive: pay SARS. Negative: SARS refunds the difference.
@@ -180,10 +275,15 @@ export default function VATSummaryScreen() {
 
   const handleExport = async () => {
     try {
+      if (!range) return;
       const periodLabel =
-        period === "month"
+        effectivePeriod === "month"
           ? now.toLocaleDateString("en-ZA", { month: "long", year: "numeric" })
-          : `Tax year ${activeTaxYear}`;
+          : effectivePeriod === "vatPeriod"
+            ? `VAT period ${vatPeriodLabel(range)}`
+            : effectivePeriod === "custom"
+              ? "Chosen dates"
+              : `Tax year ${activeTaxYear}`;
 
       const header = [
         "Vendor", "Date", "Amount (ZAR)", "VAT paid (ZAR)", "VAT you can claim (ZAR)", "Category", "Check",
@@ -203,8 +303,8 @@ export default function VATSummaryScreen() {
 
       const lines = [
         "MyExpense VAT Report",
-        `Tax Year: ${activeTaxYear}`,
         `Period: ${periodLabel}`,
+        `Dates: ${rangeLabel(range)}`,
         `Generated: ${now.toLocaleDateString("en-ZA", { day: "numeric", month: "short", year: "numeric" })}`,
         vatRegistered
           ? `VAT vendor status: Registered${vatNumber ? ` (${vatNumber})` : ""}`
@@ -246,9 +346,13 @@ export default function VATSummaryScreen() {
   };
 
   const periods: { key: Period; label: string }[] = [
-    { key: "month", label: "This month" },
+    vatRegistered
+      ? { key: "vatPeriod", label: "VAT period" }
+      : { key: "month", label: "This month" },
+    { key: "custom", label: "Pick dates" },
     { key: "year", label: "Tax year" },
   ];
+  const needsCategory = effectivePeriod === "vatPeriod" && !vatCategory;
 
   return (
     <SafeAreaView
@@ -348,6 +452,32 @@ export default function VATSummaryScreen() {
               <Text style={{ fontSize: 11, color: colour.textSub, marginTop: 4 }}>
                 10 digits, starting with 4 — as issued by SARS
               </Text>
+
+              <Text style={{ ...typography.captionM, color: colour.textHint, letterSpacing: 0.5, marginTop: space.md, marginBottom: space.sm }}>
+                Months your VAT returns cover
+              </Text>
+              <View style={{ flexDirection: "row", gap: space.sm }}>
+                {VAT_CATEGORY_OPTIONS.map((opt) => (
+                  <TouchableOpacity
+                    key={opt.value}
+                    onPress={() => { setVatCategory(opt.value); setVatPeriodOffset(0); }}
+                    style={{
+                      flex: 1,
+                      paddingVertical: 8,
+                      borderRadius: radius.md,
+                      borderWidth: 1.5,
+                      borderColor: vatCategory === opt.value ? colour.primary : colour.borderLight,
+                      backgroundColor: vatCategory === opt.value ? colour.primary50 : colour.white,
+                      alignItems: "center",
+                    }}
+                  >
+                    <Text style={{ fontSize: 12, fontWeight: "600", color: vatCategory === opt.value ? colour.accentDeep : colour.textSub }}>
+                      {opt.months}
+                    </Text>
+                    <Text style={{ fontSize: 10, color: colour.textSub, marginTop: 2 }}>{opt.label}</Text>
+                  </TouchableOpacity>
+                ))}
+              </View>
             </View>
           )}
 
@@ -455,16 +585,16 @@ export default function VATSummaryScreen() {
                 alignItems: "center",
                 justifyContent: "center",
                 backgroundColor:
-                  period === p.key ? colour.primary : "transparent",
+                  effectivePeriod === p.key ? colour.primary : "transparent",
                 borderWidth: 1.5,
-                borderColor: period === p.key ? colour.primary : colour.border,
+                borderColor: effectivePeriod === p.key ? colour.primary : colour.border,
               }}
             >
               <Text
                 style={{
                   ...typography.btnM,
                   color:
-                    period === p.key
+                    effectivePeriod === p.key
                       ? colour.textOnPrimary
                       : colour.textSecondary,
                 }}
@@ -475,7 +605,89 @@ export default function VATSummaryScreen() {
           ))}
         </View>
 
-        {loading ? (
+        {effectivePeriod === "vatPeriod" && vatCategory && range && (
+          <View
+            style={{
+              flexDirection: "row",
+              alignItems: "center",
+              justifyContent: "space-between",
+              marginTop: -space.md,
+              marginBottom: space.xl,
+            }}
+          >
+            <TouchableOpacity
+              onPress={() => setVatPeriodOffset((o) => o - 1)}
+              accessibilityLabel="Previous VAT period"
+              hitSlop={12}
+              style={{ padding: space.sm }}
+            >
+              <IconSymbol name="chevron.left" size={20} color={colour.primary} />
+            </TouchableOpacity>
+            <View style={{ alignItems: "center" }}>
+              <Text style={{ ...typography.labelM, color: colour.textPrimary }}>
+                {vatPeriodLabel(range)}
+              </Text>
+              <Text style={{ ...typography.caption, color: colour.textSecondary }}>
+                {vatPeriodOffset >= 1 ? "Still running" : rangeLabel(range)}
+              </Text>
+            </View>
+            <TouchableOpacity
+              onPress={() => setVatPeriodOffset((o) => o + 1)}
+              disabled={vatPeriodOffset >= 1}
+              accessibilityLabel="Next VAT period"
+              hitSlop={12}
+              style={{ padding: space.sm, opacity: vatPeriodOffset >= 1 ? 0.3 : 1 }}
+            >
+              <IconSymbol name="chevron.right" size={20} color={colour.primary} />
+            </TouchableOpacity>
+          </View>
+        )}
+
+        {needsCategory && (
+          <SectionCard
+            title="Which months do your VAT returns cover?"
+            subtitle="Check a VAT return or letter from SARS. You can change this later."
+            style={{ marginTop: -space.md, marginBottom: space.xl }}
+          >
+            <View style={{ flexDirection: "row", gap: space.sm }}>
+              {VAT_CATEGORY_OPTIONS.map((opt) => (
+                <TouchableOpacity
+                  key={opt.value}
+                  onPress={() => handlePickCategory(opt.value)}
+                  style={{
+                    flex: 1,
+                    paddingVertical: 10,
+                    borderRadius: radius.md,
+                    borderWidth: 1.5,
+                    borderColor: colour.borderLight,
+                    backgroundColor: colour.white,
+                    alignItems: "center",
+                  }}
+                >
+                  <Text style={{ fontSize: 12, fontWeight: "600", color: colour.text }}>{opt.months}</Text>
+                  <Text style={{ fontSize: 10, color: colour.textSub, marginTop: 2 }}>{opt.label}</Text>
+                </TouchableOpacity>
+              ))}
+            </View>
+          </SectionCard>
+        )}
+
+        {effectivePeriod === "custom" && (
+          <View style={{ flexDirection: "row", gap: space.sm, marginTop: -space.md, marginBottom: space.xl }}>
+            <DateRow
+              label="From"
+              value={customRange.start}
+              onChange={(iso) => setCustomRange((r) => ({ start: iso > r.end ? r.end : iso, end: r.end }))}
+            />
+            <DateRow
+              label="To"
+              value={customRange.end}
+              onChange={(iso) => setCustomRange((r) => ({ start: r.start, end: iso < r.start ? r.start : iso }))}
+            />
+          </View>
+        )}
+
+        {needsCategory ? null : loading || expensesLoading ? (
           <View style={{ alignItems: "center", paddingTop: space["4xl"] }}>
             <ActivityIndicator color={colour.primary} size="large" />
           </View>

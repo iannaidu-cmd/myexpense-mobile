@@ -18,6 +18,8 @@ export interface Profile {
   vat_registered: boolean;
   /** SARS VAT registration number — 10 digits, only meaningful when vat_registered is true. */
   vat_number: string | null;
+  /** SARS two-monthly VAT period category: A ends on odd months, B on even. NULL until chosen. */
+  vat_category: "A" | "B" | null;
   active_tax_year: string;
   subscription: "free" | "pro" | "business";
   is_dev_user: boolean;
