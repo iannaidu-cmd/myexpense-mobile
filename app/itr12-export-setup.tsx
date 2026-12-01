@@ -510,39 +510,17 @@ export default function ITR12ExportSetupScreen() {
               ))}
             </View>
 
-            {/* ── Preview button ── */}
-            <TouchableOpacity
-              onPress={() =>
-                router.push({
-                  pathname: "/itr12-export-preview",
-                  params: { taxYear },
-                })
-              }
-              style={{
-                marginHorizontal: space.md,
-                backgroundColor: colour.primary,
-                borderRadius: radius.md,
-                padding: space.md,
-                alignItems: "center",
-                marginBottom: space.sm,
-              }}
-            >
-              <Text style={{ color: colour.white, fontSize: 15, fontWeight: "700" }}>
-                Preview export
-              </Text>
-            </TouchableOpacity>
-
             {/* ── PDF / CSV generate button ── */}
             <TouchableOpacity
               onPress={handleExport}
               disabled={exporting}
               style={{
                 marginHorizontal: space.md,
-                backgroundColor: exporting ? colour.border : colour.accent,
+                backgroundColor: exporting ? colour.border : colour.primary,
                 borderRadius: radius.md,
                 padding: space.md,
                 alignItems: "center",
-                marginBottom: space.md,
+                marginBottom: space.sm,
               }}
             >
               {exporting ? (
@@ -556,6 +534,30 @@ export default function ITR12ExportSetupScreen() {
                       : "Generate PDF + CSV & Share"}
                 </Text>
               )}
+            </TouchableOpacity>
+
+            {/* ── Preview button (secondary) ── */}
+            <TouchableOpacity
+              onPress={() =>
+                router.push({
+                  pathname: "/itr12-export-preview",
+                  params: { taxYear },
+                })
+              }
+              style={{
+                marginHorizontal: space.md,
+                backgroundColor: colour.white,
+                borderWidth: 1,
+                borderColor: colour.borderLight,
+                borderRadius: radius.md,
+                padding: space.md,
+                alignItems: "center",
+                marginBottom: space.md,
+              }}
+            >
+              <Text style={{ color: colour.text, fontSize: 15, fontWeight: "600" }}>
+                Preview totals
+              </Text>
             </TouchableOpacity>
 
             {/* ── SARS disclaimer ── */}
