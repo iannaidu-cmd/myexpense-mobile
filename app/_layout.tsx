@@ -109,12 +109,15 @@ function waitForNavigationReady(readyRef: { current: boolean }) {
 function ProfileSetupPrompt() {
   const router = useRouter();
   const segments = useSegments();
-  const { user } = useAuthStore();
+  const { user, termsKnown, termsAccepted } = useAuthStore();
   const checkedFor = useRef<string | null>(null);
   const inTabs = segments[0] === "(tabs)";
+  // AuthGate sends them to terms-accept first; run on the next tabs landing,
+  // or Profile setup and the terms screen replace each other.
+  const waitingForTerms = !termsKnown || !termsAccepted;
 
   useEffect(() => {
-    if (!user || !inTabs) return;
+    if (!user || !inTabs || waitingForTerms) return;
     if (checkedFor.current === user.id) return;
     checkedFor.current = user.id;
     const key = `profileSetupPrompted:${user.id}`;
@@ -143,7 +146,7 @@ function ProfileSetupPrompt() {
       // Profile didn't load (offline): try again on the next tabs landing.
       checkedFor.current = null;
     });
-  }, [user?.id, inTabs]);
+  }, [user?.id, inTabs, waitingForTerms]);
 
   return null;
 }

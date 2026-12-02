@@ -9,6 +9,8 @@
 //                        to buy Pro.
 // ─────────────────────────────────────────────────────────────────────────────
 
+import { TERMS_VERSION } from "@/constants/legal";
+
 // Failed-renewal payments get this many days of continued access before
 // isAccessBlocked flips true. Only applies to users who already have a paid
 // subscription with an unresolved billing issue, never to dev users or
@@ -19,6 +21,7 @@ export type ProfileRow = {
   is_dev_user?: boolean | null;
   subscription?: string | null;
   terms_accepted_at?: string | null;
+  terms_version?: number | null;
   promo_expires_at?: string | null;
   billing_issue_detected_at?: string | null;
   deletion_requested_at?: string | null;
@@ -42,7 +45,14 @@ export type ProfileFlags = {
   billingIssueDetectedAt: string | null;
   deletionRequestedAt: string | null;
   isPendingDeletion: boolean;
+  /** Accepted the CURRENT terms (constants/legal.ts TERMS_VERSION). */
   termsAccepted: boolean;
+  /** The profile row loaded, so termsAccepted can be trusted. False when
+   *  signed out or the fetch failed (offline), so nobody is sent to the
+   *  terms screen just because their profile didn't load. */
+  termsKnown: boolean;
+  /** Accepted an older version: the terms screen says the terms changed. */
+  acceptedOlderTerms: boolean;
   needsProfileSetup: boolean;
 };
 
@@ -58,6 +68,8 @@ export const SIGNED_OUT_FLAGS: ProfileFlags = {
   deletionRequestedAt: null,
   isPendingDeletion: false,
   termsAccepted: false,
+  termsKnown: false,
+  acceptedOlderTerms: false,
   needsProfileSetup: false,
 };
 
@@ -83,6 +95,9 @@ export function deriveProfileFlags(data: ProfileRow | null | undefined, nowMs: n
       ? data.billing_issue_detected_at
       : null;
   const deletionRequestedAt = data?.deletion_requested_at ?? null;
+  // Acceptances recorded before terms_version existed count as version 1.
+  const acceptedVersion = data?.terms_accepted_at ? data.terms_version ?? 1 : 0;
+  const termsAccepted = acceptedVersion >= TERMS_VERSION;
 
   return {
     isDevUser,
@@ -94,7 +109,9 @@ export function deriveProfileFlags(data: ProfileRow | null | undefined, nowMs: n
     billingIssueDetectedAt,
     deletionRequestedAt,
     isPendingDeletion: deletionRequestedAt !== null,
-    termsAccepted: !!data?.terms_accepted_at,
+    termsAccepted,
+    termsKnown: !!data,
+    acceptedOlderTerms: acceptedVersion > 0 && !termsAccepted,
     // Only when the row actually loaded: a failed fetch shouldn't send anyone
     // to Profile setup.
     needsProfileSetup: data ? !data.work_type : false,

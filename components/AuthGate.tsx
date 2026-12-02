@@ -10,10 +10,13 @@ export function AuthGate() {
   const navigationState = useRootNavigationState();
   const navRef = useNavigationContainerRef();
   const [readyRetry, setReadyRetry] = useState(0);
-  const { user, isInitialised, pendingEmailVerification, isAccessBlocked, isPendingDeletion } = useAuthStore();
+  const {
+    user, isInitialised, pendingEmailVerification, isAccessBlocked, isPendingDeletion,
+    termsAccepted, termsKnown,
+  } = useAuthStore();
 
   useEffect(() => {
-    // Root navigator hasn't committed its first state yet — calling
+    // Root navigator hasn't committed its first state yet, calling
     // router.replace() here throws "navigate before mounting the Root
     // Layout" (Sentry: seen on fast cold starts, mostly Android).
     if (!navigationState?.key) return;
@@ -26,7 +29,7 @@ export function AuthGate() {
       return () => clearTimeout(t);
     }
 
-    // Email confirmation pending — route to verification screen. This runs
+    // Email confirmation pending, route to verification screen. This runs
     // inside AuthGate so there is no race between a screen's router.replace
     // call and segments updating.
     if (
@@ -41,10 +44,10 @@ export function AuthGate() {
       return;
     }
 
-    // Account deletion requested — block everything except the dedicated
+    // Account deletion requested, block everything except the dedicated
     // screen (Cancel deletion / Export my data), until either 30 days pass
     // (purge-deleted-accounts deletes the account entirely) or the user
-    // cancels. Takes priority over isAccessBlocked below — no point telling
+    // cancels. Takes priority over isAccessBlocked below, no point telling
     // someone to fix their payment method if they're being deleted anyway.
     const inPendingDeletion = segments[0] === "account-pending-deletion";
     if (isPendingDeletion && user && !inPendingDeletion) {
@@ -56,7 +59,7 @@ export function AuthGate() {
       return;
     }
 
-    // Renewal payment failed 7+ days ago — block everything except the
+    // Renewal payment failed 7+ days ago, block everything except the
     // dedicated screen (which offers "update payment" / "sign out"). Dev
     // users and active promo_expires_at grants never set isAccessBlocked
     // (see authStore.fetchPremiumStatus), so this never affects them.
@@ -82,18 +85,34 @@ export function AuthGate() {
     const inLegal = segments[0] === "terms" || segments[0] === "privacy";
     // Deep-linked from the reset-password email: stays reachable regardless of
     // auth state. Establishing a session there is what proves the recovery
-    // link is valid, so it can't require being signed in first — and once
+    // link is valid, so it can't require being signed in first, and once
     // that session lands, the screen must NOT get swept into the "user is
     // authenticated, bounce to tabs" branch below like sign-in/sign-up do,
     // or the password form disappears before the user can submit it.
     const inResetPassword = segments[0] === "reset-password";
+
+    // Current terms not accepted (never accepted, or an older version):
+    // block everything except the terms screen and the documents it links
+    // to, until they accept. termsKnown stays false until the profile has
+    // loaded, so an offline launch never sends anyone here by mistake.
+    const inTermsAccept = segments[0] === "terms-accept";
+    const needsTerms = !!user && termsKnown && !termsAccepted;
+    // The OAuth callback (auth/*) is left to finish its exchange first.
+    if (needsTerms && !inTermsAccept && !inLegal && !inResetPassword && segments[0] !== "auth") {
+      router.replace("/terms-accept");
+      return;
+    }
+    if (user && termsKnown && termsAccepted && inTermsAccept) {
+      router.replace("/(tabs)");
+      return;
+    }
 
     if (!user && !inAuthGroup && !inOnboarding && !inLegal && !inProfileSetup && !inResetPassword) {
       router.replace("/onboarding-step-1");
     } else if (user && (inAuthGroup || inOnboarding)) {
       router.replace("/(tabs)");
     }
-  }, [user, isInitialised, segments, pendingEmailVerification, isAccessBlocked, isPendingDeletion, navigationState?.key, readyRetry]);
+  }, [user, isInitialised, segments, pendingEmailVerification, isAccessBlocked, isPendingDeletion, termsAccepted, termsKnown, navigationState?.key, readyRetry]);
 
   return null;
 }
