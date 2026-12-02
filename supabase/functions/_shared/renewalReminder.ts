@@ -152,7 +152,11 @@ function whereToCancel(store: Store): string {
 }
 
 function escapeHtml(s: string): string {
-  return s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+  return s
+    .replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;")
+    // Keep "Me > Subscription" and the phone number on one line.
+    .replace(/Me &gt; Subscription/g, "Me&nbsp;&gt;&nbsp;Subscription")
+    .replace(/078 870 4905/g, "078&nbsp;870&nbsp;4905");
 }
 
 export function buildNotice(input: NoticeInput): Notice {

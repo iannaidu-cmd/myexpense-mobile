@@ -83,7 +83,8 @@ describe("buildNotice", () => {
     expect(n.text).toContain("Stop it renewing: cancel in Google Play");
     expect(n.text).toContain("20 business days");
     expect(n.text).toContain("did not want it to");
-    expect(n.html).toContain("Me &gt; Subscription");
+    expect(n.html).toContain("Me&nbsp;&gt;&nbsp;Subscription");
+    expect(n.html).toContain("078&nbsp;870&nbsp;4905");
   });
 
   it("renewal turned off: says it will not renew", () => {
