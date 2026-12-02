@@ -25,6 +25,7 @@ export interface Profile {
   is_dev_user: boolean;
   push_token: string | null;
   terms_accepted_at: string | null;
+  terms_version: number | null;
   /** Manually-granted comp access (e.g. "3 months free") — active while in the future. */
   promo_expires_at: string | null;
   /** Current RevenueCat entitlement expiry, synced by supabase/functions/revenuecat-webhook. */

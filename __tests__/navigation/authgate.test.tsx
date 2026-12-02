@@ -12,10 +12,11 @@ type S = {
   pendingEmailVerification: string | null;
   isAccessBlocked: boolean;
   isPendingDeletion: boolean;
+  needsTermsAcceptance: boolean;
 };
 const mockStore = create<S>(() => ({
   user: null, isInitialised: false, pendingEmailVerification: null,
-  isAccessBlocked: false, isPendingDeletion: false,
+  isAccessBlocked: false, isPendingDeletion: false, needsTermsAcceptance: false,
 }));
 jest.mock("@/stores/authStore", () => ({ useAuthStore: (...a: any[]) => (mockStore as any)(...a) }));
 jest.mock("@/components/ui/icon-symbol", () => ({ IconSymbol: () => null }));
@@ -37,6 +38,7 @@ const routes = {
   "(tabs)/reports": Sc("reports"), "(tabs)/settings": Sc("settings"),
   "onboarding-step-1": Sc("onboarding"), "sign-up": Sc("sign-up"), "sign-in": Sc("sign-in"),
   "add-expense-manual": Sc("add"), "profile-setup": Sc("ps"),
+  "terms-accept": Sc("terms-accept"), terms: Sc("terms"),
 };
 const flush = async () => { for (let i = 0; i < 6; i++) await act(async () => { jest.advanceTimersByTime(100); }); };
 const set = async (p: Partial<S>) => { await act(async () => { mockStore.setState(p); }); await flush(); };
@@ -44,7 +46,7 @@ const user = { id: "u1", email: "a@b.c" };
 
 beforeEach(() => {
   visited = [];
-  mockStore.setState({ user: null, isInitialised: false, pendingEmailVerification: null, isAccessBlocked: false, isPendingDeletion: false });
+  mockStore.setState({ user: null, isInitialised: false, pendingEmailVerification: null, isAccessBlocked: false, isPendingDeletion: false, needsTermsAcceptance: false });
 });
 
 it("cold start, signed in: never leaves home", async () => {
@@ -82,4 +84,27 @@ it("sign in from the sign-in screen goes straight to home", async () => {
   console.log("sign in:", visited.join(" -> "));
   expect(visited.at(-1)).toBe("/");
   expect(visited.slice(visited.indexOf("/sign-in") + 1)).toEqual(["/"]);
+}, 60000);
+
+it("existing user who hasn't accepted the current terms: sent to terms-accept once the profile loads", async () => {
+  await renderRouter(routes, { initialUrl: "/" });
+  await set({ isInitialised: true, user });
+  await set({ needsTermsAcceptance: true });
+  console.log("terms update:", visited.join(" -> "));
+  expect(visited).toEqual(["/", "/terms-accept"]);
+  // Reading the terms from that screen is allowed.
+  await act(async () => { router.push("/terms"); }); await flush();
+  expect(visited.at(-1)).toBe("/terms");
+  await act(async () => { router.back(); }); await flush();
+  expect(visited.at(-1)).toBe("/terms-accept");
+  // Accepting clears the flag; the screen goes on to the tabs.
+  await set({ needsTermsAcceptance: false });
+  await act(async () => { router.replace("/(tabs)"); }); await flush();
+  expect(visited.at(-1)).toBe("/");
+}, 60000);
+
+it("user who already accepted the current terms: never sees terms-accept", async () => {
+  await renderRouter(routes, { initialUrl: "/" });
+  await set({ isInitialised: true, user, needsTermsAcceptance: false });
+  expect(visited).toEqual(["/"]);
 }, 60000);

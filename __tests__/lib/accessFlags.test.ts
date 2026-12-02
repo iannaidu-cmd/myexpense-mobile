@@ -1,4 +1,5 @@
 import { deriveProfileFlags, GRACE_PERIOD_DAYS, SIGNED_OUT_FLAGS } from "@/lib/accessFlags";
+import { CURRENT_TERMS_VERSION } from "@/constants/terms";
 
 const NOW = Date.parse("2026-11-06T12:00:00Z");
 const DAY = 86_400_000;
@@ -60,5 +61,36 @@ describe("deriveProfileFlags", () => {
 
   it("a missing row gives signed-out style flags and no profile-setup redirect", () => {
     expect(deriveProfileFlags(null, NOW)).toEqual(SIGNED_OUT_FLAGS);
+  });
+
+  describe("terms version", () => {
+    const at = iso(NOW - 30 * DAY);
+
+    it("accepted the current version: no terms screen", () => {
+      const f = deriveProfileFlags({ terms_accepted_at: at, terms_version: CURRENT_TERMS_VERSION }, NOW);
+      expect(f.termsAccepted).toBe(true);
+      expect(f.needsTermsAcceptance).toBe(false);
+    });
+
+    it("accepted an older version: asked to accept the new terms", () => {
+      const f = deriveProfileFlags({ terms_accepted_at: at, terms_version: CURRENT_TERMS_VERSION - 1 }, NOW);
+      expect(f.termsAccepted).toBe(false);
+      expect(f.needsTermsAcceptance).toBe(true);
+    });
+
+    it("accepted before terms_version existed (null): asked again", () => {
+      const f = deriveProfileFlags({ terms_accepted_at: at, terms_version: null }, NOW);
+      expect(f.needsTermsAcceptance).toBe(true);
+    });
+
+    it("never accepted: asked", () => {
+      const f = deriveProfileFlags({ terms_accepted_at: null, terms_version: null }, NOW);
+      expect(f.needsTermsAcceptance).toBe(true);
+    });
+
+    it("profile not loaded: never sent to the terms screen", () => {
+      expect(deriveProfileFlags(null, NOW).needsTermsAcceptance).toBe(false);
+      expect(SIGNED_OUT_FLAGS.needsTermsAcceptance).toBe(false);
+    });
   });
 });

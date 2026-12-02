@@ -109,12 +109,13 @@ function waitForNavigationReady(readyRef: { current: boolean }) {
 function ProfileSetupPrompt() {
   const router = useRouter();
   const segments = useSegments();
-  const { user } = useAuthStore();
+  const { user, needsTermsAcceptance } = useAuthStore();
   const checkedFor = useRef<string | null>(null);
   const inTabs = segments[0] === "(tabs)";
 
   useEffect(() => {
-    if (!user || !inTabs) return;
+    // AuthGate sends them to terms-accept first; run on the next tabs landing.
+    if (!user || !inTabs || needsTermsAcceptance) return;
     if (checkedFor.current === user.id) return;
     checkedFor.current = user.id;
     const key = `profileSetupPrompted:${user.id}`;
@@ -143,7 +144,7 @@ function ProfileSetupPrompt() {
       // Profile didn't load (offline): try again on the next tabs landing.
       checkedFor.current = null;
     });
-  }, [user?.id, inTabs]);
+  }, [user?.id, inTabs, needsTermsAcceptance]);
 
   return null;
 }

@@ -9,6 +9,8 @@
 //                        to buy Pro.
 // ─────────────────────────────────────────────────────────────────────────────
 
+import { CURRENT_TERMS_VERSION } from "@/constants/terms";
+
 // Failed-renewal payments get this many days of continued access before
 // isAccessBlocked flips true. Only applies to users who already have a paid
 // subscription with an unresolved billing issue, never to dev users or
@@ -19,6 +21,7 @@ export type ProfileRow = {
   is_dev_user?: boolean | null;
   subscription?: string | null;
   terms_accepted_at?: string | null;
+  terms_version?: number | null;
   promo_expires_at?: string | null;
   billing_issue_detected_at?: string | null;
   deletion_requested_at?: string | null;
@@ -42,7 +45,12 @@ export type ProfileFlags = {
   billingIssueDetectedAt: string | null;
   deletionRequestedAt: string | null;
   isPendingDeletion: boolean;
+  /** Has accepted the current version of the terms (CURRENT_TERMS_VERSION). */
   termsAccepted: boolean;
+  /** Profile loaded and the current terms not yet accepted: AuthGate sends
+   *  them to terms-accept. False until the row loads, so nobody is sent
+   *  there on a failed or still-running fetch. */
+  needsTermsAcceptance: boolean;
   needsProfileSetup: boolean;
 };
 
@@ -58,6 +66,7 @@ export const SIGNED_OUT_FLAGS: ProfileFlags = {
   deletionRequestedAt: null,
   isPendingDeletion: false,
   termsAccepted: false,
+  needsTermsAcceptance: false,
   needsProfileSetup: false,
 };
 
@@ -83,6 +92,8 @@ export function deriveProfileFlags(data: ProfileRow | null | undefined, nowMs: n
       ? data.billing_issue_detected_at
       : null;
   const deletionRequestedAt = data?.deletion_requested_at ?? null;
+  const termsAccepted =
+    !!data?.terms_accepted_at && (data?.terms_version ?? 0) >= CURRENT_TERMS_VERSION;
 
   return {
     isDevUser,
@@ -94,7 +105,8 @@ export function deriveProfileFlags(data: ProfileRow | null | undefined, nowMs: n
     billingIssueDetectedAt,
     deletionRequestedAt,
     isPendingDeletion: deletionRequestedAt !== null,
-    termsAccepted: !!data?.terms_accepted_at,
+    termsAccepted,
+    needsTermsAcceptance: data ? !termsAccepted : false,
     // Only when the row actually loaded: a failed fetch shouldn't send anyone
     // to Profile setup.
     needsProfileSetup: data ? !data.work_type : false,

@@ -10,7 +10,9 @@ export function AuthGate() {
   const navigationState = useRootNavigationState();
   const navRef = useNavigationContainerRef();
   const [readyRetry, setReadyRetry] = useState(0);
-  const { user, isInitialised, pendingEmailVerification, isAccessBlocked, isPendingDeletion } = useAuthStore();
+  const {
+    user, isInitialised, pendingEmailVerification, isAccessBlocked, isPendingDeletion, needsTermsAcceptance,
+  } = useAuthStore();
 
   useEffect(() => {
     // Root navigator hasn't committed its first state yet — calling
@@ -88,12 +90,25 @@ export function AuthGate() {
     // or the password form disappears before the user can submit it.
     const inResetPassword = segments[0] === "reset-password";
 
+    // Terms changed (CURRENT_TERMS_VERSION) or never accepted: ask once, on
+    // the next open after the profile loads. Terms and Privacy stay readable
+    // from that screen, and the OAuth callback and password reset are left to
+    // finish first. The screen itself goes on to the tabs after accepting.
+    const inTermsAccept = segments[0] === "terms-accept";
+    if (
+      user && needsTermsAcceptance &&
+      !inTermsAccept && !inLegal && !inResetPassword && segments[0] !== "auth"
+    ) {
+      router.replace("/terms-accept");
+      return;
+    }
+
     if (!user && !inAuthGroup && !inOnboarding && !inLegal && !inProfileSetup && !inResetPassword) {
       router.replace("/onboarding-step-1");
     } else if (user && (inAuthGroup || inOnboarding)) {
       router.replace("/(tabs)");
     }
-  }, [user, isInitialised, segments, pendingEmailVerification, isAccessBlocked, isPendingDeletion, navigationState?.key, readyRetry]);
+  }, [user, isInitialised, segments, pendingEmailVerification, isAccessBlocked, isPendingDeletion, needsTermsAcceptance, navigationState?.key, readyRetry]);
 
   return null;
 }

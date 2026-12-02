@@ -61,7 +61,9 @@ export default function TermsAcceptScreen() {
             ...typography.bodyM, color: colour.textSub,
             textAlign: "center", lineHeight: 22, marginBottom: space["3xl"],
           }}>
-            Please review and accept our terms of service and privacy policy to use MyExpense.
+            We have updated our terms of service. The main change is how the free plan,
+            free trials, cancelling and refunds work. Please read the terms and our privacy
+            policy, and agree to keep using MyExpense.
           </Text>
 
           {/* Links */}

@@ -4,7 +4,9 @@ import { colour, radius, space } from "@/tokens";
 import { ScrollView, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 
-const LAST_UPDATED = "15 July 2026";
+// When the terms change, update this date and bump CURRENT_TERMS_VERSION in
+// constants/terms.ts so existing users are asked to accept them again.
+const LAST_UPDATED = "2 December 2026";
 
 interface SectionProps {
   title: string;
@@ -34,6 +36,16 @@ function Body({ children, style }: { children: React.ReactNode; style?: object }
     <Text style={[{ fontSize: 14, color: colour.textSub, lineHeight: 22 }, style]}>
       {children}
     </Text>
+  );
+}
+
+// A paragraph that opens with a short bold label, e.g. "Free plan."
+function Para({ lead, last, children }: { lead: string; last?: boolean; children: React.ReactNode }) {
+  return (
+    <Body style={last ? undefined : { marginBottom: space.md }}>
+      <Text style={{ color: colour.text, fontWeight: "600" }}>{lead} </Text>
+      {children}
+    </Body>
   );
 }
 
@@ -187,32 +199,59 @@ export default function TermsScreen() {
         </Section>
 
         <Section title="5. Subscription & Billing">
-          <Body>
-            MyExpense offers a free tier and a paid subscription available on a
-            monthly or annual billing cycle, at the prices shown in the app
+          <Para lead="Free plan.">
+            Every new account gets 12 free uses in total. Each receipt scan or
+            upload, expense added by hand, mileage trip, bank import, tax report
+            export or logbook export uses one. Free uses do not reset. When they
+            run out, you need a Pro subscription to add new records or export.
+            The free plan never turns into a paid plan on its own, and you are
+            only charged if you choose to buy a subscription.
+          </Para>
+          <Para lead="Pro subscription.">
+            Pro is available monthly or annually, at the prices shown in the app
             before purchase (currently R99/month or R1099.00/year). MyExpense
             (Pty) Ltd is not currently VAT registered, so no VAT is added to
-            these prices. The annual plan is billed once
-            per year in advance at a discounted rate compared to paying
-            monthly.{"\n\n"}
-            From time to time we may offer early-access or promotional periods
-            of free access (for example, to the first cohort of users who join
-            a waitlist). Where a free or promotional period is set to convert
-            into a paid subscription, we will notify you at least 7 days before
-            your first charge, by email or in-app notification, so you have the
-            opportunity to cancel before being billed.{"\n\n"}
-            Paid subscriptions automatically renew at the end of each billing
-            cycle — monthly for the monthly plan, annually for the annual plan
-            — unless cancelled. You may cancel your subscription at any time
-            through the app or by contacting us at support@myexpense.co.za.
-            Cancellation takes effect at the end of the current billing period
-            (month or year, matching your plan) and no refund will be issued
-            for the remaining portion of that period.{"\n\n"}
-            We reserve the right to change subscription fees with at least 30
-            days' prior notice. In accordance with the Consumer Protection Act,
-            you have the right to cancel your subscription if you do not agree
-            with any revised pricing.
-          </Body>
+            these prices. The annual plan is billed once a year in advance, at a
+            lower rate than paying monthly.
+          </Para>
+          <Para lead="Free trials.">
+            Some plans include a free trial through Google Play or the App Store.
+            Before you start a trial, the subscription screen shows how long it
+            lasts, the price you will pay afterwards and how to cancel. If you do
+            not cancel before the trial ends, your subscription starts and
+            Google Play or the App Store charges you automatically.
+          </Para>
+          <Para lead="Promotional access.">
+            From time to time we may give free Pro access for a limited period,
+            for example when you sign up. When it ends, your account returns to
+            the free plan. It never becomes a paid subscription unless you buy
+            one.
+          </Para>
+          <Para lead="Renewal and cancellation.">
+            Subscriptions are billed by Google Play or the App Store and renew
+            automatically at the end of each billing period (monthly or
+            annually, matching your plan) until you cancel. You can cancel at
+            any time in Google Play (Payments and subscriptions) or in your App
+            Store settings. In the app, Me {">"} Subscription takes you there.
+            Cancelling stops the next charge, and you keep Pro until the end of
+            the period you have paid for.
+          </Para>
+          <Para lead="7-day cooling-off period and refunds.">
+            Under the Electronic Communications and Transactions Act, you may
+            cancel a subscription within 7 days of buying it, without giving a
+            reason, and get a full refund of what you paid. If your
+            subscription started with a free trial, you have 7 days from your
+            first payment. To cancel in this period, ask Google Play or Apple
+            for a refund, or email support@myexpense.co.za and we will help
+            you. Other refund requests are handled by Google Play or Apple under
+            their own refund policies. If a payment is refunded, Pro access ends
+            7 days after the refund.
+          </Para>
+          <Para lead="Price changes." last>
+            We will give you at least 30 days' notice of any change to
+            subscription fees. In line with the Consumer Protection Act, you may
+            cancel your subscription if you do not agree with the new price.
+          </Para>
         </Section>
 
         <Section title="6. Tax Information Disclaimer">
