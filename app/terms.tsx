@@ -1,12 +1,15 @@
 import { MXBackHeader } from "@/components/MXBackHeader";
 import { IconSymbol } from "@/components/ui/icon-symbol";
+import { FREE_USE_LIMIT } from "@/constants/freeTier";
+import { TermsKeyPoints } from "@/components/TermsKeyPoints";
+import { COMPANY, TERMS_LAST_UPDATED } from "@/constants/legal";
 import { colour, radius, space } from "@/tokens";
 import { ScrollView, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 
-// When the terms change, update this date and bump CURRENT_TERMS_VERSION in
-// constants/terms.ts so existing users are asked to accept them again.
-const LAST_UPDATED = "2 December 2026";
+// Terms of service. The version number and company details live in
+// constants/legal.ts. Raise TERMS_VERSION there whenever this text changes in
+// a way users must agree to, so everyone is asked to accept it again.
 
 interface SectionProps {
   title: string;
@@ -39,13 +42,11 @@ function Body({ children, style }: { children: React.ReactNode; style?: object }
   );
 }
 
-// A paragraph that opens with a short bold label, e.g. "Free plan."
-function Para({ lead, last, children }: { lead: string; last?: boolean; children: React.ReactNode }) {
+function Sub({ children }: { children: React.ReactNode }) {
   return (
-    <Body style={last ? undefined : { marginBottom: space.md }}>
-      <Text style={{ color: colour.text, fontWeight: "600" }}>{lead} </Text>
+    <Text style={{ fontSize: 14, fontWeight: "700", color: colour.text, lineHeight: 22, marginTop: space.md }}>
       {children}
-    </Body>
+    </Text>
   );
 }
 
@@ -88,12 +89,12 @@ export default function TermsScreen() {
         <Text style={{
           fontSize: 13, color: colour.textSub, marginBottom: space.md, lineHeight: 20,
         }}>
-          App terms & conditions · South African law
+          App terms and conditions · South African law
         </Text>
 
-        {/* Trust chips */}
+        {/* Law chips */}
         <View style={{ flexDirection: "row", flexWrap: "wrap", gap: space.xs, marginBottom: space.xl }}>
-          {["South African Law", "CPA Compliant", "ECT Act"].map((chip) => (
+          {["South African law", "Consumer Protection Act", "ECT Act"].map((chip) => (
             <View key={chip} style={{
               backgroundColor: colour.white,
               borderWidth: 1,
@@ -133,234 +134,300 @@ export default function TermsScreen() {
           </View>
           <View style={{ flex: 1 }}>
             <Text style={{ fontSize: 12, fontWeight: "600", color: colour.onNoir, marginBottom: 2 }}>
-              Last updated: {LAST_UPDATED}
+              Last updated: {TERMS_LAST_UPDATED}
             </Text>
             <Text style={{ fontSize: 12, color: colour.onNoir2, lineHeight: 18 }}>
-              Please read these Terms of Service carefully before using MyExpense.
-              By creating an account or using the app, you agree to be bound by these terms.
+              Please read these terms before you use MyExpense. You agree to them
+              when you tick the box and continue in the app.
             </Text>
           </View>
         </View>
 
+        <TermsKeyPoints />
+
         <Section title="1. About MyExpense">
           <Body>
-            MyExpense is a mobile expense tracking and SARS ITR12 tax compliance
-            application operated by MyExpense (Pty) Ltd (registration number
-            2026/140774/07), a company registered in the Republic of South Africa
-            with its registered address at 13 The Bend, Pinelands, 7405, Cape Town,
-            South Africa. The app is designed for sole
-            proprietors, freelancers, and independent contractors. These terms
-            are governed by and must be interpreted in accordance with the
-            Electronic Communications and Transactions Act, 2002 (ECT Act), the
-            Consumer Protection Act, 2008 (CPA), and other applicable South
-            African legislation.
+            MyExpense is a mobile app for keeping expense, income and mileage
+            records and preparing your SARS ITR12. It is supplied by{" "}
+            {COMPANY.name}, a {COMPANY.legalStatus} with registration number{" "}
+            {COMPANY.registrationNumber} ("we", "us"). The app is designed for
+            sole proprietors, freelancers and independent contractors.
           </Body>
+          <View style={{ marginTop: space.sm }}>
+            <Bullet>Registered and physical address, also our address for legal notices: {COMPANY.address}</Bullet>
+            <Bullet>Email: {COMPANY.supportEmail}</Bullet>
+            {COMPANY.phone ? <Bullet>Phone: {COMPANY.phone}</Bullet> : null}
+            <Bullet>Website: {COMPANY.website}</Bullet>
+            {COMPANY.directors.length > 0 ? (
+              <Bullet>Director{COMPANY.directors.length > 1 ? "s" : ""}: {COMPANY.directors.join(", ")}</Bullet>
+            ) : null}
+          </View>
         </Section>
 
         <Section title="2. Eligibility">
           <Body>
-            You must be at least 18 years old and a tax-resident of South Africa
+            You must be at least 18 years old and a tax resident of South Africa
             to use MyExpense. By using the app you confirm that you meet these
             requirements.
           </Body>
         </Section>
 
-        <Section title="3. Your Account">
+        <Section title="3. Your account">
           <Body style={{ marginBottom: space.sm }}>
             You are responsible for:
           </Body>
+          <Bullet>Keeping your login details private</Bullet>
+          <Bullet>All activity that happens under your account</Bullet>
           <Bullet>
-            Maintaining the confidentiality of your login credentials
-          </Bullet>
-          <Bullet>All activity that occurs under your account</Bullet>
-          <Bullet>
-            Notifying us immediately of any unauthorised access at
-            support@myexpense.co.za
+            Telling us straight away at {COMPANY.supportEmail} if someone uses
+            your account without your permission
           </Bullet>
           <Body>
-            {"\n"}We reserve the right to suspend or terminate accounts that
-            violate these terms.
+            {"\n"}We may suspend or close accounts that break these terms. If we
+            close an account with an active Pro subscription for a reason that
+            is not your fault, we will refund the full months you have not used.
           </Body>
         </Section>
 
-        <Section title="4. Permitted Use">
+        <Section title="4. Permitted use">
           <Body>
-            You may use MyExpense solely for lawful personal tax and expense
-            management purposes. You may not:
+            You may use MyExpense only for lawful tax and expense record keeping.
+            You may not:
           </Body>
           <View style={{ marginTop: space.sm }}>
-            <Bullet>Use the app for any fraudulent or unlawful purpose</Bullet>
-            <Bullet>
-              Attempt to reverse-engineer, decompile, or modify the app
-            </Bullet>
+            <Bullet>Use the app for anything fraudulent or unlawful</Bullet>
+            <Bullet>Try to reverse-engineer, decompile or modify the app</Bullet>
             <Bullet>Use automated tools to scrape or extract data</Bullet>
             <Bullet>Resell or sublicense access to the app</Bullet>
           </View>
         </Section>
 
-        <Section title="5. Subscription & Billing">
-          <Para lead="Free plan.">
-            Every new account gets 12 free uses in total. Each receipt scan or
-            upload, expense added by hand, mileage trip, bank import, tax report
-            export or logbook export uses one. Free uses do not reset. When they
-            run out, you need a Pro subscription to add new records or export.
-            The free plan never turns into a paid plan on its own, and you are
-            only charged if you choose to buy a subscription.
-          </Para>
-          <Para lead="Pro subscription.">
-            Pro is available monthly or annually, at the prices shown in the app
-            before purchase (currently R99/month or R1099.00/year). MyExpense
-            (Pty) Ltd is not currently VAT registered, so no VAT is added to
-            these prices. The annual plan is billed once a year in advance, at a
-            lower rate than paying monthly.
-          </Para>
-          <Para lead="Free trials.">
-            Some plans include a free trial through Google Play or the App Store.
-            Before you start a trial, the subscription screen shows how long it
-            lasts, the price you will pay afterwards and how to cancel. If you do
-            not cancel before the trial ends, your subscription starts and
-            Google Play or the App Store charges you automatically.
-          </Para>
-          <Para lead="Promotional access.">
-            From time to time we may give free Pro access for a limited period,
-            for example when you sign up. When it ends, your account returns to
-            the free plan. It never becomes a paid subscription unless you buy
-            one.
-          </Para>
-          <Para lead="Renewal and cancellation.">
-            Subscriptions are billed by Google Play or the App Store and renew
-            automatically at the end of each billing period (monthly or
-            annually, matching your plan) until you cancel. You can cancel at
-            any time in Google Play (Payments and subscriptions) or in your App
-            Store settings. In the app, Me {">"} Subscription takes you there.
-            Cancelling stops the next charge, and you keep Pro until the end of
-            the period you have paid for.
-          </Para>
-          <Para lead="7-day cooling-off period and refunds.">
-            Under the Electronic Communications and Transactions Act, you may
-            cancel a subscription within 7 days of buying it, without giving a
-            reason, and get a full refund of what you paid. If your
-            subscription started with a free trial, you have 7 days from your
-            first payment. To cancel in this period, ask Google Play or Apple
-            for a refund, or email support@myexpense.co.za and we will help
-            you. Other refund requests are handled by Google Play or Apple under
-            their own refund policies. If a payment is refunded, Pro access ends
-            7 days after the refund.
-          </Para>
-          <Para lead="Price changes." last>
-            We will give you at least 30 days' notice of any change to
-            subscription fees. In line with the Consumer Protection Act, you may
-            cancel your subscription if you do not agree with the new price.
-          </Para>
-        </Section>
-
-        <Section title="6. Tax Information Disclaimer">
+        <Section title="5. Free plan and Pro">
+          <Sub>Free plan</Sub>
           <Body>
-            MyExpense provides tools to assist with expense categorisation and
-            ITR12 preparation. The app does not constitute professional tax
-            advice. You remain solely responsible for the accuracy of your tax
-            submissions to SARS. We recommend consulting a registered tax
-            practitioner for complex tax matters.
+            Every account gets {FREE_USE_LIMIT} free uses in total. Each receipt
+            scan or upload, expense added by hand, mileage trip, bank import, tax
+            report export or logbook export uses one. Free uses do not reset.
+            When they run out, you need Pro to add new records or export. You
+            can still open and view the records you already have. The free plan
+            never turns into a paid plan on its own: you are only charged if you
+            choose to buy Pro.
+          </Body>
+          <Sub>Pro</Sub>
+          <Body>
+            Pro removes the limit on uses. It is available as a monthly plan or
+            an annual plan, at the prices shown in the app before you buy
+            (currently R99.00 a month or R1,099.00 a year). {COMPANY.name} is
+            not VAT registered, so no VAT is added. The annual plan is paid once
+            a year in advance and costs less than twelve monthly payments. Pro
+            is available as soon as your purchase goes through.
           </Body>
         </Section>
 
-        <Section title="7. Data & Privacy">
+        <Section title="6. Free trials and promotional access">
+          <Sub>Free trials</Sub>
           <Body>
-            Your use of MyExpense is also governed by our Privacy Policy, which
-            is incorporated into these terms by reference. We process your
-            personal information in accordance with the Protection of Personal
-            Information Act (POPIA) 4 of 2013.
+            A plan may include a free trial through Google Play or the App
+            Store. Before you start a trial, the subscription screen shows how
+            long it lasts, the price you will pay afterwards and how to cancel.
+            If you do not cancel before the trial ends, your subscription starts
+            and Google Play or the App Store charges you automatically. On the
+            App Store, cancel at least 24 hours before the trial ends.
+          </Body>
+          <Sub>Promotional access</Sub>
+          <Body>
+            We may give free Pro access for a limited time, for example when you
+            sign up. When it ends, your account goes back to the free plan. It
+            never becomes a paid subscription unless you buy one.
           </Body>
         </Section>
 
-        <Section title="8. Data Export & Account Deletion">
+        <Section title="7. Payment, renewal and cancellation">
           <Body>
-            You may export your expense data at any time from within the app.
-            Upon deletion of your account, you will have 30 days to export your
-            data before it is permanently deleted in accordance with our Privacy
-            Policy. To delete your account, contact us at
-            support@myexpense.co.za.
+            You buy Pro through Google Play or the App Store, using the payment
+            methods they accept. They process your payment, so we never see
+            your card details. Your receipt comes from them and stays in your
+            purchase history with them.{"\n\n"}
+            Pro renews automatically at the end of each period (every month on
+            the monthly plan, every year on the annual plan) until you cancel.
+            You can cancel at any time in Google Play (Payments and
+            subscriptions) or in your App Store settings. In the app, Me {">"}{" "}
+            Subscription takes you there. Cancelling stops the next charge, and
+            you keep Pro until the end of the period you have paid for.{"\n\n"}
+            Deleting your MyExpense account does not cancel your subscription.
+            Cancel it in Google Play or the App Store as well.
           </Body>
         </Section>
 
-        <Section title="9. Intellectual Property">
+        <Section title="8. Your cancellation and refund rights">
+          <Sub>Cooling-off period</Sub>
           <Body>
-            All content, features, and functionality of MyExpense — including
-            the software, design, logos, and text — are owned by MyExpense (Pty)
-            Ltd and are protected by South African and international
+            Section 44 of the Electronic Communications and Transactions Act
+            lets you cancel most online purchases within 7 days without giving
+            a reason. Under section 42(2)(d) of that Act, this does not apply to
+            a service that starts, with your consent, before the 7 days end.
+            Pro starts as soon as you subscribe, and by subscribing you ask us
+            to start it straight away. If your plan includes a free trial, you
+            can cancel during the trial and you will not be charged.
+          </Body>
+          <Sub>Annual plan</Sub>
+          <Body>
+            Under section 14 of the Consumer Protection Act:
+          </Body>
+          <View style={{ marginTop: space.sm }}>
+            <Bullet>
+              You may cancel the annual plan at any time by giving us 20 business
+              days' notice by email to {COMPANY.supportEmail}. We will refund the
+              full months left after the notice period ends, with no
+              cancellation penalty, and stop the plan renewing.
+            </Bullet>
+            <Bullet>
+              Between 80 and 40 business days before your annual plan ends, we
+              will email you to remind you of the end date, any changes if it
+              renews, and your choices.
+            </Bullet>
+            <Bullet>
+              If your annual plan renews and you did not want it to, email us
+              and we will refund the full months you have not used.
+            </Bullet>
+          </View>
+          <Sub>How refunds are paid</Sub>
+          <Body>
+            Where we can, we refund through Google Play. Apple does not let app
+            developers refund App Store purchases, so for App Store purchases we
+            pay refunds to you directly by EFT. You can also ask Google or Apple
+            for a refund under their own policies. If a payment is refunded, Pro
+            ends 7 days after the refund.{"\n\n"}
+            Nothing in these terms takes away any right you have under the
+            Consumer Protection Act or the Electronic Communications and
+            Transactions Act.
+          </Body>
+        </Section>
+
+        <Section title="9. Price changes">
+          <Body>
+            We will give you at least 30 days' notice before we change the price
+            of Pro. Google Play and the App Store may also ask you to agree to a
+            higher price before it applies. If you do not agree, you may cancel
+            before the new price takes effect.
+          </Body>
+        </Section>
+
+        <Section title="10. Tax information disclaimer">
+          <Body>
+            MyExpense provides tools to help you sort your expenses and prepare
+            your ITR12. It is not professional tax advice. You remain
+            responsible for the accuracy of what you submit to SARS. For complex
+            tax matters, we recommend speaking to a registered tax practitioner.
+          </Body>
+        </Section>
+
+        <Section title="11. Limitation of liability">
+          <Body>
+            To the extent South African law, including the Consumer Protection
+            Act, allows, we are not liable for any indirect, incidental, special
+            or consequential loss arising from your use of the app, including
+            errors in tax calculations, data loss or SARS penalties. Our total
+            liability for any claim arising from the app is limited to the total
+            fees you paid us in the twelve months before the claim. Nothing in
+            this section excludes or limits our liability for gross negligence,
+            fraud, or any other liability that section 51 of the Consumer
+            Protection Act, or any other law, does not allow us to exclude or
+            limit.
+          </Body>
+        </Section>
+
+        <Section title="12. Data and privacy">
+          <Body>
+            Our Privacy Policy also applies when you use MyExpense and forms part
+            of these terms. We process your personal information in line with the
+            Protection of Personal Information Act 4 of 2013 (POPIA).
+          </Body>
+        </Section>
+
+        <Section title="13. Exporting your data and deleting your account">
+          <Body>
+            You can export your records from the app. On the free plan, each
+            export uses one of your free uses. You can also email us at any time
+            for a copy of your personal information. You can delete
+            your account under Me {">"} Security {">"} Delete account. After you
+            confirm, you have 30 days to export your data or cancel the
+            deletion. Your expense and income transaction records are then kept
+            for a further 5 years, as SARS record-keeping rules require, and
+            everything else is deleted. See our Privacy Policy for details.
+          </Body>
+        </Section>
+
+        <Section title="14. Intellectual property">
+          <Body>
+            The app, including its software, design, logos and text, belongs to{" "}
+            {COMPANY.name} and is protected by South African and international
             intellectual property laws.
           </Body>
         </Section>
 
-        <Section title="10. Limitation of Liability">
+        <Section title="15. Complaints and disputes">
           <Body>
-            To the maximum extent permitted by applicable South African law,
-            including the Consumer Protection Act, MyExpense (Pty) Ltd shall not
-            be liable for any indirect, incidental, special, or consequential
-            damages arising from your use of the app, including but not limited
-            to errors in tax calculations, data loss, or SARS penalties. Our
-            total aggregate liability for any claim arising out of or related to
-            the app shall not exceed the total fees paid by you in the twelve
-            months preceding the claim. Nothing in this section excludes or
-            limits our liability for gross negligence, fraud, or any other
-            liability which section 51 of the Consumer Protection Act, or any
-            other law, does not permit us to exclude or limit.
+            If you have a complaint, please email us first at{" "}
+            {COMPANY.supportEmail} so we can try to put it right. If we cannot
+            resolve it, you may refer it to the Consumer Goods and Services
+            Ombud (www.cgso.org.za) or the National Consumer Commission
+            (www.thencc.org.za). You may also use any other remedy the Consumer
+            Protection Act gives you.
           </Body>
         </Section>
 
-        <Section title="11. Governing Law & Jurisdiction">
+        <Section title="16. Governing law">
           <Body>
-            These terms are governed by the laws of the Republic of South
-            Africa. You and MyExpense (Pty) Ltd agree to submit to the
-            non-exclusive jurisdiction of the courts of South Africa for any
-            dispute arising from these terms, without prejudice to your right
-            as a consumer to refer a dispute to the National Consumer
-            Tribunal or another applicable alternative dispute resolution
-            body under the Consumer Protection Act. In the
-            event of any conflict between these terms and the provisions of the
-            CPA or the ECT Act, the relevant statutory provisions shall prevail.
+            These terms are governed by the laws of the Republic of South Africa,
+            and the courts of South Africa have jurisdiction over any dispute
+            about them. If anything in these terms conflicts with the Consumer
+            Protection Act or the Electronic Communications and Transactions
+            Act, the Act applies.
           </Body>
         </Section>
 
-        <Section title="12. Changes to These Terms">
+        <Section title="17. Changes to these terms">
           <Body>
-            We may update these terms from time to time. We will notify you of
-            material changes via the app or email at least 20 business days
-            before the changes take effect, as required by the ECT Act. Your
-            continued use of MyExpense after changes are posted constitutes your
-            acceptance of the updated terms.
+            When we change these terms, we will show you the new version in the
+            app and ask you to accept it before you continue. If you have Pro and
+            do not accept the new terms, you can cancel and we will refund the
+            full months you have not used.
           </Body>
         </Section>
 
-        <Section title="13. General Provisions">
+        <Section title="18. General">
           <Bullet>
             <Body style={{ color: colour.text }}>Severability: </Body>
-            If any provision of these terms is found to be unlawful, void, or
-            unenforceable, that provision will be severed and will not affect
-            the validity of the remaining provisions.
+            If any part of these terms is found to be unlawful or unenforceable,
+            that part is removed and the rest still applies.
           </Bullet>
           <Bullet>
             <Body style={{ color: colour.text }}>Entire agreement: </Body>
-            These terms, together with our Privacy Policy, constitute the
-            entire agreement between you and MyExpense (Pty) Ltd regarding your
-            use of the app, and supersede any prior agreements on this subject.
+            These terms and our Privacy Policy are the whole agreement between
+            you and {COMPANY.name} about your use of the app.
           </Bullet>
           <Bullet>
-            <Body style={{ color: colour.text }}>Assignment: </Body>
-            You may not assign or transfer your rights under these terms
-            without our written consent. We may assign these terms in
-            connection with a merger, acquisition, or sale of assets, provided
-            your rights under these terms are not diminished as a result.
+            <Body style={{ color: colour.text }}>Transfer: </Body>
+            You may not transfer your rights under these terms without our
+            written consent. We may transfer these terms as part of a merger,
+            acquisition or sale of the business, as long as your rights under
+            them are not reduced.
+          </Bullet>
+          <Bullet>
+            <Body style={{ color: colour.text }}>Keeping a copy: </Body>
+            You can read these terms at any time in the app under Me {">"} Terms
+            of service, and take a screenshot to keep a copy. Email us and we
+            will send you a copy.
           </Bullet>
         </Section>
 
-        <Section title="14. Contact Us">
+        <Section title="19. Contact us">
           <Body>
-            If you have questions about these Terms of Service, please contact
-            us:{"\n\n"}
-            MyExpense (Pty) Ltd (Reg. No. 2026/140774/07){"\n"}
-            13 The Bend, Pinelands, 7405, Cape Town, South Africa{"\n"}
-            legal@myexpense.co.za
+            {COMPANY.name} (Reg. No. {COMPANY.registrationNumber}){"\n"}
+            {COMPANY.address}{"\n"}
+            {COMPANY.supportEmail}
+            {COMPANY.phone ? `\n${COMPANY.phone}` : ""}
           </Body>
         </Section>
       </ScrollView>

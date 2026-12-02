@@ -12,11 +12,12 @@ type S = {
   pendingEmailVerification: string | null;
   isAccessBlocked: boolean;
   isPendingDeletion: boolean;
-  needsTermsAcceptance: boolean;
+  termsAccepted?: boolean;
+  termsKnown?: boolean;
 };
 const mockStore = create<S>(() => ({
   user: null, isInitialised: false, pendingEmailVerification: null,
-  isAccessBlocked: false, isPendingDeletion: false, needsTermsAcceptance: false,
+  isAccessBlocked: false, isPendingDeletion: false,
 }));
 jest.mock("@/stores/authStore", () => ({ useAuthStore: (...a: any[]) => (mockStore as any)(...a) }));
 jest.mock("@/components/ui/icon-symbol", () => ({ IconSymbol: () => null }));
@@ -38,7 +39,7 @@ const routes = {
   "(tabs)/reports": Sc("reports"), "(tabs)/settings": Sc("settings"),
   "onboarding-step-1": Sc("onboarding"), "sign-up": Sc("sign-up"), "sign-in": Sc("sign-in"),
   "add-expense-manual": Sc("add"), "profile-setup": Sc("ps"),
-  "terms-accept": Sc("terms-accept"), terms: Sc("terms"),
+  "terms-accept": Sc("terms-accept"), terms: Sc("terms"), privacy: Sc("privacy"),
 };
 const flush = async () => { for (let i = 0; i < 6; i++) await act(async () => { jest.advanceTimersByTime(100); }); };
 const set = async (p: Partial<S>) => { await act(async () => { mockStore.setState(p); }); await flush(); };
@@ -46,7 +47,7 @@ const user = { id: "u1", email: "a@b.c" };
 
 beforeEach(() => {
   visited = [];
-  mockStore.setState({ user: null, isInitialised: false, pendingEmailVerification: null, isAccessBlocked: false, isPendingDeletion: false, needsTermsAcceptance: false });
+  mockStore.setState({ user: null, isInitialised: false, pendingEmailVerification: null, isAccessBlocked: false, isPendingDeletion: false, termsAccepted: undefined, termsKnown: undefined });
 });
 
 it("cold start, signed in: never leaves home", async () => {
@@ -86,25 +87,36 @@ it("sign in from the sign-in screen goes straight to home", async () => {
   expect(visited.slice(visited.indexOf("/sign-in") + 1)).toEqual(["/"]);
 }, 60000);
 
-it("existing user who hasn't accepted the current terms: sent to terms-accept once the profile loads", async () => {
-  await renderRouter(routes, { initialUrl: "/" });
-  await set({ isInitialised: true, user });
-  await set({ needsTermsAcceptance: true });
-  console.log("terms update:", visited.join(" -> "));
-  expect(visited).toEqual(["/", "/terms-accept"]);
-  // Reading the terms from that screen is allowed.
-  await act(async () => { router.push("/terms"); }); await flush();
-  expect(visited.at(-1)).toBe("/terms");
-  await act(async () => { router.back(); }); await flush();
-  expect(visited.at(-1)).toBe("/terms-accept");
-  // Accepting clears the flag; the screen goes on to the tabs.
-  await set({ needsTermsAcceptance: false });
-  await act(async () => { router.replace("/(tabs)"); }); await flush();
-  expect(visited.at(-1)).toBe("/");
-}, 60000);
+describe("terms acceptance", () => {
+  it("signed in without the current terms: sent to the terms screen", async () => {
+    await renderRouter(routes, { initialUrl: "/" });
+    await set({ isInitialised: true, user, termsKnown: true, termsAccepted: false });
+    expect(visited.at(-1)).toBe("/terms-accept");
+  }, 60000);
 
-it("user who already accepted the current terms: never sees terms-accept", async () => {
-  await renderRouter(routes, { initialUrl: "/" });
-  await set({ isInitialised: true, user, needsTermsAcceptance: false });
-  expect(visited).toEqual(["/"]);
-}, 60000);
+  it("can open the full terms from the terms screen without being bounced back", async () => {
+    await renderRouter(routes, { initialUrl: "/" });
+    await set({ isInitialised: true, user, termsKnown: true, termsAccepted: false });
+    await act(async () => { router.push("/terms"); }); await flush();
+    expect(visited.at(-1)).toBe("/terms");
+  }, 60000);
+
+  it("after accepting: back to home", async () => {
+    await renderRouter(routes, { initialUrl: "/" });
+    await set({ isInitialised: true, user, termsKnown: true, termsAccepted: false });
+    await set({ termsAccepted: true });
+    expect(visited.at(-1)).toBe("/");
+  }, 60000);
+
+  it("profile not loaded yet (or offline): stays on home", async () => {
+    await renderRouter(routes, { initialUrl: "/" });
+    await set({ isInitialised: true, user, termsKnown: false, termsAccepted: false });
+    expect(visited).toEqual(["/"]);
+  }, 60000);
+
+  it("current terms accepted: never sees the terms screen", async () => {
+    await renderRouter(routes, { initialUrl: "/" });
+    await set({ isInitialised: true, user, termsKnown: true, termsAccepted: true });
+    expect(visited).toEqual(["/"]);
+  }, 60000);
+});

@@ -825,8 +825,8 @@ export function SubscriptionScreen({ defaultFrom }: { defaultFrom: string }) {
             {!showPro && !storeOnlyPro && (
               <Text style={{ ...typography.bodyS, color: colour.textSub, textAlign: "center", lineHeight: 18 }}>
                 {selectedTrial
-                  ? `${trialTerms(selectedTrial, priceFor(selectedPlan), selectedPlan, storePlatform)} By starting your free trial you agree to our `
-                  : "Renews automatically until cancelled. By upgrading you agree to our "}
+                  ? `${trialTerms(selectedTrial, priceFor(selectedPlan), selectedPlan, storePlatform)} By starting your free trial you ask for Pro to start straight away, and agree to our `
+                  : "Renews automatically until cancelled. By upgrading you ask for Pro to start straight away, and agree to our "}
                 <Text style={{ color: colour.accentDeep, textDecorationLine: "underline" }} onPress={() => router.push("/terms" as any)}>
                   Terms
                 </Text>{" "}

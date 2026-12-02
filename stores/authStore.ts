@@ -5,8 +5,10 @@ import { profileService } from "@/services/profileService";
 import { supabase, setVerifierWriteHook } from "@/lib/supabase";
 import { ACTIVE_TAX_YEAR } from "@/types/database";
 import { create } from "zustand";
-import { deriveProfileFlags, SIGNED_OUT_FLAGS, type ProfileFlags } from "@/lib/accessFlags";
-import { CURRENT_TERMS_VERSION } from "@/constants/terms";
+import { deriveProfileFlags, SIGNED_OUT_FLAGS, type ProfileFlags, type ProfileRow } from "@/lib/accessFlags";
+import { TERMS_VERSION } from "@/constants/legal";
+import * as Application from "expo-application";
+import { Platform } from "react-native";
 import { getBiometricSession, isBiometricEnabled, saveBiometricSession } from "@/services/biometricService";
 import * as Sentry from "@sentry/react-native";
 
@@ -107,9 +109,12 @@ interface AuthState {
   deletionRequestedAt: string | null;
   /** True while a deletion request is pending (i.e. deletionRequestedAt is set). */
   isPendingDeletion: boolean;
+  /** Accepted the current terms (constants/legal.ts TERMS_VERSION). */
   termsAccepted: boolean;
-  /** Profile loaded and the current terms version not yet accepted. */
-  needsTermsAcceptance: boolean;
+  /** The profile loaded, so termsAccepted can be trusted. */
+  termsKnown: boolean;
+  /** Accepted an older version of the terms. */
+  acceptedOlderTerms: boolean;
   /** True when the profile has no work type yet. Work type decides which tax
    *  rules apply, and only Profile setup / My profile can set it. */
   needsProfileSetup: boolean;
@@ -140,58 +145,48 @@ export { GRACE_PERIOD_DAYS } from "@/lib/accessFlags";
 // The tick time is parked on the device and written to
 // profiles.terms_accepted_at once the account is signed in. Expires after 7
 // days so an abandoned sign-up can't later be credited to a different account.
-// Stored as JSON {at, version}: the version of the terms the box agreed to.
-// Older app versions stored the bare ISO time, which was version 1.
 const PENDING_TERMS_KEY = "pendingTermsConsentAt";
 const PENDING_TERMS_TTL_MS = 7 * 86_400_000;
 
 export async function notePendingTermsConsent(): Promise<void> {
-  const value = JSON.stringify({ at: new Date().toISOString(), version: CURRENT_TERMS_VERSION });
-  await AsyncStorage.setItem(PENDING_TERMS_KEY, value).catch(() => {});
+  await AsyncStorage.setItem(PENDING_TERMS_KEY, new Date().toISOString()).catch(() => {});
 }
 
-function parsePendingConsent(raw: string): { at: string; version: number } | null {
-  if (!raw.startsWith("{")) return { at: raw, version: 1 };
+// A dated record of every acceptance, one row per user per terms version, so
+// there is proof of what each person agreed to and when. Never throws: the
+// profile update is what unlocks the app, this row is the evidence trail.
+async function logTermsAcceptance(userId: string, acceptedAt: string, source: "sign_up" | "terms_screen") {
   try {
-    const p = JSON.parse(raw);
-    return typeof p?.at === "string" && typeof p?.version === "number" ? p : null;
+    await supabase.from("terms_acceptances").insert({
+      user_id: userId,
+      terms_version: TERMS_VERSION,
+      accepted_at: acceptedAt,
+      source,
+      platform: Platform.OS,
+      app_version: Application.nativeApplicationVersion ?? null,
+    });
   } catch {
-    return null;
+    // ignore, see above
   }
 }
 
-/** Writes a parked consent to the profile. Resolves true if the user has now
- *  accepted the current terms. */
+/** Writes a parked sign-up consent to the profile. Resolves true if it did. */
 async function recordPendingTermsConsent(userId: string): Promise<boolean> {
-  const raw = await AsyncStorage.getItem(PENDING_TERMS_KEY).catch(() => null);
-  if (!raw) return false;
-  const consent = parsePendingConsent(raw);
-  // Expired, unreadable, or agreed to older terms: not consent to these ones.
-  if (
-    !consent ||
-    !(Date.now() - Date.parse(consent.at) <= PENDING_TERMS_TTL_MS) ||
-    consent.version < CURRENT_TERMS_VERSION
-  ) {
+  const at = await AsyncStorage.getItem(PENDING_TERMS_KEY).catch(() => null);
+  if (!at) return false;
+  if (!(Date.now() - Date.parse(at) <= PENDING_TERMS_TTL_MS)) {
     await AsyncStorage.removeItem(PENDING_TERMS_KEY).catch(() => {});
     return false;
   }
   const { error } = await supabase
     .from("profiles")
-    .update({ terms_accepted_at: consent.at, terms_version: consent.version })
+    .update({ terms_accepted_at: at, terms_version: TERMS_VERSION })
     .eq("id", userId)
-    .or(`terms_version.is.null,terms_version.lt.${consent.version}`);
+    .is("terms_accepted_at", null);
   if (error) return false; // keep it parked and retry on the next sign-in/launch
   await AsyncStorage.removeItem(PENDING_TERMS_KEY).catch(() => {});
+  await logTermsAcceptance(userId, at, "sign_up");
   return true;
-}
-
-/** If the profile still needs the current terms but the sign-up box was
- *  ticked on this device, record that first, so a new account is never sent
- *  to the terms-accept screen it has just agreed to. */
-async function withPendingConsent(userId: string, flags: ProfileFlags): Promise<ProfileFlags> {
-  if (!flags.needsTermsAcceptance) return flags;
-  const ok = await recordPendingTermsConsent(userId).catch(() => false);
-  return ok ? { ...flags, termsAccepted: true, needsTermsAcceptance: false } : flags;
 }
 
 // ─── Helper: fetch premium status from profiles ───────────────────────────────
@@ -204,7 +199,13 @@ async function fetchPremiumStatus(userId: string): Promise<ProfileFlags> {
     )
     .eq("id", userId)
     .single();
-  return deriveProfileFlags(data);
+  let row: ProfileRow | null = data ?? null;
+  // A new account that ticked "I agree" on sign-up: write that consent before
+  // the flags are worked out, so the terms screen never flashes up for them.
+  if (row && !row.terms_accepted_at && (await recordPendingTermsConsent(userId))) {
+    row = { ...row, terms_accepted_at: new Date().toISOString(), terms_version: TERMS_VERSION };
+  }
+  return deriveProfileFlags(row);
 }
 
 export const useAuthStore = create<AuthState>((set, get) => ({
@@ -250,10 +251,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
         // Start pre-fetching data in parallel with fetchPremiumStatus so the
         // query cache is warm by the time the splash fades.
         prefetchUserData(session.user.id);
-        const flags = await withPendingConsent(
-          session.user.id,
-          await fetchPremiumStatus(session.user.id),
-        );
+        const flags = await fetchPremiumStatus(session.user.id);
         set({
           user: { id: session.user.id, email: session.user.email ?? "" },
           isAuthenticated: true,
@@ -298,7 +296,6 @@ export const useAuthStore = create<AuthState>((set, get) => ({
               pendingEmailVerification: null,
             });
             fetchPremiumStatus(session.user.id)
-              .then((flags) => withPendingConsent(session.user.id, flags))
               .then((flags) => set(flags))
               .catch(() => {});
           } else {
@@ -363,10 +360,11 @@ export const useAuthStore = create<AuthState>((set, get) => ({
     // 0 rows affected = no error; the in-memory flag is enough to ungate the UI.
     const { error } = await supabase
       .from("profiles")
-      .update({ terms_accepted_at: now, terms_version: CURRENT_TERMS_VERSION })
+      .update({ terms_accepted_at: now, terms_version: TERMS_VERSION })
       .eq("id", user.id);
     if (error) throw new Error(error.message);
-    set({ termsAccepted: true, needsTermsAcceptance: false });
+    await logTermsAcceptance(user.id, now, "terms_screen");
+    set({ termsAccepted: true, acceptedOlderTerms: false });
   },
 
   // ── Sign Up ───────────────────────────────────────────────────────────────
