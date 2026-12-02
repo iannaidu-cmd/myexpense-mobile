@@ -84,6 +84,7 @@ Deno.serve(
             subscription_expires_at: null,
             billing_issue_detected_at: null,
             refunded_at: null,
+            subscription_will_renew: null,
           })
           .eq("id", appUserId);
         if (error) throw new Error(error.message);
@@ -100,6 +101,10 @@ Deno.serve(
             subscription_expires_at: expirationAtMs ? new Date(expirationAtMs).toISOString() : null,
             billing_issue_detected_at: null,
             refunded_at: null,
+            // Read by annual-renewal-reminder: which store to name, and
+            // whether the plan will renew (UNCANCELLATION turns it back on).
+            subscription_store: event.store ?? null,
+            subscription_will_renew: type !== "NON_RENEWING_PURCHASE",
           })
           .eq("id", appUserId);
         if (error) throw new Error(error.message);
@@ -160,6 +165,7 @@ Deno.serve(
             .update({
               refunded_at: new Date(refundedAtMs).toISOString(),
               subscription_expires_at: new Date(refundedAtMs + REFUND_ACCESS_MS).toISOString(),
+              subscription_will_renew: false,
             })
             .eq("id", appUserId);
           if (error) throw new Error(error.message);
@@ -170,6 +176,9 @@ Deno.serve(
             .from("profiles")
             .update({
               subscription_expires_at: expirationAtMs ? new Date(expirationAtMs).toISOString() : null,
+              // Auto-renew turned off, or a failed renewal: it won't renew
+              // unless an UNCANCELLATION or RENEWAL arrives.
+              subscription_will_renew: false,
             })
             .eq("id", appUserId);
           if (error) throw new Error(error.message);
