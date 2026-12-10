@@ -4,6 +4,7 @@ import { calculateTaxLiability, type TaxLiabilityInput } from "@/lib/taxLiabilit
 import { expenseService } from "@/services/expenseService";
 import { incomeService } from "@/services/incomeService";
 import { profileService } from "@/services/profileService";
+import { employeeEstimateAdjustments } from "@/services/travelClaimService";
 import type { NewTaxLiabilityEstimate, TaxLiabilityEstimate } from "@/types/database";
 
 export interface RecalculateEstimateInputs extends NewTaxLiabilityEstimate {
@@ -108,7 +109,7 @@ export const taxLiabilityService = {
   refreshEstimate: async (
     userId: string,
     taxYear: string,
-  ): Promise<{ estimate: TaxLiabilityEstimate; input: TaxLiabilityInput } | null> => {
+  ): Promise<{ estimate: TaxLiabilityEstimate; input: TaxLiabilityInput; travelClaim: number } | null> => {
     const existing = await taxLiabilityService.getEstimate(userId, taxYear);
     if (!existing) return null;
 
@@ -117,7 +118,14 @@ export const taxLiabilityService = {
       expenseService.getTotals(userId, taxYear, profile?.vat_registered ?? false),
       incomeService.getTotals(userId, taxYear),
     ]);
-    const businessTaxableIncome = Math.max(0, incomeTotals.totalIncome - expenseTotals.totalDeductions);
+    // Phase 2 employees: the travel claim comes off, and PAYE on their IRP5s
+    // counts as tax already paid. Zero / unchanged for everyone else.
+    const adj = await employeeEstimateAdjustments(userId, taxYear, existing.tax_already_paid);
+    const businessTaxableIncome = Math.max(
+      0,
+      incomeTotals.totalIncome - expenseTotals.totalDeductions - adj.travelClaim,
+    );
+    const taxAlreadyPaid = adj.taxAlreadyPaid;
 
     const input: TaxLiabilityInput = {
       ...(await medicalInputs(userId, taxYear)),
@@ -128,7 +136,7 @@ export const taxLiabilityService = {
       retirementAnnuityContributions: existing.retirement_annuity_contributions,
       medicalAidDependants: profile?.medical_aid_dependants ?? 0,
       donationsYtd: existing.donations_ytd ?? 0,
-      taxAlreadyPaid: existing.tax_already_paid,
+      taxAlreadyPaid,
       retirementSeveranceLumpSum: existing.retirement_severance_lump_sum,
       priorRetirementSeveranceLumpSums: existing.prior_retirement_severance_lump_sums,
       actualLumpSumTax: existing.actual_lump_sum_tax ?? undefined,
@@ -145,7 +153,7 @@ export const taxLiabilityService = {
       tax_year: taxYear,
       other_taxable_income: existing.other_taxable_income,
       retirement_annuity_contributions: existing.retirement_annuity_contributions,
-      tax_already_paid: existing.tax_already_paid,
+      tax_already_paid: taxAlreadyPaid,
       donations_ytd: existing.donations_ytd,
       retirement_severance_lump_sum: existing.retirement_severance_lump_sum,
       prior_retirement_severance_lump_sums: existing.prior_retirement_severance_lump_sums,
@@ -155,7 +163,7 @@ export const taxLiabilityService = {
       dateOfBirth: profile?.date_of_birth ?? null,
       medicalAidDependants: profile?.medical_aid_dependants ?? 0,
     });
-    return { estimate, input };
+    return { estimate, input, travelClaim: adj.travelClaim };
   },
 
   getOrCreate: async (

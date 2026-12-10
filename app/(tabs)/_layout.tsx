@@ -1,5 +1,6 @@
 import { IconSymbol } from "@/components/ui/icon-symbol";
 import { fabActionsFor, secondTabFor } from "@/lib/roles";
+import { useKeepsLogbook } from "@/stores/travelCheckStore";
 import { useAuthStore } from "@/stores/authStore";
 import { colour } from "@/tokens";
 import { Tabs, useRouter } from "expo-router";
@@ -35,7 +36,8 @@ function CustomTabBar({
   const insets = useSafeAreaInsets();
   const router = useRouter();
   const earningType = useAuthStore((s) => s.earningType);
-  const secondTab = secondTabFor(earningType);
+  const keepsLogbook = useKeepsLogbook();
+  const secondTab = secondTabFor(earningType, keepsLogbook);
   const bp = Platform.OS === "ios" ? insets.bottom : Math.max(insets.bottom, 8);
 
   const fabShadow =

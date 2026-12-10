@@ -544,6 +544,8 @@ function RootLayout() {
         <Stack.Screen name="role-change" options={{ headerShown: false }} />
         <Stack.Screen name="sars-dates" options={{ headerShown: false }} />
         <Stack.Screen name="my-irp5s" options={{ headerShown: false }} />
+          <Stack.Screen name="travel-check" options={{ headerShown: false }} />
+          <Stack.Screen name="travel-claim" options={{ headerShown: false }} />
         <Stack.Screen
           name="notifications-settings"
           options={{ headerShown: false }}

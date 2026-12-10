@@ -15,6 +15,9 @@ import { taxLiabilityService } from "@/services/taxLiabilityService";
 import { GRACE_PERIOD_DAYS, useAuthStore } from "@/stores/authStore";
 import { useExpenseStore } from "@/stores/expenseStore";
 import { irp5TotalPAYE, useIRP5Store } from "@/stores/irp5Store";
+import { useTravelCheckStore } from "@/stores/travelCheckStore";
+import { answeredFor, canClaimTravel, type TravelClaim } from "@/lib/travelCheck";
+import { loadTravelClaim } from "@/services/travelClaimService";
 import { isEnabled } from "@/lib/featureFlags";
 import { effectiveEarningType, heroPaletteFor } from "@/lib/roles";
 import { sarsDatesFor, type SarsDate } from "@/lib/sarsDates";
@@ -178,15 +181,39 @@ function PeriodCard({ rows }: { rows: { label: string; value: string }[] }) {
 // Employee Home cards (prototype B3). Before the first IRP5 of the tax year
 // the person is asked for it, because the estimate is built from it.
 function EmployeeCards({
-  irp5Count, onIRP5s, onAddIRP5, onDeductions,
+  irp5Count, onIRP5s, onAddIRP5, onDeductions, travel, onTravelCheck, onTravelClaim,
 }: {
   irp5Count: number;
   onIRP5s: () => void;
   onAddIRP5: () => void;
   onDeductions: () => void;
+  /** Phase 2 employee builds: "check" until the travel check is done for the
+   *  year, the claim once it says they may claim, else null (no card). */
+  travel: { kind: "check" } | { kind: "claim"; amount: number | null; workKm: number } | null;
+  onTravelCheck: () => void;
+  onTravelClaim: () => void;
 }) {
   return (
     <View style={{ marginTop: 4 }}>
+      {travel?.kind === "check" && (
+        <HomeTile
+          icon="car.fill"
+          tone="primary"
+          title="Can you claim travel?"
+          subtitle="Three quick questions"
+          onPress={onTravelCheck}
+        />
+      )}
+      {travel?.kind === "claim" && (
+        <HomeTile
+          icon="car.fill"
+          tone="primary"
+          title="Travel claim"
+          subtitle={`${Math.round(travel.workKm).toLocaleString("en-ZA")} work km`}
+          value={travel.amount != null ? `R ${Math.round(travel.amount).toLocaleString("en-ZA")}` : undefined}
+          onPress={onTravelClaim}
+        />
+      )}
       {irp5Count === 0 && (
         <View style={{
           backgroundColor: colour.white, borderRadius: radius.lg,
@@ -257,6 +284,18 @@ export default function HomeScreen() {
   const [salary, setSalary] = useState(0);
   const payePaid = irp5TotalPAYE(irp5Entries, activeTaxYear);
   const irp5ThisYear = irp5Entries.filter((e) => e.taxYear === activeTaxYear).length;
+  // B3: the travel card (phase2_employee builds only).
+  const employeeScreens = isEmployee && isEnabled("phase2_employee");
+  const travelAnswers = useTravelCheckStore((s) => s.answers);
+  const loadTravelAnswers = useTravelCheckStore((s) => s.load);
+  const [travelClaimFig, setTravelClaimFig] = useState<TravelClaim | null>(null);
+  const travelCard = !employeeScreens
+    ? null
+    : !answeredFor(travelAnswers, activeTaxYear)
+      ? ({ kind: "check" } as const)
+      : canClaimTravel(travelAnswers, activeTaxYear)
+        ? ({ kind: "claim", amount: travelClaimFig?.claim ?? null, workKm: travelClaimFig?.workKm ?? 0 } as const)
+        : null;
   // F14: the next SARS date, while "Remind me 7 days before" is on.
   const [sarsDates, setSarsDates] = useState<SarsDate[]>([]);
 
@@ -331,6 +370,12 @@ export default function HomeScreen() {
       }
       if (isEmployee) {
         loadIRP5();
+        if (employeeScreens) {
+          loadTravelAnswers(true)
+            .then(() => loadTravelClaim(user.id, activeTaxYear))
+            .then(setTravelClaimFig)
+            .catch(() => {});
+        }
         incomeService
           .getIncome(user.id, activeTaxYear)
           .then((rows) => setSalary(rows.filter((r) => r.category === "IRP5").reduce((t, r) => t + Number(r.amount || 0), 0)))
@@ -359,7 +404,7 @@ export default function HomeScreen() {
       setRefreshing(false);
       isFetching.current = false;
     }
-  }, [user?.id, activeTaxYear, phase2, role, isEmployee, loadIRP5]);
+  }, [user?.id, activeTaxYear, phase2, role, isEmployee, loadIRP5, employeeScreens, loadTravelAnswers]);
 
   // Fire when auth initialises (user changes null → User)
   // Runs on first focus (mount) and again whenever loadData changes while
@@ -830,6 +875,9 @@ export default function HomeScreen() {
                 onIRP5s={() => router.push("/my-irp5s" as any)}
                 onAddIRP5={() => router.push("/add-irp5-income" as any)}
                 onDeductions={() => router.push("/tax-liability-inputs" as any)}
+                travel={travelCard}
+                onTravelCheck={() => router.push("/travel-check" as any)}
+                onTravelClaim={() => router.push("/travel-claim" as any)}
               />
             ) : (<>
 

@@ -25,6 +25,11 @@ export interface UpdateProfile {
   vat_registered?: boolean;
   vat_number?: string | null;
   vat_category?: "A" | "B" | null;
+  travel_allowance_type?: "fixed" | "reimbursive" | "km_only" | "none" | null;
+  commission_over_half?: boolean | null;
+  has_company_car?: boolean | null;
+  travel_check_tax_year?: string | null;
+  has_side_income?: boolean | null;
 }
 
 export const profileService = {

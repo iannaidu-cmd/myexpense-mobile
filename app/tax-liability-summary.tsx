@@ -57,6 +57,7 @@ export default function TaxLiabilitySummaryScreen() {
   const [result, setResult] = useState<TaxLiabilityResult | null>(null);
   const [businessTaxableIncome, setBusinessTaxableIncome] = useState(0);
   const [otherIncome, setOtherIncome] = useState(0);
+  const [travelClaim, setTravelClaim] = useState(0);
   const [showWhyModal, setShowWhyModal] = useState(false);
 
   const loadData = useCallback(async () => {
@@ -75,6 +76,7 @@ export default function TaxLiabilitySummaryScreen() {
       setResult(calculateTaxLiability(refreshed.input));
       setBusinessTaxableIncome(refreshed.input.businessTaxableIncome);
       setOtherIncome(refreshed.input.otherTaxableIncome);
+      setTravelClaim(refreshed.travelClaim);
     } catch (e) {
       console.error("TaxLiabilitySummary load error:", e);
     } finally {
@@ -195,6 +197,7 @@ export default function TaxLiabilitySummaryScreen() {
             <Row label="Income added in MyExpense" value={fmt(businessTaxableIncome)} />
             <Text style={{ ...typography.hintText, color: colour.textHint, marginBottom: 8 }}>
               Your freelance income and expenses, plus any salary you added using Add Income or Add IRP5 Income.
+              {travelClaim > 0 ? ` Your travel claim of ${fmt(travelClaim)} is already taken off.` : ""}
             </Text>
             <Row label="Other income" value={fmt(otherIncome)} />
             <Row label="Less: Retirement annuity" value={`− ${fmt(result.retirementAnnuityDeductible)}`} neg />

@@ -12,6 +12,13 @@ export interface Profile {
   work_type: string | null;
   /** How they earn (lib/roles.ts). NULL = never picked; derived from work_type. */
   earning_type: "self_employed" | "employee" | "employer" | null;
+  /** Phase 2 travel check (lib/travelCheck.ts). NULL until answered. */
+  travel_allowance_type?: "fixed" | "reimbursive" | "km_only" | "none" | null;
+  commission_over_half?: boolean | null;
+  has_company_car?: boolean | null;
+  /** Tax year the travel check was answered for; asked again each year. */
+  travel_check_tax_year?: string | null;
+  has_side_income?: boolean | null;
   /** "YYYY-MM-DD" — drives age-based rebate selection in lib/taxLiability.ts. */
   date_of_birth: string | null;
   medical_aid_monthly: number | null;

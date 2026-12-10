@@ -3,6 +3,7 @@ import { Text } from "react-native";
 import { Stack } from "expo-router";
 import { renderRouter, screen, act } from "expo-router/testing-library";
 
+jest.mock("@/stores/travelCheckStore", () => ({ useKeepsLogbook: () => true }));
 jest.mock("@/components/ui/icon-symbol", () => ({ IconSymbol: () => null }));
 // The tab bars read how the person earns (lib/roles.ts) from the auth store.
 jest.mock("@/stores/authStore", () => ({

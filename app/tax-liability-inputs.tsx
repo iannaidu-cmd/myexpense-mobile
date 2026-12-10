@@ -13,6 +13,7 @@ import { taxLiabilityService } from "@/services/taxLiabilityService";
 import { useAuthStore } from "@/stores/authStore";
 import { useExpenseStore } from "@/stores/expenseStore";
 import { irp5TotalPAYE, useIRP5Store } from "@/stores/irp5Store";
+import { employeeEstimateAdjustments } from "@/services/travelClaimService";
 import { colour, radius, space, typography } from "@/tokens";
 import { useFocusEffect, useRouter } from "expo-router";
 import React, { useCallback, useEffect, useRef, useState } from "react";
@@ -332,7 +333,13 @@ export default function TaxLiabilityInputsScreen() {
           medical_aid_dependants: medicalAidDependants,
         }),
       ]);
-      const businessTaxableIncome = Math.max(0, incomeTotals.totalIncome - expenseTotals.totalDeductions);
+      // Phase 2 employees: travel claim off, IRP5 PAYE as the floor for tax
+      // already paid. No change for anyone else (services/travelClaimService.ts).
+      const adj = await employeeEstimateAdjustments(user.id, activeTaxYear, parseFloat(paidNorm));
+      const businessTaxableIncome = Math.max(
+        0,
+        incomeTotals.totalIncome - expenseTotals.totalDeductions - adj.travelClaim,
+      );
 
       const [primaryLumpSum, ...additionalLumpSumEntries] = normalisedLumpSumEntries;
 
@@ -340,7 +347,7 @@ export default function TaxLiabilityInputsScreen() {
         tax_year: activeTaxYear,
         other_taxable_income: parseFloat(otherIncomeNorm),
         retirement_annuity_contributions: parseFloat(raNorm),
-        tax_already_paid: parseFloat(paidNorm),
+        tax_already_paid: adj.taxAlreadyPaid,
         donations_ytd: null,
         retirement_severance_lump_sum: parseFloat(primaryLumpSum.amountNorm),
         prior_retirement_severance_lump_sums: parseFloat(priorLumpSumsNorm),

@@ -153,8 +153,18 @@ export function fabActionsFor(t: EarningType): FabAction[] {
   }
 }
 
-export function secondTabFor(_t: EarningType): SecondTab {
-  return { label: "Track", icon: "car.fill", route: "/mileage-tracker" };
+const TRACK_TAB: SecondTab = { label: "Track", icon: "car.fill", route: "/mileage-tracker" };
+const DEDUCTIONS_TAB: SecondTab = { label: "Deductions", icon: "heart.fill", route: "/tax-liability-inputs" };
+
+/**
+ * Track for everyone, except employees whose travel check (B2) says they keep
+ * no logbook: they get Deductions instead. Pass keepsLogbook from
+ * lib/travelCheck.ts employeeKeepsLogbook; it is only read with phase2_employee.
+ */
+export function secondTabFor(t: EarningType, keepsLogbook = true): SecondTab {
+  if (!isEnabled("phase2_employee")) return TRACK_TAB;
+  if (effectiveEarningType(t) === "employee" && !keepsLogbook) return DEDUCTIONS_TAB;
+  return TRACK_TAB;
 }
 
 // ── Home hero palette (brief 5.2) ─────────────────────────────────────────────
