@@ -54,9 +54,13 @@ describe("employee tax pack", () => {
     ]);
   });
 
-  it("is empty with no IRP5 for the year", () => {
+  it("is empty only when nothing at all is logged for the year", () => {
     expect(packIsEmpty(pack({ irp5s: [] }))).toBe(true);
     expect(packIsEmpty(pack())).toBe(false);
+    const none = { retirementFromWork: 0, ownRA: 0, medicalCredit: 0, homeOffice: 0, donations: 0, foreignExempt: 0 };
+    expect(packIsEmpty(pack({ irp5s: [], deductions: { ...none, medicalCredit: 4000 } }))).toBe(false);
+    expect(packIsEmpty(pack({ irp5s: [], sideIncome: { income: 0, expenses: 0 } }))).toBe(true);
+    expect(packIsEmpty(pack({ irp5s: [], sideIncome: { income: 5000, expenses: 0 } }))).toBe(false);
   });
 
   it("labels the estimate the way Home does", () => {

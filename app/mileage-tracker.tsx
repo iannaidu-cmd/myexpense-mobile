@@ -24,6 +24,8 @@ import { mileageService } from "@/services/mileageService";
 import { loadVehicleLogbook } from "@/services/vehicleLogbookService";
 import { useAuthStore } from "@/stores/authStore";
 import { useExpenseStore } from "@/stores/expenseStore";
+import { useMayTrackTrips, useTravelCheckStore } from "@/stores/travelCheckStore";
+import { answeredFor } from "@/lib/travelCheck";
 import { activeVehicles, useVehicleStore, vehicleLabel } from "@/stores/vehicleStore";
 import { colour, radius, space, typography } from "@/tokens";
 import * as Location from "expo-location";
@@ -41,7 +43,7 @@ import {
     TouchableOpacity,
     View,
 } from "react-native";
-import { SafeAreaView } from "react-native-safe-area-context";
+import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
 import { safeBack } from "@/lib/navigation";
 
 
@@ -161,6 +163,12 @@ export default function MileageTrackerScreen() {
   const [saving, setSaving] = useState(false);
 
   const [showPurpose, setShowPurpose] = useState(false);
+  const insets = useSafeAreaInsets();
+  // Employees: trips only count with a travel allowance, mostly-commission pay
+  // or a company car (the travel check). Everyone else can always track.
+  const mayTrackTrips = useMayTrackTrips();
+  const travelLoaded = useTravelCheckStore((s) => s.loadedFor != null);
+  const travelAnswered = useTravelCheckStore((s) => answeredFor(s.answers, activeTaxYear));
   const [selectedPurpose, setSelectedPurpose] = useState(TRIP_PURPOSES[0]);
   // The SARS "reason for the trip" — required (saved to mileage_trips.notes).
   const [tripNote, setTripNote] = useState("");
@@ -619,6 +627,38 @@ export default function MileageTrackerScreen() {
 
   // ── Split distance into whole and decimal parts ───────────────────────────
   const [wholeKm, decimalKm] = distanceKm.toFixed(2).split(".");
+
+  if (!mayTrackTrips && travelLoaded && status === "idle") {
+    return (
+      <SafeAreaView edges={["top", "bottom"]} style={{ flex: 1, backgroundColor: colour.background }}>
+        <StatusBar barStyle="dark-content" />
+        <MXHeader title="Work trips" showBack />
+        <View style={{ flex: 1, justifyContent: "center", padding: 32 }}>
+          <Text style={{ ...typography.bodyM, fontWeight: "800", fontSize: 20, color: colour.text, marginBottom: 12 }}>
+            {travelAnswered ? "Your trips don't count this year" : "Trips only count for some employees"}
+          </Text>
+          <Text style={{ ...typography.bodyS, color: colour.textSub, marginBottom: 28, lineHeight: 21 }}>
+            {travelAnswered
+              ? "Your travel check says you can't claim for your car this tax year, so there's no need to log trips. If your pay or travel allowance changes, do the check again."
+              : "You can only claim for your car if your employer pays you a travel allowance, most of your pay is commission, or you have a company car. Answer three quick questions to find out."}
+          </Text>
+          <TouchableOpacity
+            onPress={() => router.replace((travelAnswered ? "/deductions" : "/travel-check") as any)}
+            style={{ backgroundColor: colour.primary, borderRadius: radius.pill, paddingVertical: 14, alignItems: "center" }}
+          >
+            <Text style={{ ...typography.btnL, color: colour.textOnPrimary }}>
+              {travelAnswered ? "See what you can claim" : "Check if I can claim travel"}
+            </Text>
+          </TouchableOpacity>
+          {travelAnswered && (
+            <TouchableOpacity onPress={() => router.replace("/travel-check" as any)} style={{ marginTop: space.lg, alignItems: "center" }}>
+              <Text style={{ ...typography.bodyS, color: colour.primary, fontWeight: "700" }}>Do the check again</Text>
+            </TouchableOpacity>
+          )}
+        </View>
+      </SafeAreaView>
+    );
+  }
 
   if (!mileageGateReady) {
     return (
@@ -1174,7 +1214,8 @@ export default function MileageTrackerScreen() {
               borderTopLeftRadius: radius.xl,
               borderTopRightRadius: radius.xl,
               paddingHorizontal: space.md,
-              paddingBottom: space["3xl"],
+              // Clear of the Android buttons, or Cancel sits under them.
+              paddingBottom: space.lg + insets.bottom,
               paddingTop: space.md,
               maxHeight: "90%",
             }}

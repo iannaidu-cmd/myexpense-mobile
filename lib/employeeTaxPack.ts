@@ -45,8 +45,13 @@ export interface EmployeeTaxPack {
   estimate: number | null;
 }
 
+/** Nothing at all to show for the year. Without an IRP5 the pack still shows
+ *  deductions, travel and side income already logged, with a prompt to add it. */
 export function packIsEmpty(p: EmployeeTaxPack): boolean {
-  return p.irp5s.length === 0;
+  const d = p.deductions;
+  const anyDeduction = d.retirementFromWork + d.ownRA + d.medicalCredit + d.homeOffice + d.donations + d.foreignExempt > 0;
+  const anySide = !!p.sideIncome && (p.sideIncome.income > 0 || p.sideIncome.expenses > 0);
+  return p.irp5s.length === 0 && !anyDeduction && !p.travel && !anySide;
 }
 
 export function packTotals(irp5s: PackIRP5[]) {

@@ -46,7 +46,7 @@ describe("answers per tax year", () => {
     expect(answeredFor(answers({ hasCompanyCar: null }), YEAR)).toBe(false);
   });
   it("Track stays until the check is done, then follows the result", () => {
-    expect(employeeKeepsLogbook(null, YEAR)).toBe(true);
+    expect(employeeKeepsLogbook(null, YEAR)).toBe(false);
     expect(employeeKeepsLogbook(answers({ allowance: "fixed" }), YEAR)).toBe(true);
     expect(employeeKeepsLogbook(answers({ hasCompanyCar: true }), YEAR)).toBe(true);
     expect(employeeKeepsLogbook(answers({ allowance: "km_only" }), YEAR)).toBe(false);

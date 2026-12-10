@@ -134,14 +134,18 @@ const ADD_INCOME: FabAction = { label: "Add income", subtitle: "Invoice or payme
 
 const LIVE_FAB_ACTIONS: FabAction[] = [SCAN_RECEIPT, ADD_EXPENSE, ADD_INCOME];
 
-export function fabActionsFor(t: EarningType): FabAction[] {
+/** tracksTrips: false hides "Add work trip" for an employee whose travel
+ *  check says trips don't count (stores/travelCheckStore.ts useMayTrackTrips). */
+export function fabActionsFor(t: EarningType, tracksTrips = true): FabAction[] {
   if (!isEnabled("phase2_roles")) return LIVE_FAB_ACTIONS;
   switch (effectiveEarningType(t)) {
     case "employee":
       return [
         SCAN_RECEIPT,
         { label: "Add IRP5", subtitle: "From your employer", icon: "doc.text.fill", route: "/add-irp5-income" },
-        { label: "Add work trip", subtitle: "Start, stop or add it later", icon: "car.fill", route: "/mileage-tracker" },
+        ...(tracksTrips
+          ? [{ label: "Add work trip", subtitle: "Start, stop or add it later", icon: "car.fill", route: "/mileage-tracker" }]
+          : []),
       ];
     case "employer":
       return LIVE_FAB_ACTIONS;

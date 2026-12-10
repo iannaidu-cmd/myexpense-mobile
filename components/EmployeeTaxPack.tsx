@@ -160,16 +160,28 @@ export function EmployeeTaxPack() {
 
             {/* Income and tax */}
             <Card>
-              <SectionHead
-                title="Income and tax"
-                link={`${pack.irp5s.length} IRP5${pack.irp5s.length === 1 ? "" : "s"}`}
-                onLink={() => router.push("/my-irp5s" as any)}
-              />
-              <Row label="Total pay" value={rand(pack.totalPay)} />
-              <Row label="Tax already taken off" value={rand(pack.totalPaye)} />
-              {pack.allowances.map((a) => (
-                <Row key={a.code} label={ALLOWANCE_ROW[a.code]} value={rand(a.amount)} />
-              ))}
+              {pack.irp5s.length === 0 ? (
+                <>
+                  <Text style={{ fontSize: 16, fontWeight: "700", color: colour.text }}>Income and tax</Text>
+                  <Text style={{ fontSize: 13.5, color: colour.textSub, marginTop: 4, marginBottom: 12, lineHeight: 19 }}>
+                    Add your IRP5 for this tax year. Your pay and the tax already taken off come from it.
+                  </Text>
+                  <PrimaryButton label="Add my IRP5" onPress={() => router.push("/add-irp5-income" as any)} />
+                </>
+              ) : (
+                <>
+                  <SectionHead
+                    title="Income and tax"
+                    link={`${pack.irp5s.length} IRP5${pack.irp5s.length === 1 ? "" : "s"}`}
+                    onLink={() => router.push("/my-irp5s" as any)}
+                  />
+                  <Row label="Total pay" value={rand(pack.totalPay)} />
+                  <Row label="Tax already taken off" value={rand(pack.totalPaye)} />
+                  {pack.allowances.map((a) => (
+                    <Row key={a.code} label={ALLOWANCE_ROW[a.code]} value={rand(a.amount)} />
+                  ))}
+                </>
+              )}
             </Card>
 
             {/* Travel (only when they may claim) */}
@@ -212,7 +224,8 @@ export function EmployeeTaxPack() {
             <Text style={{ fontSize: 13, color: colour.textSub, marginBottom: 14, lineHeight: 19 }}>
               Keep your logbook and proof of costs for five years.
             </Text>
-            <PrimaryButton label="Download" onPress={() => setSheet(true)} />
+            {/* The pack is built around the IRP5, so it downloads once there is one. */}
+            {pack.irp5s.length > 0 && <PrimaryButton label="Download" onPress={() => setSheet(true)} />}
           </>
         )}
       </ScrollView>

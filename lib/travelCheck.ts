@@ -80,11 +80,19 @@ export function travelResult(a: Pick<TravelAnswers, "allowance" | "commissionOve
 }
 
 /** Whether the employee gets the Track tab (a logbook) rather than Deductions.
- *  Before the check is done for the year, Track stays as it is today. */
+ *  Most employees can't claim for their car, so until the travel check for
+ *  the year says they can (or have a company car), they get Deductions and
+ *  Home asks them to do the check. */
 export function employeeKeepsLogbook(a: TravelAnswers | null, taxYear: string): boolean {
-  if (!answeredFor(a, taxYear)) return true;
+  if (!answeredFor(a, taxYear)) return false;
   const r = travelResult(a);
   return r === "claim" || r === "company_car";
+}
+
+/** Whether the employee may open the trip tracker at all: a logbook for SARS,
+ *  or a trip log for an employer that pays per km. */
+export function employeeMayTrackTrips(a: TravelAnswers | null, taxYear: string): boolean {
+  return answeredFor(a, taxYear) && travelResult(a) !== "none";
 }
 
 export function canClaimTravel(a: TravelAnswers | null, taxYear: string): boolean {

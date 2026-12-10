@@ -1,7 +1,8 @@
 import { useEffect } from "react";
 import { create } from "zustand";
 import { isEnabled } from "@/lib/featureFlags";
-import { canClaimTravel, employeeKeepsLogbook, type TravelAnswers } from "@/lib/travelCheck";
+import { canClaimTravel, employeeKeepsLogbook, employeeMayTrackTrips, type TravelAnswers } from "@/lib/travelCheck";
+import { effectiveEarningType } from "@/lib/roles";
 import { useExpenseStore } from "@/stores/expenseStore";
 import { profileService } from "@/services/profileService";
 import { useAuthStore } from "@/stores/authStore";
@@ -67,6 +68,20 @@ export function useKeepsLogbook(): boolean {
   const on = isEnabled("phase2_employee");
   useEffect(() => { if (on && userId) load(); }, [on, userId, load]);
   return on ? employeeKeepsLogbook(answers, taxYear) : true;
+}
+
+/** Whether this person may open the trip tracker. Always true for the
+ *  self-employed, employers and builds without phase2_employee; employees
+ *  need a travel check result that uses trips (lib/travelCheck.ts). */
+export function useMayTrackTrips(): boolean {
+  const answers = useTravelCheckStore((s) => s.answers);
+  const load = useTravelCheckStore((s) => s.load);
+  const userId = useAuthStore((s) => s.user?.id);
+  const earningType = useAuthStore((s) => s.earningType);
+  const taxYear = useExpenseStore((s) => s.activeTaxYear);
+  const on = isEnabled("phase2_employee") && effectiveEarningType(earningType) === "employee";
+  useEffect(() => { if (on && userId) load(); }, [on, userId, load]);
+  return on ? employeeMayTrackTrips(answers, taxYear) : true;
 }
 
 /** Whether the employee may claim travel this tax year (B2). Always false in

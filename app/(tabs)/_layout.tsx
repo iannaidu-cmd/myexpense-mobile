@@ -1,6 +1,6 @@
 import { IconSymbol } from "@/components/ui/icon-symbol";
 import { fabActionsFor, secondTabFor } from "@/lib/roles";
-import { useKeepsLogbook } from "@/stores/travelCheckStore";
+import { useKeepsLogbook, useMayTrackTrips } from "@/stores/travelCheckStore";
 import { useAuthStore } from "@/stores/authStore";
 import { colour } from "@/tokens";
 import { Tabs, useRouter } from "expo-router";
@@ -158,7 +158,7 @@ export default function TabLayout() {
   const insets = useSafeAreaInsets();
   const router = useRouter();
   const [fabOpen, setFabOpen] = useState(false);
-  const fabActions = fabActionsFor(useAuthStore((s) => s.earningType));
+  const fabActions = fabActionsFor(useAuthStore((s) => s.earningType), useMayTrackTrips());
   const bp = Platform.OS === "ios" ? insets.bottom : Math.max(insets.bottom, 8);
 
   const fabShadow =
