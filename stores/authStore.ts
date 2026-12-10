@@ -215,6 +215,9 @@ async function recordPendingTermsConsent(userId: string): Promise<boolean> {
 //     hasn't picked yet, while ProfileSetupPrompt (app/_layout.tsx) saves it.
 const earningCacheKey = (userId: string) => `@myexpense:earning_type:${userId}`;
 let earningTypeWrites = 0;
+// One sign-in per account at a time: auth-js's SIGNED_IN event, the password
+// screen, fingerprint sign-in and the Google callback can all arrive together.
+const signInRuns = new Map<string, Promise<void>>();
 
 // ─── Helper: fetch premium status from profiles ───────────────────────────────
 // The rules themselves live in lib/accessFlags.ts (unit tested).
@@ -240,7 +243,9 @@ async function fetchPremiumStatus(userId: string): Promise<Partial<ProfileFlags>
   const flags: Partial<ProfileFlags> = deriveProfileFlags(row);
   if (!row) {
     const remembered = await AsyncStorage.getItem(earningCacheKey(userId)).catch(() => null);
+    const pending = await AsyncStorage.getItem(PENDING_EARNING_TYPE_KEY).catch(() => null);
     if (isEarningType(remembered)) flags.earningType = remembered;
+    else if (isEarningType(pending)) flags.earningType = pending;
     else delete flags.earningType;
     delete flags.hasSideIncome; // keep what is shown
   } else if ((row.earning_type || row.work_type) && flags.earningType) {
@@ -328,11 +333,19 @@ export const useAuthStore = create<AuthState>((set, get) => ({
           const emailConfirmed =
             !session.user.email || !!session.user.email_confirmed_at;
 
-          if (emailConfirmed) {
+          const current = useAuthStore.getState();
+          const alreadyIn = current.isAuthenticated && current.user?.id === session.user.id;
+          if (emailConfirmed && !alreadyIn) {
+            // A new sign-in: Home must open on the right role, so don't mark
+            // them signed in until the profile (or the role remembered on
+            // this device) is known. Not awaited: auth-js awaits this
+            // callback, and the profile query needs the lock it holds.
             prefetchUserData(session.user.id);
-            // Set auth state immediately so auth-js isn't blocked waiting for
-            // a DB round-trip. fetchPremiumStatus runs in the background and
-            // updates isDevUser/isPremium/termsAccepted once it resolves.
+            useAuthStore.getState().finishSignIn(session.user.id, session.user.email ?? "").catch(() => {});
+          } else if (emailConfirmed) {
+            prefetchUserData(session.user.id);
+            // Already signed in (token refresh etc.): keep what is shown and
+            // refresh the flags in the background.
             // (auth-js v2 awaits every onAuthStateChange callback, so any
             //  await here delays signInWithPassword returning to the caller.)
             set({
@@ -392,39 +405,15 @@ export const useAuthStore = create<AuthState>((set, get) => ({
     set({ hasSideIncome: on });
   },
 
-  // Google and email-link sign-ins write the session straight to storage, so
-  // auth-js never fires SIGNED_IN and nothing loaded the profile: Home showed
-  // the self-employed default until a screen that refreshes it (Me) opened.
-  // Show the role remembered on this device (or the welcome screen choice)
-  // straight away, then wait briefly for the profile before signing in.
-  finishSignIn: async (id, email) => {
-    const remembered = await AsyncStorage.getItem(earningCacheKey(id)).catch(() => null);
-    const pending = await AsyncStorage.getItem(PENDING_EARNING_TYPE_KEY).catch(() => null);
-    const known = isEarningType(remembered) ? remembered : isEarningType(pending) ? pending : null;
-    if (known) set({ earningType: known });
-
-    // The first query can go out before the new session is read from storage
-    // (it then comes back with no row), so try a few times.
-    const load = async (): Promise<Partial<ProfileFlags>> => {
-      for (let attempt = 0; attempt < 3; attempt++) {
-        const flags = await fetchPremiumStatus(id).catch(() => ({} as Partial<ProfileFlags>));
-        if (flags.termsKnown) return flags;
-        await new Promise((r) => setTimeout(r, 1500));
-      }
-      return {};
-    };
-    const loading = load();
-    const first = await Promise.race([
-      loading,
-      new Promise<null>((r) => setTimeout(() => r(null), 6000)),
-    ]);
-    set({
-      user: { id, email },
-      isAuthenticated: true,
-      pendingEmailVerification: null,
-      ...(first ?? {}),
-    });
-    if (!first) loading.then((flags) => set(flags)).catch(() => {});
+  // Every sign-in (password, Google, Apple, Facebook, fingerprint, email
+  // link) ends here, so Home never opens on the self-employed default before
+  // the profile has loaded. See signInOnce below.
+  finishSignIn: (id, email) => {
+    const running = signInRuns.get(id);
+    if (running) return running;
+    const run = signInOnce(id, email).finally(() => signInRuns.delete(id));
+    signInRuns.set(id, run);
+    return run;
   },
 
   // ── Request account deletion (starts the 30-day grace period) ─────────────
@@ -539,10 +528,11 @@ export const useAuthStore = create<AuthState>((set, get) => ({
       password,
     });
     if (error) throw new Error(error.message);
-    // Auth state (isAuthenticated, user, premium flags) is set by the
-    // onAuthStateChange callback which auth-js fires, and awaits, inside
-    // signInWithPassword before this line is reached. No second DB round-trip
-    // needed here.
+    // The SIGNED_IN event started finishSignIn; wait for that same run so the
+    // sign-in screen only moves on once the role is known.
+    if (data.user && data.session) {
+      await get().finishSignIn(data.user.id, data.user.email ?? "");
+    }
   },
 
   // ── Sign Out ──────────────────────────────────────────────────────────────
@@ -608,3 +598,44 @@ export const useAuthStore = create<AuthState>((set, get) => ({
     if (error) throw new Error(error.message);
   },
 }));
+
+// Shows the role remembered on this device (or the welcome screen choice)
+// straight away, then waits up to 6 seconds for the profile before marking
+// them signed in. A profile that arrives later is applied when it lands.
+async function signInOnce(id: string, email: string): Promise<void> {
+  const set = useAuthStore.setState;
+  const remembered = await AsyncStorage.getItem(earningCacheKey(id)).catch(() => null);
+  const pending = await AsyncStorage.getItem(PENDING_EARNING_TYPE_KEY).catch(() => null);
+  const known = isEarningType(remembered) ? remembered : isEarningType(pending) ? pending : null;
+  if (known) set({ earningType: known });
+
+  // The first query can go out before the new session is read from storage
+  // (it then comes back with no row), so try a few times.
+  const load = async (): Promise<Partial<ProfileFlags>> => {
+    for (let attempt = 0; attempt < 4; attempt++) {
+      const flags = await fetchPremiumStatus(id).catch(() => ({} as Partial<ProfileFlags>));
+      if (flags.termsKnown) return flags;
+      await new Promise((r) => setTimeout(r, 1500));
+    }
+    return {};
+  };
+  const loading = load();
+  const first = await Promise.race([
+    loading,
+    new Promise<null>((r) => setTimeout(() => r(null), 6000)),
+  ]);
+  set({
+    user: { id, email },
+    isAuthenticated: true,
+    pendingEmailVerification: null,
+    ...(first ?? {}),
+  });
+  if (!first) {
+    loading
+      .then((flags) => {
+        // Signed out (or switched account) while it was loading.
+        if (useAuthStore.getState().user?.id === id) set(flags);
+      })
+      .catch(() => {});
+  }
+}

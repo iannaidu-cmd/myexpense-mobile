@@ -354,6 +354,8 @@ export default function HomeScreen() {
   const [incomeVatCheckCount, setIncomeVatCheckCount] = useState(0);
   const [updateInfo, setUpdateInfo] = useState<AppReleaseInfo | null>(null);
   const isFetching = useRef(false);
+  const reloadAfter = useRef(false);
+  const loadDataRef = useRef<(silent?: boolean) => Promise<void>>(async () => {});
   // Which user + tax year the figures on screen belong to.
   const loadedFor = useRef<string | null>(null);
   const appStateRef = useRef(AppState.currentState);
@@ -365,7 +367,9 @@ export default function HomeScreen() {
 
   const loadData = useCallback(async (silent = false) => {
     if (!user) { setLoading(false); setRefreshing(false); return; }
-    if (isFetching.current) return;
+    // A load for an older role or year is still running: run again when it
+    // ends, or the figures for the new one never load until Home refocuses.
+    if (isFetching.current) { reloadAfter.current = true; return; }
     isFetching.current = true;
     if (!silent) setLoading(true);
     // Cleared in finally — otherwise it fires after every successful load and
@@ -449,8 +453,13 @@ export default function HomeScreen() {
       setLoading(false);
       setRefreshing(false);
       isFetching.current = false;
+      if (reloadAfter.current) {
+        reloadAfter.current = false;
+        loadDataRef.current(true);
+      }
     }
   }, [user?.id, activeTaxYear, phase2, role, isEmployee, loadIRP5, employeeScreens, loadTravelAnswers, sideIncomeOn, hasSideIncome]);
+  useEffect(() => { loadDataRef.current = loadData; }, [loadData]);
 
   // Fire when auth initialises (user changes null → User)
   // Runs on first focus (mount) and again whenever loadData changes while
