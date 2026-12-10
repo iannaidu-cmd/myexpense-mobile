@@ -68,7 +68,7 @@ export function employeeGuide(taxYear: string, hasSideIncome: boolean): RoleGuid
       docs: "IRP5, retirement annuity tax certificate",
     },
     {
-      icon: "heart.fill",
+      icon: "cross.case.fill",
       category: "Medical aid",
       sub: "A credit off your tax, not a deduction",
       deductPct: "Tax credit",
@@ -167,7 +167,7 @@ export function employerGuide(): RoleGuideEntry[] {
       docs: "EMP201 returns and proof of payment",
     },
     {
-      icon: "heart.fill",
+      icon: "cross.case.fill",
       category: "Staff benefits",
       sub: "Pension, provident and medical aid",
       deductPct: "100%",

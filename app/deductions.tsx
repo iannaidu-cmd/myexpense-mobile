@@ -117,7 +117,7 @@ export default function DeductionsScreen() {
     {
       key: "medical", title: "Medical scheme credits", sub: hasMedicalAid ? familyLine(dependants) : "Add your medical aid",
       amount: medicalCredit, lowers: "tax", action: "Add", short: "Medical credits",
-      icon: "heart", tileBg: colour.brandTeal, iconColour: colour.noir, route: "/retirement-medical",
+      icon: "medical", tileBg: colour.brandTeal, iconColour: colour.noir, route: "/retirement-medical",
     },
     {
       key: "home", title: "Home office", sub: homeOffice > 0 ? "From your home office costs" : "Check if you can claim",

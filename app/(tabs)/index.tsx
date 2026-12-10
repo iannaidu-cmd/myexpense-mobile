@@ -264,7 +264,7 @@ function EmployeeCards({
         />
       )}
       <HomeTile
-        icon="heart.fill"
+        icon={"custom.deductions" as any}
         tone="teal"
         title="Deductions"
         subtitle="Retirement and medical aid"

@@ -40,7 +40,6 @@ const MAPPING = {
   "doc.text.fill": "description",
   "folder.fill": "folder",
   "creditcard.fill": "credit-card",
-  "heart.fill": "favorite",
   "checkmark": "check",
   "pencil": "edit",
   "xmark": "close",
