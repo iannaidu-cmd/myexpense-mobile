@@ -1,5 +1,6 @@
 import { AnnouncementModal } from "@/components/AnnouncementModal";
 import MXLogo from "@/components/MXLogo";
+import { NextSarsDateCard } from "@/components/NextSarsDateCard";
 import { IconSymbol } from "@/components/ui/icon-symbol";
 import { UpdateAvailableBanner } from "@/components/UpdateAvailableBanner";
 import { appVersionService } from "@/services/appVersionService";
@@ -7,10 +8,15 @@ import { expenseService } from "@/services/expenseService";
 import { incomeService } from "@/services/incomeService";
 import { mileageService } from "@/services/mileageService";
 import { updateWeeklySummary } from "@/services/notificationService";
+import { getNotificationPrefs, scheduleSarsDateReminders } from "@/services/notificationService";
 import { profileService } from "@/services/profileService";
 import { taxLiabilityService } from "@/services/taxLiabilityService";
 import { GRACE_PERIOD_DAYS, useAuthStore } from "@/stores/authStore";
 import { useExpenseStore } from "@/stores/expenseStore";
+import { irp5TotalPAYE, useIRP5Store } from "@/stores/irp5Store";
+import { isEnabled } from "@/lib/featureFlags";
+import { effectiveEarningType, heroPaletteFor } from "@/lib/roles";
+import { sarsDatesFor, type SarsDate } from "@/lib/sarsDates";
 import { seasonalPopup, SeasonalPopupKind } from "@/lib/seasonalPopups";
 import { incomeToCheckForVat, incomeVatCheckDoneKey, incomeVatCheckPopupKey } from "@/lib/itr12Summary";
 import { INCOME_VAT_CHECK_TAX_YEAR } from "@/lib/vat";
@@ -170,8 +176,22 @@ function PeriodCard({ rows }: { rows: { label: string; value: string }[] }) {
 
 export default function HomeScreen() {
   const router = useRouter();
-  const { user, billingIssueDetectedAt } = useAuthStore();
+  const { user, billingIssueDetectedAt, earningType } = useAuthStore();
   const { activeTaxYear } = useExpenseStore();
+  // Phase 2 (brief 5.2): the hero and its two figures depend on how the
+  // person earns. With the flag off, Home is exactly the live one.
+  const phase2 = isEnabled("phase2_roles");
+  const role = effectiveEarningType(earningType);
+  const isEmployee = phase2 && role === "employee";
+  const palette = heroPaletteFor(earningType);
+  const irp5Entries = useIRP5Store((s) => s.entries);
+  const loadIRP5 = useIRP5Store((s) => s.load);
+  // Salary: IRP5 income saved for this tax year. Tax paid: the PAYE on those
+  // IRP5s (source code 4102).
+  const [salary, setSalary] = useState(0);
+  const payePaid = irp5TotalPAYE(irp5Entries, activeTaxYear);
+  // F14: the next SARS date, while "Remind me 7 days before" is on.
+  const [sarsDates, setSarsDates] = useState<SarsDate[]>([]);
 
   const [firstName, setFirstName] = useState("");
   const [totalExpenses, setTotalExpenses] = useState(0);
@@ -236,6 +256,19 @@ export default function HomeScreen() {
         });
       }
       if (profile?.full_name) setFirstName(profile.full_name.split(" ")[0]);
+      if (phase2) {
+        const prefs = await getNotificationPrefs();
+        const dates = prefs.sarsDeadlines ? sarsDatesFor({ earningType: role }) : [];
+        setSarsDates(dates);
+        scheduleSarsDateReminders(dates);
+      }
+      if (isEmployee) {
+        loadIRP5();
+        incomeService
+          .getIncome(user.id, activeTaxYear)
+          .then((rows) => setSalary(rows.filter((r) => r.category === "IRP5").reduce((t, r) => t + Number(r.amount || 0), 0)))
+          .catch(() => {});
+      }
       setTotalExpenses(totals.totalExpenses);
       setTotalIncome(incomeTotals.totalIncome);
       setRecentExpenses(recent);
@@ -259,7 +292,7 @@ export default function HomeScreen() {
       setRefreshing(false);
       isFetching.current = false;
     }
-  }, [user?.id, activeTaxYear]);
+  }, [user?.id, activeTaxYear, phase2, role, isEmployee, loadIRP5]);
 
   // Fire when auth initialises (user changes null → User)
   // Runs on first focus (mount) and again whenever loadData changes while
@@ -523,18 +556,18 @@ export default function HomeScreen() {
           <>
             {/* ── Noir hero card ── */}
             <View style={{
-              backgroundColor: colour.noir, borderRadius: radius.xl,
+              backgroundColor: phase2 ? palette.bg : colour.noir, borderRadius: radius.xl,
               padding: 24, paddingBottom: 28, marginBottom: 10, overflow: "hidden",
             }}>
-              {/* Periwinkle blob top-right */}
+              {/* Large circle top-right */}
               <View style={{
                 position: "absolute", width: 200, height: 200, borderRadius: 100,
-                backgroundColor: colour.primary, opacity: 0.55, top: -70, right: -50,
+                backgroundColor: phase2 ? palette.large : colour.primary, opacity: phase2 ? 0.75 : 0.55, top: -70, right: -50,
               }} />
-              {/* Periwinkle blob bottom-left */}
+              {/* Small circle bottom-left */}
               <View style={{
                 position: "absolute", width: 120, height: 120, borderRadius: 60,
-                backgroundColor: colour.primary, opacity: 0.25, bottom: -40, left: -20,
+                backgroundColor: phase2 ? palette.small : colour.primary, opacity: phase2 ? 0.9 : 0.25, bottom: -40, left: -20,
               }} />
 
               <TouchableOpacity
@@ -544,7 +577,9 @@ export default function HomeScreen() {
                 }
               >
                 <View style={{ flexDirection: "row", alignItems: "center", gap: 8, marginBottom: 10 }}>
-                  <View style={{ width: 6, height: 6, borderRadius: 3, backgroundColor: colour.primary }} />
+                  <View style={phase2
+                    ? { width: 7, height: 7, borderRadius: 3.5, backgroundColor: palette.dot }
+                    : { width: 6, height: 6, borderRadius: 3, backgroundColor: colour.primary }} />
                   <Text style={{ fontSize: 12, color: colour.onNoir2, fontWeight: "500" }}>
                     {taxLiability
                       ? taxLiability.final_liability > 0
@@ -554,13 +589,16 @@ export default function HomeScreen() {
                           : "No amount owing or refund"
                       : "Your tax position"}
                   </Text>
+                  {phase2 && taxLiability && (
+                    <Text style={{ fontSize: 12, color: colour.onNoir2, fontWeight: "600", marginLeft: 6 }}>Estimate</Text>
+                  )}
                 </View>
 
                 {taxLiability ? (
                   <Text style={{
                     fontSize: 56, lineHeight: 58, letterSpacing: -2.5, fontWeight: "800", marginBottom: 6,
                     color: taxLiability.final_liability > 0
-                      ? colour.danger
+                      ? (phase2 ? colour.onNoir : colour.danger)
                       : taxLiability.final_liability < 0
                         ? colour.brandTeal
                         : colour.onNoir,
@@ -570,6 +608,12 @@ export default function HomeScreen() {
                 ) : (
                   <Text style={{ fontSize: 24, lineHeight: 30, letterSpacing: -0.5, fontWeight: "800", color: colour.onNoir, marginBottom: 6 }}>
                     Add your info to see what you owe or get back
+                  </Text>
+                )}
+
+                {phase2 && taxLiability && (
+                  <Text style={{ fontSize: 12, color: colour.onNoir2, fontWeight: "500", marginBottom: 14 }}>
+                    {`Worked out from your records for ${activeTaxYear}`}
                   </Text>
                 )}
 
@@ -590,23 +634,23 @@ export default function HomeScreen() {
                   onPress={() => router.push("/income-history" as any)}
                 >
                   <Text style={{ fontSize: 11, color: colour.onNoir2, fontWeight: "500", marginBottom: 6 }}>
-                    Income
+                    {isEmployee ? "Salary" : "Income"}
                   </Text>
                   <Text style={{ fontSize: 18, fontWeight: "700", color: colour.onNoir, letterSpacing: -0.5 }}>
-                    {formatZAR(totalIncome)}
+                    {formatZAR(isEmployee ? salary : totalIncome)}
                   </Text>
                 </TouchableOpacity>
                 <View style={{ width: 1, backgroundColor: "rgba(255,255,255,0.10)" }} />
                 <TouchableOpacity
                   style={{ flex: 1, paddingLeft: 16 }}
                   activeOpacity={0.75}
-                  onPress={() => router.push("/expense-history" as any)}
+                  onPress={() => router.push((isEmployee ? "/add-irp5-income" : "/expense-history") as any)}
                 >
                   <Text style={{ fontSize: 11, color: colour.onNoir2, fontWeight: "500", marginBottom: 6 }}>
-                    Expenses
+                    {isEmployee ? "Tax paid (PAYE)" : "Expenses"}
                   </Text>
                   <Text style={{ fontSize: 18, fontWeight: "700", color: colour.onNoir, letterSpacing: -0.5 }}>
-                    {formatZAR(totalExpenses)}
+                    {formatZAR(isEmployee ? payePaid : totalExpenses)}
                   </Text>
                 </TouchableOpacity>
               </View>
@@ -703,6 +747,9 @@ export default function HomeScreen() {
                 <Text style={{ color: colour.onNoir, fontSize: 18 }}>›</Text>
               </View>
             </TouchableOpacity>
+
+            {/* ── Next SARS date (Phase 2, F14) ── */}
+            {phase2 && <NextSarsDateCard dates={sarsDates} />}
 
             {/* ── Recent activity ── */}
             <View style={{

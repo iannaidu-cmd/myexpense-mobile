@@ -10,6 +10,7 @@
 // ─────────────────────────────────────────────────────────────────────────────
 
 import { TERMS_VERSION } from "@/constants/legal";
+import { earningTypeOf, type EarningType } from "@/lib/roles";
 
 // Failed-renewal payments get this many days of continued access before
 // isAccessBlocked flips true. Only applies to users who already have a paid
@@ -26,6 +27,7 @@ export type ProfileRow = {
   billing_issue_detected_at?: string | null;
   deletion_requested_at?: string | null;
   work_type?: string | null;
+  earning_type?: string | null;
 };
 
 export type ProfileFlags = {
@@ -54,6 +56,8 @@ export type ProfileFlags = {
   /** Accepted an older version: the terms screen says the terms changed. */
   acceptedOlderTerms: boolean;
   needsProfileSetup: boolean;
+  /** How they earn (lib/roles.ts). Derived from work_type when never picked. */
+  earningType: EarningType;
 };
 
 /** Profile-derived fields for a signed-out user. */
@@ -71,6 +75,7 @@ export const SIGNED_OUT_FLAGS: ProfileFlags = {
   termsKnown: false,
   acceptedOlderTerms: false,
   needsProfileSetup: false,
+  earningType: "self_employed",
 };
 
 export function deriveProfileFlags(data: ProfileRow | null | undefined, nowMs: number = Date.now()): ProfileFlags {
@@ -114,6 +119,7 @@ export function deriveProfileFlags(data: ProfileRow | null | undefined, nowMs: n
     acceptedOlderTerms: acceptedVersion > 0 && !termsAccepted,
     // Only when the row actually loaded: a failed fetch shouldn't send anyone
     // to Profile setup.
-    needsProfileSetup: data ? !data.work_type : false,
+    needsProfileSetup: data ? !data.work_type && !data.earning_type : false,
+    earningType: earningTypeOf(data),
   };
 }

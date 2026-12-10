@@ -82,6 +82,7 @@ const MAPPING = {
   "tray.and.arrow.up.fill": "upload",
   "flashlight.on.fill": "flash-on",
   "person.badge.fill": "badge",
+  "person.text.rectangle.fill": "badge",
   "phone.fill": "phone",
   "map.fill": "map",
   "building.2.fill": "business",

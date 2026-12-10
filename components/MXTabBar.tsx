@@ -3,6 +3,8 @@
 // Mirrors the CustomTabBar defined in app/(tabs)/_layout.tsx exactly.
 
 import { IconSymbol } from "@/components/ui/icon-symbol";
+import { fabActionsFor, secondTabFor } from "@/lib/roles";
+import { useAuthStore } from "@/stores/authStore";
 import { colour } from "@/tokens";
 import { usePathname, useRouter } from "expo-router";
 import React, { useState } from "react";
@@ -17,11 +19,7 @@ const TABS = [
   { name: "Me",      route: "/(tabs)/settings",     icon: "person.fill"   as const },
 ] as const;
 
-const FAB_ACTIONS = [
-  { label: "Scan receipt", subtitle: "Camera or gallery",      icon: "camera.fill"           as const, route: "/scan-receipt-camera" },
-  { label: "Add expense",  subtitle: "Scan or enter manually", icon: "creditcard.fill"        as const, route: "/add-expense-manual" },
-  { label: "Add income",   subtitle: "Invoice or payment",     icon: "dollarsign.circle.fill" as const, route: "/add-income" },
-];
+// The add menu and second tab come from lib/roles.ts, same as the tab layout.
 
 export function MXTabBar() {
   const router = useRouter();
@@ -29,10 +27,16 @@ export function MXTabBar() {
   const insets = useSafeAreaInsets();
   const bp = Platform.OS === "ios" ? insets.bottom : Math.max(insets.bottom, 8);
   const [fabOpen, setFabOpen] = useState(false);
+  const earningType = useAuthStore((s) => s.earningType);
+  const fabActions = fabActionsFor(earningType);
+  const secondTab = secondTabFor(earningType);
+  const tabs = TABS.map((t) =>
+    t.name === "Track" ? { ...t, label: secondTab.label, route: secondTab.route, icon: secondTab.icon } : { ...t, label: t.name },
+  );
 
   const isActive = (route: string) => {
     if (route === "/(tabs)") return pathname === "/" || pathname === "/(tabs)" || pathname === "/index";
-    if (route === "/mileage-tracker") return pathname === "/mileage-tracker";
+    if (route === secondTab.route) return pathname === secondTab.route;
     return pathname.startsWith(route.replace("/(tabs)", ""));
   };
 
@@ -80,7 +84,7 @@ export function MXTabBar() {
               elevation: 12,
             }}
           >
-            {FAB_ACTIONS.map((action, index) => (
+            {fabActions.map((action, index) => (
               <TouchableOpacity
                 key={action.route}
                 onPress={() => handleFabAction(action.route)}
@@ -105,7 +109,7 @@ export function MXTabBar() {
                     justifyContent: "center",
                   }}
                 >
-                  <IconSymbol name={action.icon} size={20} color={colour.white} />
+                  <IconSymbol name={action.icon as any} size={20} color={colour.white} />
                 </View>
                 <View style={{ flex: 1 }}>
                   <Text style={{ fontFamily: "Inter_500Medium", fontSize: 15, color: colour.text }}>
@@ -159,7 +163,7 @@ export function MXTabBar() {
           overflow: "visible",
         }}
       >
-        {TABS.map((tab) => {
+        {tabs.map((tab) => {
           const active = isActive(tab.route);
 
           if ("isFab" in tab && tab.isFab) {
@@ -206,7 +210,7 @@ export function MXTabBar() {
               }}
             >
               <IconSymbol
-                name={tab.icon}
+                name={tab.icon as any}
                 size={20}
                 color={active ? colour.primary : colour.navInactive}
               />
@@ -218,7 +222,7 @@ export function MXTabBar() {
                   marginTop: 3,
                 }}
               >
-                {tab.name}
+                {tab.label}
               </Text>
             </TouchableOpacity>
           );

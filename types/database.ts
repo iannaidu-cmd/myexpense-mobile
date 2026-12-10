@@ -10,6 +10,8 @@ export interface Profile {
   phone: string | null;
   tax_number: string | null;
   work_type: string | null;
+  /** How they earn (lib/roles.ts). NULL = never picked; derived from work_type. */
+  earning_type: "self_employed" | "employee" | "employer" | null;
   /** "YYYY-MM-DD" — drives age-based rebate selection in lib/taxLiability.ts. */
   date_of_birth: string | null;
   medical_aid_monthly: number | null;

@@ -33,6 +33,23 @@
         "image": "sdk-58"
       }
     },
+    "phase2": {
+      "environment": "preview",
+      "distribution": "internal",
+      "android": {
+        "buildType": "apk"
+      },
+      "env": {
+        "SENTRY_DISABLE_AUTO_UPLOAD": "true",
+        "EXPO_PUBLIC_SUPABASE_URL": "https://hhfbbbxgmovfpaziebsw.supabase.co",
+        "EXPO_PUBLIC_SUPABASE_ANON_KEY": "sb_publishable_HsDSnjnT6i1DOlx7wo8lwA_56GTdNu9",
+        "EXPO_PUBLIC_USE_RN_FETCH": "1",
+        "EXPO_PUBLIC_PHASE2_FLAGS": "phase2_roles"
+      },
+      "ios": {
+        "image": "sdk-58"
+      }
+    },
     "production": {
       "channel": "production",
       "ios": {

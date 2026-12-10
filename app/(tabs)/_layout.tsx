@@ -1,4 +1,6 @@
 import { IconSymbol } from "@/components/ui/icon-symbol";
+import { fabActionsFor, secondTabFor } from "@/lib/roles";
+import { useAuthStore } from "@/stores/authStore";
 import { colour } from "@/tokens";
 import { Tabs, useRouter } from "expo-router";
 import type { BottomTabBarProps } from "expo-router/tabs";
@@ -19,11 +21,8 @@ const TAB_CONFIG: {
   { name: "settings",    label: "Me",      icon: "person.fill"           },
 ];
 
-const FAB_ACTIONS = [
-  { label: "Scan receipt", subtitle: "Camera or gallery",      icon: "camera.fill"           as const, route: "/scan-receipt-camera" },
-  { label: "Add expense",  subtitle: "Scan or enter manually", icon: "creditcard.fill"        as const, route: "/add-expense-manual" },
-  { label: "Add income",   subtitle: "Invoice or payment",     icon: "dollarsign.circle.fill" as const, route: "/add-income" },
-];
+// The add menu and second tab depend on how the person earns (lib/roles.ts).
+// With the Phase 2 flags off they are the live ones.
 
 function CustomTabBar({
   state,
@@ -35,6 +34,8 @@ function CustomTabBar({
 }) {
   const insets = useSafeAreaInsets();
   const router = useRouter();
+  const earningType = useAuthStore((s) => s.earningType);
+  const secondTab = secondTabFor(earningType);
   const bp = Platform.OS === "ios" ? insets.bottom : Math.max(insets.bottom, 8);
 
   const fabShadow =
@@ -71,7 +72,7 @@ function CustomTabBar({
               return;
             }
             if (tab.name === "add-expense") {
-              router.push("/mileage-tracker" as any);
+              router.push(secondTab.route as any);
               return;
             }
             // SDK 58 tab bars get emitter/navigateToTab instead of navigation.
@@ -127,7 +128,7 @@ function CustomTabBar({
               }}
             >
               <IconSymbol
-                name={tab.icon as any}
+                name={(tab.name === "add-expense" ? secondTab.icon : tab.icon) as any}
                 size={20}
                 color={isFocused ? colour.primary : colour.navInactive}
               />
@@ -141,7 +142,7 @@ function CustomTabBar({
                   textAlign: "center",
                 }}
               >
-                {tab.label}
+                {tab.name === "add-expense" ? secondTab.label : tab.label}
               </Text>
             </TouchableOpacity>
           );
@@ -155,6 +156,7 @@ export default function TabLayout() {
   const insets = useSafeAreaInsets();
   const router = useRouter();
   const [fabOpen, setFabOpen] = useState(false);
+  const fabActions = fabActionsFor(useAuthStore((s) => s.earningType));
   const bp = Platform.OS === "ios" ? insets.bottom : Math.max(insets.bottom, 8);
 
   const fabShadow =
@@ -219,7 +221,7 @@ export default function TabLayout() {
               elevation: 12,
             }}
           >
-            {FAB_ACTIONS.map((action, index) => (
+            {fabActions.map((action, index) => (
               <TouchableOpacity
                 key={action.route}
                 onPress={() => handleFabAction(action.route)}
@@ -244,7 +246,7 @@ export default function TabLayout() {
                     justifyContent: "center",
                   }}
                 >
-                  <IconSymbol name={action.icon} size={20} color={colour.white} />
+                  <IconSymbol name={action.icon as any} size={20} color={colour.white} />
                 </View>
                 <View style={{ flex: 1 }}>
                   <Text style={{ fontFamily: "Inter_500Medium", fontSize: 15, color: colour.text }}>

@@ -27,7 +27,11 @@ export function isWorkTypeId(value: unknown): value is (typeof WORK_TYPES)[numbe
   return WORK_TYPES.some((w) => w.id === value);
 }
 
-export function workTypeLabel(workType: string | null | undefined): string {
+/** Label for exports and screens. Someone who chose "Self-employed" (Phase 2,
+ *  profiles.earning_type) without picking freelancer, contractor or sole
+ *  proprietor is shown as "Self-employed" rather than guessed. */
+export function workTypeLabel(workType: string | null | undefined, earningType?: string | null): string {
+  if (!workType && earningType === "self_employed") return "Self-employed";
   return WORK_TYPES.find((w) => w.id === workType)?.label ?? workType ?? "Sole proprietor";
 }
 
