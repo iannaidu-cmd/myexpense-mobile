@@ -13,7 +13,10 @@ import { VehiclePicker } from "@/components/VehiclePicker";
 import MapView, { Marker, Polyline, PROVIDER_GOOGLE } from "@/components/maps";
 import { FREE_USE_LIMIT, FREE_USES_DONE_MESSAGE, FREE_USES_DONE_TITLE } from "@/constants/freeTier";
 import { countFreeUses } from "@/services/freeUsageService";
-import { TRIP_PURPOSES } from "@/constants/tripPurposes";
+import { TRIP_PURPOSES, WORK_TRIP_PURPOSES } from "@/constants/tripPurposes";
+import { NewTripSheet } from "@/components/NewTripSheet";
+import { isEnabled } from "@/lib/featureFlags";
+import { effectiveEarningType } from "@/lib/roles";
 import { localISODate } from "@/lib/dateInput";
 import { taxYearForDate } from "@/lib/taxRules";
 import { addressForCoords } from "@/lib/tripAddress";
@@ -25,7 +28,8 @@ import { loadVehicleLogbook } from "@/services/vehicleLogbookService";
 import { useAuthStore } from "@/stores/authStore";
 import { useExpenseStore } from "@/stores/expenseStore";
 import { useMayTrackTrips, useTravelCheckStore } from "@/stores/travelCheckStore";
-import { answeredFor } from "@/lib/travelCheck";
+import { answeredFor, travelResult } from "@/lib/travelCheck";
+
 import { activeVehicles, useVehicleStore, vehicleLabel } from "@/stores/vehicleStore";
 import { colour, radius, space, typography } from "@/tokens";
 import * as Location from "expo-location";
@@ -45,6 +49,9 @@ import {
 } from "react-native";
 import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
 import { safeBack } from "@/lib/navigation";
+
+// Phase 2: the New trip sheet design (components/NewTripSheet.tsx).
+const NEW_TRIP_SHEET = isEnabled("phase2_roles");
 
 
 // ─── Default map region — Johannesburg, SA ────────────────────────────────────
@@ -169,7 +176,23 @@ export default function MileageTrackerScreen() {
   const mayTrackTrips = useMayTrackTrips();
   const travelLoaded = useTravelCheckStore((s) => s.loadedFor != null);
   const travelAnswered = useTravelCheckStore((s) => answeredFor(s.answers, activeTaxYear));
-  const [selectedPurpose, setSelectedPurpose] = useState(TRIP_PURPOSES[0]);
+  const travelAnswers = useTravelCheckStore((s) => s.answers);
+  const earningType = useAuthStore((s) => s.earningType);
+  // What the trips count towards, under the reason box on the New trip sheet.
+  const claimLine = (() => {
+    const employee = isEnabled("phase2_employee") && effectiveEarningType(earningType) === "employee";
+    if (!employee) return "Work trips count towards your car claim";
+    if (!answeredFor(travelAnswers, activeTaxYear)) return null;
+    switch (travelResult(travelAnswers)) {
+      case "claim": return "Work trips count towards your travel claim";
+      case "company_car": return "Your logbook can lower the tax on your company car";
+      case "km_only": return "Keep this log for your employer";
+      default: return null;
+    }
+  })();
+  const [selectedPurpose, setSelectedPurpose] = useState<{ key: string; label: string; itr12: string }>(
+    NEW_TRIP_SHEET ? WORK_TRIP_PURPOSES[0] : TRIP_PURPOSES[0],
+  );
   // The SARS "reason for the trip" — required (saved to mileage_trips.notes).
   const [tripNote, setTripNote] = useState("");
   const [selectedVehicleId, setSelectedVehicleId] = useState<string | null>(null);
@@ -1221,6 +1244,28 @@ export default function MileageTrackerScreen() {
             }}
           >
             <ScrollView showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled">
+            {NEW_TRIP_SHEET ? (
+              <NewTripSheet
+                vehicles={tripVehicles}
+                selectedVehicleId={selectedVehicleId}
+                onSelectVehicle={setSelectedVehicleId}
+                onAddVehicle={() => {
+                  // Close the sheet first: a native Modal would stay on top of
+                  // the pushed screen otherwise.
+                  setShowPurpose(false);
+                  router.push("/vehicle-form");
+                }}
+                purposeKey={selectedPurpose.key}
+                onPurpose={setSelectedPurpose}
+                note={tripNote}
+                onNote={setTripNote}
+                claimLine={claimLine}
+                startBlocked={startBlocked}
+                blockedReason={!selectedVehicleId ? "Add your vehicle to start." : "Say why you're going to start."}
+                onStart={confirmStart}
+                onCancel={() => setShowPurpose(false)}
+              />
+            ) : (<>
             <View
               style={{
                 width: 40,
@@ -1380,6 +1425,7 @@ export default function MileageTrackerScreen() {
             >
               <Text style={{ color: colour.textSub, fontSize: 13 }}>Cancel</Text>
             </TouchableOpacity>
+            </>)}
             </ScrollView>
           </View>
         </View>

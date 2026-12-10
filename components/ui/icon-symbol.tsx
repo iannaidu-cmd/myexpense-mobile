@@ -1,6 +1,7 @@
 // Fallback for using MaterialIcons on Android and web.
 
 import MaterialIcons from "@expo/vector-icons/MaterialIcons";
+import { BrandIcon } from "@/components/ui/BrandIcon";
 import { SymbolViewProps, SymbolWeight } from "expo-symbols";
 import { ComponentProps } from "react";
 import { OpaqueColorValue, type StyleProp, type TextStyle } from "react-native";
@@ -123,6 +124,10 @@ export function IconSymbol({
   style?: StyleProp<TextStyle>;
   weight?: SymbolWeight;
 }) {
+  // Our own drawn icons ("custom.<name>", components/ui/BrandIcon.tsx).
+  if ((name as string).startsWith("custom.")) {
+    return <BrandIcon name={(name as string).slice(7) + ".tab"} size={size} color={color as string} />;
+  }
   return (
     <MaterialIcons
       color={color}

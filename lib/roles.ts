@@ -158,7 +158,7 @@ export function fabActionsFor(t: EarningType, tracksTrips = true): FabAction[] {
 }
 
 const TRACK_TAB: SecondTab = { label: "Track", icon: "car.fill", route: "/mileage-tracker" };
-const DEDUCTIONS_TAB: SecondTab = { label: "Deductions", icon: "heart.fill", route: "/deductions" };
+const DEDUCTIONS_TAB: SecondTab = { label: "Deductions", icon: "custom.deductions", route: "/deductions" };
 
 /**
  * Track for everyone, except employees whose travel check (B2) says they keep

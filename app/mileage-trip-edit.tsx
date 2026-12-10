@@ -10,7 +10,11 @@ import { useNotice } from "@/components/useNotice";
 import { VehiclePicker } from "@/components/VehiclePicker";
 import { FREE_USE_LIMIT, FREE_USES_DONE_MESSAGE, FREE_USES_DONE_TITLE } from "@/constants/freeTier";
 import { countFreeUses } from "@/services/freeUsageService";
-import { TRIP_PURPOSES } from "@/constants/tripPurposes";
+import { TRIP_PURPOSES as LIVE_TRIP_PURPOSES, WORK_TRIP_PURPOSES } from "@/constants/tripPurposes";
+import { isEnabled } from "@/lib/featureFlags";
+
+// The same trip types as the tracker's New trip sheet.
+const TRIP_PURPOSES: { label: string }[] = isEnabled("phase2_roles") ? WORK_TRIP_PURPOSES : LIVE_TRIP_PURPOSES;
 import {
   displayDateToISO,
   formatDateInputDDMMYYYY,
