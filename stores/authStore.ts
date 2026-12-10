@@ -130,6 +130,9 @@ interface AuthState {
    *  & tear afterwards, since work_type decides it. */
   setEarningType: (t: EarningType) => Promise<void>;
   refreshPremiumStatus: () => Promise<void>;
+  /** Signs in from a session written outside auth-js (app/auth/callback.tsx).
+   *  No onAuthStateChange event fires for those, so the profile is loaded here. */
+  finishSignIn: (id: string, email: string) => Promise<void>;
   acceptTerms: () => Promise<void>;
   requestAccountDeletion: () => Promise<void>;
   cancelAccountDeletion: () => Promise<void>;
@@ -375,6 +378,41 @@ export const useAuthStore = create<AuthState>((set, get) => ({
     if (!user) return;
     const flags = await fetchPremiumStatus(user.id);
     set(flags);
+  },
+
+  // Google and email-link sign-ins write the session straight to storage, so
+  // auth-js never fires SIGNED_IN and nothing loaded the profile: Home showed
+  // the self-employed default until a screen that refreshes it (Me) opened.
+  // Show the role remembered on this device (or the welcome screen choice)
+  // straight away, then wait briefly for the profile before signing in.
+  finishSignIn: async (id, email) => {
+    const remembered = await AsyncStorage.getItem(earningCacheKey(id)).catch(() => null);
+    const pending = await AsyncStorage.getItem(PENDING_EARNING_TYPE_KEY).catch(() => null);
+    const known = isEarningType(remembered) ? remembered : isEarningType(pending) ? pending : null;
+    if (known) set({ earningType: known });
+
+    // The first query can go out before the new session is read from storage
+    // (it then comes back with no row), so try a few times.
+    const load = async (): Promise<Partial<ProfileFlags>> => {
+      for (let attempt = 0; attempt < 3; attempt++) {
+        const flags = await fetchPremiumStatus(id).catch(() => ({} as Partial<ProfileFlags>));
+        if (flags.termsKnown) return flags;
+        await new Promise((r) => setTimeout(r, 1500));
+      }
+      return {};
+    };
+    const loading = load();
+    const first = await Promise.race([
+      loading,
+      new Promise<null>((r) => setTimeout(() => r(null), 6000)),
+    ]);
+    set({
+      user: { id, email },
+      isAuthenticated: true,
+      pendingEmailVerification: null,
+      ...(first ?? {}),
+    });
+    if (!first) loading.then((flags) => set(flags)).catch(() => {});
   },
 
   // ── Request account deletion (starts the 30-day grace period) ─────────────

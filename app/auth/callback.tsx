@@ -28,6 +28,48 @@ const SESSION_KEY = `sb-${PROJECT_REF}-auth-token`;
 // that lock can be held for the full lockAcquireTimeout — causing an infinite
 // "Signing in..." screen. Instead: raw fetch to the token endpoint, write the
 // session to AsyncStorage directly, and update authStore without the lock.
+// Google sign-in can open this screen twice for one code (the browser's
+// redirect and the re-routed link), and both used to exchange it: one won and
+// the other got "flow_state_not_found". Share one exchange per code instead.
+const exchanges = new Map<string, Promise<{ error: string | null }>>();
+function exchangeOnce(authCode: string): Promise<{ error: string | null }> {
+  let p = exchanges.get(authCode);
+  if (!p) {
+    p = directPkceExchange(authCode);
+    exchanges.set(authCode, p);
+  }
+  return p;
+}
+
+// One token request, given up after 15 seconds. On 10 Dec 2026 a request never
+// reached the server and the screen waited 30 seconds and failed, so a stalled
+// or failed request is sent once more. (A request that never arrived leaves
+// the code unused, so the retry can still succeed.)
+async function postToken(authCode: string, codeVerifier: string): Promise<Response> {
+  let lastError: any;
+  for (let attempt = 0; attempt < 2; attempt++) {
+    const controller = new AbortController();
+    const abort = setTimeout(() => controller.abort(), 15_000);
+    try {
+      return await fetch(`${SUPABASE_URL}/auth/v1/token?grant_type=pkce`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          apikey: SUPABASE_ANON_KEY,
+          Authorization: `Bearer ${SUPABASE_ANON_KEY}`,
+        },
+        body: JSON.stringify({ auth_code: authCode, code_verifier: codeVerifier }),
+        signal: controller.signal,
+      });
+    } catch (e) {
+      lastError = e;
+    } finally {
+      clearTimeout(abort);
+    }
+  }
+  throw lastError;
+}
+
 async function directPkceExchange(authCode: string): Promise<{ error: string | null }> {
   if (useAuthStore.getState().isAuthenticated) return { error: null };
 
@@ -68,19 +110,7 @@ async function directPkceExchange(authCode: string): Promise<{ error: string | n
 
   let response: Response;
   try {
-    const controller = new AbortController();
-    const abort = setTimeout(() => controller.abort(), 30_000);
-    response = await fetch(`${SUPABASE_URL}/auth/v1/token?grant_type=pkce`, {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        apikey: SUPABASE_ANON_KEY,
-        Authorization: `Bearer ${SUPABASE_ANON_KEY}`,
-      },
-      body: JSON.stringify({ auth_code: authCode, code_verifier: codeVerifier }),
-      signal: controller.signal,
-    });
-    clearTimeout(abort);
+    response = await postToken(authCode, codeVerifier);
   } catch (e: any) {
     return {
       error:
@@ -127,11 +157,8 @@ async function directPkceExchange(authCode: string): Promise<{ error: string | n
   };
   await AsyncStorage.setItem(SESSION_KEY, JSON.stringify(session)).catch(() => {});
 
-  useAuthStore.setState({
-    user: { id: userId, email: userEmail },
-    isAuthenticated: true,
-    pendingEmailVerification: null,
-  });
+  // Loads the profile too, so Home opens on the right role.
+  await useAuthStore.getState().finishSignIn(userId, userEmail);
 
   return { error: null };
 }
@@ -206,11 +233,7 @@ export default function AuthCallbackScreen() {
               session?.user && (!session.user.email || !!session.user.email_confirmed_at);
             if (emailConfirmed && active) {
               clearInterval(interval);
-              useAuthStore.setState({
-                user: { id: session!.user.id, email: session!.user.email ?? "" },
-                isAuthenticated: true,
-                pendingEmailVerification: null,
-              });
+              useAuthStore.getState().finishSignIn(session!.user.id, session!.user.email ?? "");
             } else if (pollCount > 10) {
               clearInterval(interval);
               if (active)
@@ -220,7 +243,7 @@ export default function AuthCallbackScreen() {
           return;
         }
 
-        const { error } = await directPkceExchange(effectiveCode);
+        const { error } = await exchangeOnce(effectiveCode);
 
         if (!active) return;
         if (error) setExchangeError(error);
