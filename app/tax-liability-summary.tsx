@@ -58,6 +58,8 @@ export default function TaxLiabilitySummaryScreen() {
   const [businessTaxableIncome, setBusinessTaxableIncome] = useState(0);
   const [otherIncome, setOtherIncome] = useState(0);
   const [travelClaim, setTravelClaim] = useState(0);
+  const [foreignExempt, setForeignExempt] = useState(0);
+  const [retirementFromWork, setRetirementFromWork] = useState(0);
   const [showWhyModal, setShowWhyModal] = useState(false);
 
   const loadData = useCallback(async () => {
@@ -77,6 +79,8 @@ export default function TaxLiabilitySummaryScreen() {
       setBusinessTaxableIncome(refreshed.input.businessTaxableIncome);
       setOtherIncome(refreshed.input.otherTaxableIncome);
       setTravelClaim(refreshed.travelClaim);
+      setForeignExempt(refreshed.foreignExempt);
+      setRetirementFromWork(refreshed.adjustments.retirementFromWork);
     } catch (e) {
       console.error("TaxLiabilitySummary load error:", e);
     } finally {
@@ -198,9 +202,17 @@ export default function TaxLiabilitySummaryScreen() {
             <Text style={{ ...typography.hintText, color: colour.textHint, marginBottom: 8 }}>
               Your freelance income and expenses, plus any salary you added using Add Income or Add IRP5 Income.
               {travelClaim > 0 ? ` Your travel claim of ${fmt(travelClaim)} is already taken off.` : ""}
+              {foreignExempt > 0 ? ` ${fmt(foreignExempt)} you earned working abroad is left out, as it may be tax-free.` : ""}
             </Text>
             <Row label="Other income" value={fmt(otherIncome)} />
-            <Row label="Less: Retirement annuity" value={`− ${fmt(result.retirementAnnuityDeductible)}`} neg />
+            <Row
+              label={retirementFromWork > 0 ? "Less: Retirement savings" : "Less: Retirement annuity"}
+              value={`− ${fmt(result.retirementAnnuityDeductible)}`}
+              neg
+            />
+            {result.donationsDeductible > 0 && (
+              <Row label="Less: Donations" value={`− ${fmt(result.donationsDeductible)}`} neg />
+            )}
             <View style={{ height: 1, backgroundColor: colour.borderLight, marginVertical: 8 }} />
             <Row label="Income SARS will tax" value={fmt(result.taxableIncome)} bold />
 

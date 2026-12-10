@@ -874,7 +874,7 @@ export default function HomeScreen() {
                 irp5Count={irp5ThisYear}
                 onIRP5s={() => router.push("/my-irp5s" as any)}
                 onAddIRP5={() => router.push("/add-irp5-income" as any)}
-                onDeductions={() => router.push("/tax-liability-inputs" as any)}
+                onDeductions={() => router.push((employeeScreens ? "/deductions" : "/tax-liability-inputs") as any)}
                 travel={travelCard}
                 onTravelCheck={() => router.push("/travel-check" as any)}
                 onTravelClaim={() => router.push("/travel-claim" as any)}

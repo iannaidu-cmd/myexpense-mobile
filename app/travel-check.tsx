@@ -3,6 +3,7 @@
 // active tax year (lib/travelCheck.ts) and decide whether the employee's
 // second tab is Track or Deductions. A travel allowance captured on this
 // year's IRP5 answers question 1, marked "From your IRP5".
+import { OptionRow, PrimaryButton, SecondaryButton, YES_NO, type Option } from "@/components/EmployeeUi";
 import { MXHeader } from "@/components/MXHeader";
 import { showNotice } from "@/components/NoticeHost";
 import { IconSymbol } from "@/components/ui/icon-symbol";
@@ -19,21 +20,14 @@ import { useTravelCheckStore } from "@/stores/travelCheckStore";
 import { colour, radius, space } from "@/tokens";
 import { useRouter } from "expo-router";
 import React, { useEffect, useMemo, useState } from "react";
-import { ScrollView, StatusBar, Text, TouchableOpacity, View } from "react-native";
+import { ScrollView, StatusBar, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
-
-type Option<T> = { value: T; title: string; sub?: string };
 
 const ALLOWANCE_OPTIONS: Option<TravelAllowanceType>[] = [
   { value: "fixed", title: "Yes, a fixed amount each month", sub: "Code 3701 on your IRP5" },
   { value: "reimbursive", title: "Yes, paid per kilometre, and taxed", sub: "Code 3702 on your IRP5" },
   { value: "km_only", title: "My employer only pays back my kilometres, with no tax", sub: "Code 3703 on your IRP5" },
   { value: "none", title: "No", sub: "My employer pays nothing for travel" },
-];
-
-const YES_NO: Option<boolean>[] = [
-  { value: true, title: "Yes" },
-  { value: false, title: "No" },
 ];
 
 const RESULT_COPY: Record<TravelResult, { tag: string; title: string; body: string }> = {
@@ -62,67 +56,6 @@ const RESULT_COPY: Record<TravelResult, { tag: string; title: string; body: stri
 // The commission line on the result, when commission is the reason.
 const COMMISSION_BODY =
   "More than half of your pay is commission. Keep a logbook of every work trip, and you may claim part of your car costs against your commission.";
-
-function OptionRow<T>({ option, selected, onPress }: { option: Option<T>; selected: boolean; onPress: () => void }) {
-  return (
-    <TouchableOpacity
-      onPress={onPress}
-      activeOpacity={0.85}
-      accessibilityRole="radio"
-      accessibilityState={{ selected }}
-      style={{
-        flexDirection: "row", alignItems: "center", gap: 12,
-        backgroundColor: colour.white, borderRadius: radius.md,
-        borderWidth: 1.5, borderColor: selected ? colour.primary : colour.borderLight,
-        paddingVertical: 14, paddingHorizontal: 16, marginBottom: 10,
-      }}
-    >
-      <View style={{
-        width: 22, height: 22, borderRadius: 11, borderWidth: 2,
-        borderColor: selected ? colour.primary : colour.border,
-        alignItems: "center", justifyContent: "center",
-      }}>
-        {selected && <View style={{ width: 10, height: 10, borderRadius: 5, backgroundColor: colour.primary }} />}
-      </View>
-      <View style={{ flex: 1 }}>
-        <Text style={{ fontSize: 15, fontWeight: "600", color: colour.text }}>{option.title}</Text>
-        {option.sub && <Text style={{ fontSize: 12.5, color: colour.textSub, marginTop: 2 }}>{option.sub}</Text>}
-      </View>
-    </TouchableOpacity>
-  );
-}
-
-function PrimaryButton({ label, onPress, disabled }: { label: string; onPress: () => void; disabled?: boolean }) {
-  return (
-    <TouchableOpacity
-      onPress={onPress}
-      disabled={disabled}
-      activeOpacity={0.85}
-      style={{
-        height: 52, borderRadius: radius.pill,
-        backgroundColor: disabled ? colour.border : colour.primary,
-        alignItems: "center", justifyContent: "center", marginTop: space.md,
-      }}
-    >
-      <Text style={{ fontSize: 15, fontWeight: "600", color: colour.white }}>{label}</Text>
-    </TouchableOpacity>
-  );
-}
-
-function SecondaryButton({ label, onPress }: { label: string; onPress: () => void }) {
-  return (
-    <TouchableOpacity
-      onPress={onPress}
-      activeOpacity={0.85}
-      style={{
-        height: 52, borderRadius: radius.pill, borderWidth: 1.5, borderColor: colour.border,
-        backgroundColor: colour.white, alignItems: "center", justifyContent: "center", marginTop: 10,
-      }}
-    >
-      <Text style={{ fontSize: 15, fontWeight: "600", color: colour.text }}>{label}</Text>
-    </TouchableOpacity>
-  );
-}
 
 export default function TravelCheckScreen() {
   const router = useRouter();
@@ -207,11 +140,11 @@ export default function TravelCheckScreen() {
           {result === "km_only" && (
             <>
               <PrimaryButton label="Keep a trip log for my employer" onPress={() => router.replace("/mileage-tracker" as any)} />
-              <SecondaryButton label="See what you can claim" onPress={() => router.replace("/tax-liability-inputs" as any)} />
+              <SecondaryButton label="See what you can claim" onPress={() => router.replace("/deductions" as any)} />
             </>
           )}
           {result === "none" && (
-            <PrimaryButton label="See what you can claim" onPress={() => router.replace("/tax-liability-inputs" as any)} />
+            <PrimaryButton label="See what you can claim" onPress={() => router.replace("/deductions" as any)} />
           )}
         </ScrollView>
       </SafeAreaView>

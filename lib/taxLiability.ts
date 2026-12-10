@@ -11,6 +11,7 @@ import {
   raDeductionCap,
   retirementSeveranceLumpSumTax,
   taxDataForYear,
+  DONATIONS_DEDUCTION_SHARE,
 } from "@/lib/taxRules";
 
 export interface TaxLiabilityInput {
@@ -36,11 +37,8 @@ export interface TaxLiabilityInput {
   /** The person, their spouse or a child has a disability (s6B 7.5% limit doesn't apply). */
   hasDisability?: boolean;
   /**
-   * Section 18A donations for the tax year. Accepted but NOT used in v1 —
-   * the deduction is always 0 (see donationsDeductible below). When S18A is
-   * built (v2), this becomes: min(donationsYtd, 0.10 * taxableIncomeBeforeDonations).
-   * Kept as an input now so v2 only needs to flip the calculation on, not
-   * add a new field/migration.
+   * Section 18A donations for the tax year. Deductible up to 10% of taxable
+   * income before donations (lib/taxRules.ts DONATIONS_DEDUCTION_SHARE).
    */
   donationsYtd: number;
   /** PAYE withheld or provisional tax paid to date for this tax year — include
@@ -92,7 +90,7 @@ export interface TaxLiabilityResult {
   taxYear: string;
   retirementAnnuityDeductible: number;
   retirementAnnuityCap: number;
-  /** Always 0 in v1 — Section 18A donations deduction ships in v2. */
+  /** Section 18A donations allowed this year (capped at 10%). */
   donationsDeductible: number;
   taxableIncome: number;
   grossTax: number;
@@ -215,8 +213,17 @@ export function calculateTaxLiability(input: TaxLiabilityInput): TaxLiabilityRes
     retirementAnnuityCap,
   );
 
-  // Section 18A — v2. Always 0 in v1 regardless of donationsYtd.
-  const donationsDeductible = 0;
+  // Section 18A: up to 10% of taxable income before donations (after
+  // retirement contributions). Only Phase 2 screens save donations, so for
+  // everyone else donationsYtd is 0 and this stays 0.
+  const beforeDonations = Math.max(
+    0,
+    input.businessTaxableIncome + input.otherTaxableIncome - retirementAnnuityDeductible,
+  );
+  const donationsDeductible = Math.min(
+    Math.max(input.donationsYtd ?? 0, 0),
+    Math.round(beforeDonations * DONATIONS_DEDUCTION_SHARE * 100) / 100,
+  );
 
   const taxableIncome = Math.max(
     0,

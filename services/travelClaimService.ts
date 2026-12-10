@@ -11,6 +11,7 @@ import { canClaimTravel, travelClaim, type TravelAnswers, type TravelClaim } fro
 import { expenseService } from "@/services/expenseService";
 import { irp5Service } from "@/services/irp5Service";
 import { profileService } from "@/services/profileService";
+import { foreignEmploymentExemption } from "@/lib/workingAbroad";
 import { loadVehicleLogbook } from "@/services/vehicleLogbookService";
 import { vehicleService } from "@/services/vehicleService";
 
@@ -60,28 +61,57 @@ export async function payeFromIRP5s(userId: string, taxYear: string): Promise<nu
   return rows.filter((r) => r.tax_year === taxYear).reduce((s, r) => s + r.paye, 0);
 }
 
+export interface EmployeeAdjustments {
+  /** Travel claim to take off taxable income (B5). */
+  travelClaim: number;
+  /** Tax already paid: at least the PAYE on this year's IRP5s; more if a
+   *  higher figure was typed in (e.g. provisional tax on side income). */
+  taxAlreadyPaid: number;
+  paye: number;
+  /** Pension/provident contributions on this year's IRP5s (4001), counted
+   *  with RA contributions for the retirement deduction. */
+  retirementFromWork: number;
+  /** Foreign employment income that may be tax-free (B7b, s10(1)(o)(ii)). */
+  foreignExempt: number;
+}
+
 /**
- * What a Phase 2 employee's tax estimate changes by: the travel claim to take
- * off taxable income, and tax already paid (at least the PAYE on this year's
- * IRP5s; more if they typed in a higher figure, e.g. provisional tax on side
- * income). Everyone else gets { travelClaim: 0, taxAlreadyPaid: typed }.
+ * What a Phase 2 employee's tax estimate changes by. Everyone else (and every
+ * live build) gets no change: { 0, typed tax paid, 0, 0, 0 }.
+ * abroad: the saved working-abroad answers from the estimate row.
  */
 export async function employeeEstimateAdjustments(
   userId: string,
   taxYear: string,
   typedTaxAlreadyPaid: number,
-): Promise<{ travelClaim: number; taxAlreadyPaid: number; paye: number }> {
-  const none = { travelClaim: 0, taxAlreadyPaid: typedTaxAlreadyPaid, paye: 0 };
+  abroad?: { days_abroad?: number | null; longest_stretch_abroad?: number | null; foreign_employment_income?: number | null } | null,
+): Promise<EmployeeAdjustments> {
+  const none: EmployeeAdjustments = {
+    travelClaim: 0,
+    taxAlreadyPaid: typedTaxAlreadyPaid,
+    paye: 0,
+    retirementFromWork: 0,
+    foreignExempt: 0,
+  };
   if (!isEnabled("phase2_employee")) return none;
   const profile = await profileService.getProfile(userId);
   if (earningTypeOf(profile) !== "employee") return none;
-  const [claim, paye] = await Promise.all([
-    loadTravelClaim(userId, taxYear),
-    payeFromIRP5s(userId, taxYear),
-  ]);
+  const [claim, irp5s] = await Promise.all([loadTravelClaim(userId, taxYear), irp5Service.list(userId)]);
+  const thisYear = irp5s.filter((r) => r.tax_year === taxYear);
+  const paye = thisYear.reduce((t, r) => t + r.paye, 0);
+  const retirementFromWork = thisYear.reduce((t, r) => t + r.pension, 0);
+  const foreignExempt = abroad
+    ? foreignEmploymentExemption({
+        daysAbroad: abroad.days_abroad ?? null,
+        longestStretch: abroad.longest_stretch_abroad ?? null,
+        foreignIncome: abroad.foreign_employment_income != null ? Number(abroad.foreign_employment_income) : null,
+      }).exempt
+    : 0;
   return {
     travelClaim: claim?.claim ?? 0,
     taxAlreadyPaid: Math.max(Number(typedTaxAlreadyPaid ?? 0), paye),
     paye,
+    retirementFromWork,
+    foreignExempt,
   };
 }

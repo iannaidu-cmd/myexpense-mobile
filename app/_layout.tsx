@@ -546,6 +546,11 @@ function RootLayout() {
         <Stack.Screen name="my-irp5s" options={{ headerShown: false }} />
           <Stack.Screen name="travel-check" options={{ headerShown: false }} />
           <Stack.Screen name="travel-claim" options={{ headerShown: false }} />
+          <Stack.Screen name="deductions" options={{ headerShown: false }} />
+          <Stack.Screen name="retirement-medical" options={{ headerShown: false }} />
+          <Stack.Screen name="home-office-check" options={{ headerShown: false }} />
+          <Stack.Screen name="donations" options={{ headerShown: false }} />
+          <Stack.Screen name="working-abroad" options={{ headerShown: false }} />
         <Stack.Screen
           name="notifications-settings"
           options={{ headerShown: false }}

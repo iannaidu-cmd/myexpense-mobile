@@ -121,6 +121,10 @@ export interface TaxLiabilityEstimate {
   retirement_annuity_contributions: number;
   tax_already_paid: number;
   donations_ytd: number | null;
+  /** Phase 2 working abroad (B7b), NULL until answered. */
+  days_abroad?: number | null;
+  longest_stretch_abroad?: number | null;
+  foreign_employment_income?: number | null;
   retirement_severance_lump_sum: number;
   prior_retirement_severance_lump_sums: number;
   /** Real tax from an issued SARS directive for retirement_severance_lump_sum, if known — overrides the estimate. */

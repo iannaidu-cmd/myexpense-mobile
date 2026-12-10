@@ -335,10 +335,11 @@ export default function TaxLiabilityInputsScreen() {
       ]);
       // Phase 2 employees: travel claim off, IRP5 PAYE as the floor for tax
       // already paid. No change for anyone else (services/travelClaimService.ts).
-      const adj = await employeeEstimateAdjustments(user.id, activeTaxYear, parseFloat(paidNorm));
+      const savedRow = await taxLiabilityService.getEstimate(user.id, activeTaxYear);
+      const adj = await employeeEstimateAdjustments(user.id, activeTaxYear, parseFloat(paidNorm), savedRow);
       const businessTaxableIncome = Math.max(
         0,
-        incomeTotals.totalIncome - expenseTotals.totalDeductions - adj.travelClaim,
+        incomeTotals.totalIncome - expenseTotals.totalDeductions - adj.travelClaim - adj.foreignExempt,
       );
 
       const [primaryLumpSum, ...additionalLumpSumEntries] = normalisedLumpSumEntries;
@@ -348,7 +349,8 @@ export default function TaxLiabilityInputsScreen() {
         other_taxable_income: parseFloat(otherIncomeNorm),
         retirement_annuity_contributions: parseFloat(raNorm),
         tax_already_paid: adj.taxAlreadyPaid,
-        donations_ytd: null,
+        // Donations are saved on the Deductions screen (Phase 2); keep them.
+        donations_ytd: savedRow?.donations_ytd ?? null,
         retirement_severance_lump_sum: parseFloat(primaryLumpSum.amountNorm),
         prior_retirement_severance_lump_sums: parseFloat(priorLumpSumsNorm),
         actual_lump_sum_tax: primaryLumpSum.useActualTax ? parseFloat(primaryLumpSum.actualTaxNorm) : null,
@@ -359,6 +361,7 @@ export default function TaxLiabilityInputsScreen() {
             actualTax: entry.useActualTax ? parseFloat(entry.actualTaxNorm) : null,
           })),
         businessTaxableIncome,
+        extraRetirementContributions: adj.retirementFromWork,
         dateOfBirth: dobIso,
         medicalAidDependants,
       });

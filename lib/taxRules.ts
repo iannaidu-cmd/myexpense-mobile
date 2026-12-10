@@ -251,3 +251,20 @@ export const SBC_BRACKETS = [
 export const FOREIGN_INCOME_EXEMPTION = 1_250_000; // first R1.25M exempt for qualifying employees
 export const FOREIGN_DAYS_REQUIRED = 183;           // days outside SA in aggregate
 export const FOREIGN_CONTINUOUS_DAYS = 60;          // consecutive days required
+
+// ─── Foreign employment income exemption (s10(1)(o)(ii)) ─────────────────────
+// Employment income earned outside South Africa is exempt, up to this much a
+// year, when the employee was outside SA for more than 183 full days in total
+// and more than 60 full days in a row, in any 12-month period. Years of
+// assessment from 1 March 2020. Source: SARS "Foreign Employment Income
+// Exemption" page and FAQ (IT-G29), Interpretation Note 16 (Issue 4) —
+// verified 10 Dec 2026.
+export const FOREIGN_EMPLOYMENT_EXEMPTION_CAP = 1250000;
+export const FOREIGN_EMPLOYMENT_MIN_DAYS = 183; // more than this many full days
+export const FOREIGN_EMPLOYMENT_MIN_STRETCH = 60; // more than this many in a row
+
+// ─── Section 18A donations ───────────────────────────────────────────────────
+// Donations with a section 18A receipt are deductible up to 10% of taxable
+// income worked out before them (after retirement contributions). The rest
+// carries over to next year. Source: SARS "Donations tax deduction" (s18A).
+export const DONATIONS_DEDUCTION_SHARE = 0.1;
