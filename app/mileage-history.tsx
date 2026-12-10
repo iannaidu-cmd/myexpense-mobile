@@ -10,7 +10,8 @@ import { VehiclePicker } from "@/components/VehiclePicker";
 import { FREE_USE_LIMIT, FREE_USES_DONE_MESSAGE, FREE_USES_DONE_TITLE } from "@/constants/freeTier";
 import { countFreeUses } from "@/services/freeUsageService";
 import { useAppForeground } from "@/hooks/use-app-foreground";
-import { claimsVehicleCostsAsBusiness, EMPLOYEE_VEHICLE_NOTE } from "@/lib/workType";
+import { claimsVehicleCostsAsBusiness, employeeVehicleNote } from "@/lib/workType";
+import { useCanClaimTravel } from "@/stores/travelCheckStore";
 import { logbookExportService } from "@/services/logbookExportService";
 import {
   mileageService,
@@ -62,6 +63,7 @@ export default function MileageHistoryScreen() {
   const [showExport, setShowExport] = useState(false);
   const [exporting, setExporting] = useState(false);
   const [isEmployee, setIsEmployee] = useState(false);
+  const canClaimTravel = useCanClaimTravel();
 
   const loadTrips = useCallback(async () => {
     if (!user) { setLoading(false); return; }
@@ -492,7 +494,7 @@ export default function MileageHistoryScreen() {
             <NoteCard
               icon="car.fill"
               title="What SARS needs in your logbook"
-              body={`For each work trip: the date, the km, where you drove from and to, and why. For each vehicle: the km on your dashboard at the start and end of the tax year. ${isEmployee ? EMPLOYEE_VEHICLE_NOTE : "We compare your work km to all the km you drove, and you claim that share of your vehicle costs."} Driving between home and your usual workplace doesn't count as work travel.`}
+              body={`For each work trip: the date, the km, where you drove from and to, and why. For each vehicle: the km on your dashboard at the start and end of the tax year. ${isEmployee ? employeeVehicleNote(canClaimTravel) : "We compare your work km to all the km you drove, and you claim that share of your vehicle costs."} Driving between home and your usual workplace doesn't count as work travel.`}
             />
           </>
         )}

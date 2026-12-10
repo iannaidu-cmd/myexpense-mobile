@@ -1,5 +1,6 @@
 // Phase 2, B5: Your travel claim. Actual costs only (decided 2026-12-10): the
-// car costs logged this tax year × the work share from the logbook, capped at
+// car costs logged this tax year plus wear and tear (SARS travel allowance
+// rule: 7 years, cost capped) × the work share from the logbook, capped at
 // the travel allowance on this year's IRP5s. No SARS cost table or rate per km.
 // The figure is an estimate until the checklist is complete. Opened from the
 // employee Home's Travel claim card. The sums are in lib/travelCheck.ts.
@@ -7,6 +8,7 @@ import { MXHeader } from "@/components/MXHeader";
 import { MXTabBar } from "@/components/MXTabBar";
 import { IconSymbol } from "@/components/ui/icon-symbol";
 import type { TravelClaim } from "@/lib/travelCheck";
+import { taxDataForYear } from "@/lib/taxRules";
 import { loadTravelClaim } from "@/services/travelClaimService";
 import { useAuthStore } from "@/stores/authStore";
 import { useExpenseStore } from "@/stores/expenseStore";
@@ -69,6 +71,7 @@ export default function TravelClaimScreen() {
   const router = useRouter();
   const user = useAuthStore((s) => s.user);
   const { activeTaxYear } = useExpenseStore();
+  const travelCap = taxDataForYear(activeTaxYear).travelVehicleCostCap;
   const [claim, setClaim] = useState<TravelClaim | null>(null);
   const [loading, setLoading] = useState(true);
   const [failed, setFailed] = useState(false);
@@ -126,6 +129,11 @@ export default function TravelClaimScreen() {
       { label: "Odometer readings, 1 March and 28 February", done: odometerDone, route: "/vehicles" },
       { label: "Work trips in your logbook", done: claim.workKm > 0, route: "/mileage-history" },
       { label: "Car costs for the year", done: claim.carCosts > 0, route: "/add-expense-manual" },
+      ...claim.vehiclesMissingPrice.map((id) => ({
+        label: "Price and date you bought your car, for wear and tear",
+        done: false,
+        route: `/vehicle-form?id=${id}`,
+      })),
       ...(hasAllowanceItem
         ? [{ label: "Travel allowance from your IRP5", done: claim.allowance > 0, route: "/add-irp5-income" }]
         : []),
@@ -157,11 +165,16 @@ export default function TravelClaimScreen() {
             What you spent on the car this year.
           </Text>
           <Row label="Fuel, insurance, services and other car costs" value={rand(claim.carCosts)} />
+          <Row
+            label="Wear and tear"
+            sub="Your car's price spread over 7 years"
+            value={claim.wearAndTear > 0 ? rand(claim.wearAndTear) : "—"}
+          />
           <Row label="Times your work share" value={sharePct != null ? `${sharePct}%` : "—"} />
           <View style={{ height: 1, backgroundColor: colour.borderLight, marginVertical: 4 }} />
           <Row label="Work part of your car costs" value={rand(claim.beforeCap)} strong />
           <Text style={{ fontSize: 12.5, color: colour.textSub, marginTop: 4, lineHeight: 18 }}>
-            Wear and tear on your car is not included in this figure yet.
+            {`SARS counts at most R${travelCap.toLocaleString("en-ZA")} of your car's price for ${activeTaxYear}.`}
           </Text>
         </Card>
 

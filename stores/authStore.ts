@@ -7,7 +7,7 @@ import { ACTIVE_TAX_YEAR } from "@/types/database";
 import { create } from "zustand";
 import { deriveProfileFlags, SIGNED_OUT_FLAGS, type ProfileFlags, type ProfileRow } from "@/lib/accessFlags";
 import { TERMS_VERSION } from "@/constants/legal";
-import { workTypeForEarningType, type EarningType } from "@/lib/roles";
+import { isEarningType, PENDING_EARNING_TYPE_KEY, workTypeForEarningType, type EarningType } from "@/lib/roles";
 import * as Application from "expo-application";
 import { Platform } from "react-native";
 import { getBiometricSession, isBiometricEnabled, saveBiometricSession } from "@/services/biometricService";
@@ -196,9 +196,23 @@ async function recordPendingTermsConsent(userId: string): Promise<boolean> {
   return true;
 }
 
+// ─── Earning type: never show the wrong role ──────────────────────────────────
+// Home, the tab bar and the add menu all follow earningType, so three things
+// keep it right:
+//   * a profile that didn't load (offline, a slow launch, a failed token
+//     refresh) keeps the role already shown, or the one remembered for this
+//     account on this device, instead of falling back to self-employed;
+//   * a role saved while a profile load was in flight (the welcome screen
+//     choice saved on first sign-in) isn't overwritten by that older row;
+//   * the welcome screen choice is used straight away for an account that
+//     hasn't picked yet, while ProfileSetupPrompt (app/_layout.tsx) saves it.
+const earningCacheKey = (userId: string) => `@myexpense:earning_type:${userId}`;
+let earningTypeWrites = 0;
+
 // ─── Helper: fetch premium status from profiles ───────────────────────────────
 // The rules themselves live in lib/accessFlags.ts (unit tested).
-async function fetchPremiumStatus(userId: string): Promise<ProfileFlags> {
+async function fetchPremiumStatus(userId: string): Promise<Partial<ProfileFlags>> {
+  const writesAtStart = earningTypeWrites;
   const { data } = await supabase
     .from("profiles")
     .select(
@@ -212,7 +226,23 @@ async function fetchPremiumStatus(userId: string): Promise<ProfileFlags> {
   if (row && !row.terms_accepted_at && (await recordPendingTermsConsent(userId))) {
     row = { ...row, terms_accepted_at: new Date().toISOString(), terms_version: TERMS_VERSION };
   }
-  return deriveProfileFlags(row);
+  if (row && !isEarningType(row.earning_type)) {
+    const pending = await AsyncStorage.getItem(PENDING_EARNING_TYPE_KEY).catch(() => null);
+    if (isEarningType(pending)) row = { ...row, earning_type: pending };
+  }
+  const flags: Partial<ProfileFlags> = deriveProfileFlags(row);
+  if (!row) {
+    const remembered = await AsyncStorage.getItem(earningCacheKey(userId)).catch(() => null);
+    if (isEarningType(remembered)) flags.earningType = remembered;
+    else delete flags.earningType;
+  } else if ((row.earning_type || row.work_type) && flags.earningType) {
+    AsyncStorage.setItem(earningCacheKey(userId), flags.earningType).catch(() => {});
+  }
+  if (earningTypeWrites !== writesAtStart) {
+    delete flags.earningType;
+    delete flags.needsProfileSetup;
+  }
+  return flags;
 }
 
 export const useAuthStore = create<AuthState>((set, get) => ({
@@ -328,11 +358,14 @@ export const useAuthStore = create<AuthState>((set, get) => ({
   setEarningType: async (t) => {
     const { user } = get();
     if (!user) return;
+    earningTypeWrites++;
     const profile = await profileService.getProfile(user.id);
     await profileService.updateProfile(user.id, {
       earning_type: t,
       work_type: workTypeForEarningType(t, profile?.work_type),
     });
+    earningTypeWrites++; // also covers loads that started during the save
+    AsyncStorage.setItem(earningCacheKey(user.id), t).catch(() => {});
     set({ earningType: t, needsProfileSetup: false });
   },
 

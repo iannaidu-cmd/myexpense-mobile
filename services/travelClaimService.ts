@@ -12,6 +12,7 @@ import { expenseService } from "@/services/expenseService";
 import { irp5Service } from "@/services/irp5Service";
 import { profileService } from "@/services/profileService";
 import { loadVehicleLogbook } from "@/services/vehicleLogbookService";
+import { vehicleService } from "@/services/vehicleService";
 
 export function answersFromProfile(p: {
   travel_allowance_type?: TravelAnswers["allowance"];
@@ -34,10 +35,11 @@ export async function loadTravelClaim(userId: string, taxYear: string): Promise<
   const answers = answersFromProfile(profile);
   if (!canClaimTravel(answers, taxYear)) return null;
 
-  const [expenses, logbook, irp5s] = await Promise.all([
+  const [expenses, logbook, irp5s, vehicles] = await Promise.all([
     expenseService.getExpenses(userId, taxYear),
     loadVehicleLogbook(userId, taxYear),
     irp5Service.list(userId),
+    vehicleService.getVehicles(userId),
   ]);
   return travelClaim(
     expenses,
@@ -46,6 +48,8 @@ export async function loadTravelClaim(userId: string, taxYear: string): Promise<
       .filter((c) => c.tax_year === taxYear)
       .map((c) => ({ travelAllowanceCode: c.travel_allowance_code, travelAllowance: c.travel_allowance })),
     answers.commissionOverHalf === true,
+    vehicles,
+    taxYear,
   );
 }
 

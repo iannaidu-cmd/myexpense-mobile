@@ -39,5 +39,14 @@ export function claimsVehicleCostsAsBusiness(workType: string | null | undefined
   return workType !== "employed";
 }
 
+/** Phase 2 employee builds, for an employee whose travel check says they may
+ *  claim travel (lib/travelCheck.ts). */
+export const EMPLOYEE_TRAVEL_CLAIM_NOTE =
+  "Your employer pays you a travel allowance, so you can claim the work share of your car costs and wear and tear against it. Wear and tear is your car's price spread over 7 years. See your travel claim on Home.";
+
+/** The vehicle note for an employee: the travel claim one if they may claim. */
+export const employeeVehicleNote = (canClaimTravel: boolean) =>
+  canClaimTravel ? EMPLOYEE_TRAVEL_CLAIM_NOTE : EMPLOYEE_VEHICLE_NOTE;
+
 export const EMPLOYEE_VEHICLE_NOTE =
   "As an employee, you can't claim your vehicle costs or wear & tear. You can only claim work travel if your employer pays you a travel allowance. Your logbook still keeps a record of your trips.";

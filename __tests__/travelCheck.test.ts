@@ -124,3 +124,45 @@ describe("travelClaim (B5, actual costs only)", () => {
     expect(travelClaim(withWear, logbook, [], true).carCosts).toBe(50000);
   });
 });
+
+describe("travelWearAndTear (SARS travel allowance rule)", () => {
+  const { travelWearAndTear } = require("@/lib/travelCheck");
+  it("is cost ÷ 7 for a full year", () => {
+    expect(travelWearAndTear({ id: "v", purchasePrice: 350000, acquiredDate: "2024-03-01" }, "2026/27")).toBe(50000);
+  });
+  it("caps the cost at the year's limit (R920 000 for 2026/27, R800 000 for 2025/26)", () => {
+    const car = { id: "v", purchasePrice: 1400000, acquiredDate: "2024-03-01" };
+    expect(travelWearAndTear(car, "2026/27")).toBeCloseTo(920000 / 7, 2);
+    expect(travelWearAndTear(car, "2025/26")).toBeCloseTo(800000 / 7, 2);
+  });
+  it("is pro rata in the year bought (the month bought counts)", () => {
+    // Bought December 2026: Dec, Jan, Feb = 3 months.
+    expect(travelWearAndTear({ id: "v", purchasePrice: 350000, acquiredDate: "2026-12-15" }, "2026/27")).toBe(12500);
+  });
+  it("stops after seven years", () => {
+    // Bought March 2019: 84 months used by the end of February 2026.
+    expect(travelWearAndTear({ id: "v", purchasePrice: 350000, acquiredDate: "2019-03-01" }, "2026/27")).toBe(0);
+  });
+  it("only the months left in the seventh year count", () => {
+    // Bought December 2019: 3 + 72 = 75 months before 2026/27, 9 left.
+    expect(travelWearAndTear({ id: "v", purchasePrice: 350000, acquiredDate: "2019-12-01" }, "2026/27")).toBe(37500);
+  });
+  it("is 0 without a price or date, or after a sale", () => {
+    expect(travelWearAndTear({ id: "v", purchasePrice: null, acquiredDate: "2024-03-01" }, "2026/27")).toBe(0);
+    expect(travelWearAndTear({ id: "v", purchasePrice: 350000, acquiredDate: null }, "2026/27")).toBe(0);
+    expect(travelWearAndTear({ id: "v", purchasePrice: 350000, acquiredDate: "2023-03-01", soldDate: "2025-06-01" }, "2026/27")).toBe(0);
+  });
+  it("adds the work share of wear and tear to the claim", () => {
+    const logbook = vehicleLogbook(
+      [{ vehicle_id: "v1", distance_km: 4000 }],
+      [{ vehicleId: "v1", openingKm: 10000, closingKm: 20000, updatedAt: "2027-03-01T08:00:00Z" }],
+      false,
+      YEAR,
+    );
+    const c = travelClaim([], logbook, [], true, [{ id: "v1", purchasePrice: 350000, acquiredDate: "2024-03-01" }], YEAR);
+    expect(c.wearAndTear).toBe(50000);
+    expect(c.claim).toBe(20000);
+    const missing = travelClaim([], logbook, [], true, [{ id: "v1", purchasePrice: null, acquiredDate: null }], YEAR);
+    expect(missing.vehiclesMissingPrice).toEqual(["v1"]);
+  });
+});

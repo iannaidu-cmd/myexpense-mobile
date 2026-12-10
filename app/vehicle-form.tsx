@@ -29,7 +29,9 @@ import {
   wearAndTearCostBase,
   type VehicleType,
 } from "@/lib/wearAndTear";
-import { claimsVehicleCostsAsBusiness, EMPLOYEE_VEHICLE_NOTE } from "@/lib/workType";
+import { claimsVehicleCostsAsBusiness, employeeVehicleNote } from "@/lib/workType";
+import { useCanClaimTravel } from "@/stores/travelCheckStore";
+import { TRAVEL_WEAR_AND_TEAR_YEARS, travelWearAndTear } from "@/lib/travelCheck";
 import { profileService } from "@/services/profileService";
 import { vehicleService } from "@/services/vehicleService";
 import { useAuthStore } from "@/stores/authStore";
@@ -136,6 +138,7 @@ export default function VehicleFormScreen() {
   const [vatClaimed, setVatClaimed] = useState(false);
   const [vatRegistered, setVatRegistered] = useState(false);
   const [isEmployee, setIsEmployee] = useState(false);
+  const canClaimTravel = useCanClaimTravel();
   const [errors, setErrors] = useState<Record<string, string | null>>({});
   const [saving, setSaving] = useState(false);
   const [done, setDone] = useState<null | { title: string; message: string }>(null);
@@ -211,9 +214,14 @@ export default function VehicleFormScreen() {
     purchaseVatCanBeClaimed(vehicleType) && (vatRegistered ? vatClaimed : !!existing?.vatClaimed);
   const costBase = priceNum > 0 ? wearAndTearCostBase(priceNum, effectiveVatClaimed) : null;
   const soldIso = soldDate.length === 10 && !validateDate(displayDateToISO(soldDate)) ? displayDateToISO(soldDate) : null;
+  // An employee with a travel allowance uses the SARS travel allowance rule
+  // (7 years, cost capped; lib/travelCheck.ts), not s11(e). Price incl. VAT.
+  const employeeTravel = isEmployee && canClaimTravel;
   const previewAllowance =
     costBase != null && acquiredIso && !validateDate(acquiredIso)
-      ? wearAndTearAllowance({ cost: costBase, acquiredDate: acquiredIso, type: vehicleType, soldDate: soldIso, taxYear: activeTaxYear })
+      ? employeeTravel
+        ? travelWearAndTear({ id: id ?? "", purchasePrice: priceNum, acquiredDate: acquiredIso, soldDate: soldIso }, activeTaxYear)
+        : wearAndTearAllowance({ cost: costBase, acquiredDate: acquiredIso, type: vehicleType, soldDate: soldIso, taxYear: activeTaxYear })
       : null;
   const previewMonths = acquiredIso ? monthsInUse(acquiredIso, activeTaxYear, soldIso) : 12;
   const businessRatio = id ? wearAndTear[id]?.businessRatio ?? null : null;
@@ -566,9 +574,9 @@ export default function VehicleFormScreen() {
                 <GroupRow label={`Price${effectiveVatClaimed ? " (without VAT)" : ""}`} value={fmtR(costBase)} />
                 <GroupRow
                   label={
-                    costBase < 7000
+                    !employeeTravel && costBase < 7000
                       ? "Under R7 000, so all of it counts this year"
-                      : `Spread over ${VEHICLE_WRITE_OFF_YEARS[vehicleType]} years${previewMonths > 0 && previewMonths < 12 ? `, for the ${previewMonths} months you had it` : ""}`
+                      : `Spread over ${employeeTravel ? TRAVEL_WEAR_AND_TEAR_YEARS : VEHICLE_WRITE_OFF_YEARS[vehicleType]} years${previewMonths > 0 && previewMonths < 12 ? `, for the ${previewMonths} months you had it` : ""}`
                   }
                   value={fmtR(previewAllowance)}
                   last={isEmployee || businessRatio == null}
@@ -583,7 +591,7 @@ export default function VehicleFormScreen() {
               </View>
               <Text style={{ ...typography.hintText, color: colour.textSub }}>
                 {isEmployee
-                  ? EMPLOYEE_VEHICLE_NOTE
+                  ? employeeVehicleNote(canClaimTravel)
                   : previewAllowance === 0
                     ? "Nothing to claim this tax year. Either the vehicle's full cost has already been claimed, or you hadn't bought it yet."
                     : businessRatio == null

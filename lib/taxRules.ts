@@ -33,6 +33,10 @@ export interface YearTaxData {
   thresholds: { under65: number; from65: number; from75: number };
   medicalCredit: MedicalCreditRates;
   raDeductionAnnualCap: number; // absolute S11F cap, Rand
+  /** Employee travel allowance, actual costs: the most of a vehicle's cost
+   *  wear and tear may be worked out on (s8(1)(b)(iiiA)(bb)). It is the top
+   *  value band of that year's SARS Fixed Cost Table in the SARS logbook. */
+  travelVehicleCostCap: number;
 }
 
 // Full SARS constants by tax year — brackets, rebates, thresholds, medical
@@ -61,6 +65,8 @@ export const TAX_DATA_BY_YEAR: Record<string, YearTaxData> = {
     thresholds: { under65: 99000, from65: 153250, from75: 171300 },
     medicalCredit: { taxpayerOrSoleDependant: 376, taxpayerPlusOneDependant: 752, additionalDependant: 254 },
     raDeductionAnnualCap: 430000,
+    // SARS eLogbook 2026/27: top band "exceeding 920 000" (verified 10 Dec 2026).
+    travelVehicleCostCap: 920000,
   },
   "2025/26": {
     brackets: [
@@ -76,6 +82,8 @@ export const TAX_DATA_BY_YEAR: Record<string, YearTaxData> = {
     thresholds: { under65: 95750, from65: 148217, from75: 165689 },
     medicalCredit: { taxpayerOrSoleDependant: 364, taxpayerPlusOneDependant: 728, additionalDependant: 246 },
     raDeductionAnnualCap: 350000,
+    // SARS eLogbook 2025/26: top band "exceeding 800 000" (verified 10 Dec 2026).
+    travelVehicleCostCap: 800000,
   },
 };
 
