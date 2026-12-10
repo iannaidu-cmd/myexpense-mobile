@@ -4,6 +4,8 @@ import { MXTabBar } from "@/components/MXTabBar";
 import { showNotice } from "@/components/NoticeHost";
 import { IconSymbol } from "@/components/ui/icon-symbol";
 import { FREE_USES_SUMMARY } from "@/constants/freeTier";
+import { isEnabled } from "@/lib/featureFlags";
+import type { EarningType } from "@/lib/roles";
 import { useAuthStore } from "@/stores/authStore";
 import { colour, radius, space, typography } from "@/tokens";
 import * as Application from "expo-application";
@@ -27,8 +29,92 @@ type Faq = { q: string; a: string; link?: { label: string; route: Href } };
 // Directions match the real tab bar (Home · Track · + · Reports · Me), and each
 // answer that sends the user somewhere carries a link straight there.
 // isPaid, not isPremium: promo users still get offered Pro.
-function buildFaqs(isPaid: boolean): Faq[] {
+// Phase 2: employees and employers get answers about their own screens;
+// the self-employed (and every live build) get the list below.
+function buildFaqs(isPaid: boolean, role: EarningType = "self_employed"): Faq[] {
   const subscriptionRoute: Href = isPaid ? "/subscription-manage" : "/paywall-upgrade?from=help";
+  const shared: Faq[] = [
+    {
+      q: "What is the difference between Free and Pro?",
+      a: `${FREE_USES_SUMMARY} Pro removes the limit, so you can scan, log and export as much as you need.`,
+      link: { label: isPaid ? "Manage your subscription" : "See Pro", route: subscriptionRoute },
+    },
+    {
+      q: "Is my data safe and POPIA compliant?",
+      a: "Yes. Your data is encrypted when it is sent and when it is stored. It is kept on secure Supabase servers in Ireland, in the European Union, which has data protection laws as strong as POPIA. We never sell your data. Our privacy policy has the full details.",
+      link: { label: "Read the privacy policy", route: "/privacy" },
+    },
+    {
+      q: "How do I restore my subscription on a new device?",
+      a: "Sign in with the same account you used when you subscribed. Then tap Me, then Subscription, and tap Restore purchase.",
+      link: { label: "Go to Subscription", route: subscriptionRoute },
+    },
+  ];
+  if (role === "employee") {
+    return [
+      {
+        q: "How do I add my IRP5?",
+        a: "Tap the + button at the bottom of the screen, then Add IRP5, and type in the figures from the tax certificate your employer gives you. Your estimate and your tax pack are worked out from it.",
+        link: { label: "Add an IRP5", route: "/add-irp5-income" },
+      },
+      {
+        q: "Can I claim travel?",
+        a: "Only if your IRP5 shows a travel allowance, or more than half your pay is commission. Answer three quick questions and MyExpense tells you whether you can claim and what to keep.",
+        link: { label: "Check if you can claim travel", route: "/travel-check" as Href },
+      },
+      {
+        q: "How do I keep a logbook?",
+        a: "Tap the + button, then Add work trip, to start a trip or add one later. Add your car's km reading at the start and end of the tax year too. Your work share of the car's costs comes from these.",
+        link: { label: "Open the logbook", route: "/mileage-tracker" },
+      },
+      {
+        q: "What is my tax pack?",
+        a: "Under Reports. It sets out your IRP5 income and tax, your travel claim and your deductions for your ITR12. Download it as a PDF or CSV to file on eFiling or send to your accountant.",
+        link: { label: "Open Reports", route: "/(tabs)/reports" },
+      },
+      {
+        q: "What can I claim as an employee?",
+        a: "Employees can claim only a few things, like travel with an allowance, a home office that passes SARS's tests, retirement savings, medical aid and donations. The deductibility guide explains each one.",
+        link: { label: "Open the deductibility guide", route: "/deductibility-guide" },
+      },
+      {
+        q: "I also earn money on the side. What do I do?",
+        a: "Tap Me and turn on I also earn on the side. Add that income and its costs, and your SARS dates will include provisional tax.",
+        link: { label: "Go to Me", route: "/(tabs)/settings" },
+      },
+      {
+        q: "How do I scan a receipt?",
+        a: "Tap the + button, then Scan receipt, and point your camera at the slip. Scan your car costs and the medical costs your scheme didn't pay: they count towards your travel claim and your medical credit.",
+        link: { label: "Scan a receipt", route: "/scan-receipt-camera" },
+      },
+      ...shared,
+    ];
+  }
+  if (role === "employer") {
+    return [
+      {
+        q: "How do I scan a receipt?",
+        a: "Tap the + button at the bottom of the screen, then Scan receipt, and point your camera at the slip. MyExpense reads the amount, date and shop for you. You can check and change anything before you save.",
+        link: { label: "Scan a receipt", route: "/scan-receipt-camera" },
+      },
+      {
+        q: "Which tax return does my company file?",
+        a: "A company files its own return, the ITR14, not the ITR12 that individuals file. To give your accountant the company's costs, go to Reports and export your expenses.",
+        link: { label: "Export expenses", route: "/export-expenses" as Href },
+      },
+      {
+        q: "How do I sort an expense for tax?",
+        a: "When you add or edit an expense, tap Category and pick the one that fits. Not sure what the business can claim? The deductibility guide for employers explains it.",
+        link: { label: "Open the deductibility guide", route: "/deductibility-guide" },
+      },
+      {
+        q: "How do I keep a logbook for company vehicles?",
+        a: "Tap Track at the bottom of the screen, add the vehicle and log each work trip. If someone also uses a company car privately, the logbook shows the work km, which lowers the taxable benefit on their IRP5.",
+        link: { label: "Open mileage tracking", route: "/mileage-tracker" },
+      },
+      ...shared,
+    ];
+  }
   return [
     {
       q: "How do I scan a receipt?",
@@ -201,7 +287,13 @@ function LinkRow({
 export default function HelpSupportScreen() {
   const router = useRouter();
   const isPaid = useAuthStore((s) => s.hasPaidSubscription || s.isDevUser);
-  const faqs = buildFaqs(isPaid);
+  const earningType = useAuthStore((s) => s.earningType);
+  const role: EarningType = !isEnabled("phase2_roles")
+    ? "self_employed"
+    : earningType === "employee" && !isEnabled("phase2_employee")
+      ? "self_employed"
+      : earningType;
+  const faqs = buildFaqs(isPaid, role);
   const version = Application.nativeApplicationVersion;
   const build = Application.nativeBuildVersion;
 

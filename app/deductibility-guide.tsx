@@ -58,7 +58,7 @@ const GUIDE: GuideEntry[] = [
     icon: "building.columns.fill",
     iconBg: "transparent",
     iconColor: colour.primary,
-    category: "Home Office — Bond Interest",
+    category: "Home Office bond interest",
     section: "S11(a)",
     itr12Field: "—",
     deductPct: "Not claimable",
@@ -70,7 +70,7 @@ const GUIDE: GuideEntry[] = [
     icon: "key.fill",
     iconBg: "transparent",
     iconColor: colour.text,
-    category: "Home Office — Rent",
+    category: "Home Office rent",
     section: "S11(a)",
     itr12Field: "Rental Paid",
     deductPct: "Floor ratio",
@@ -198,7 +198,8 @@ const SELF_EMPLOYED: CardEntry[] = GUIDE.map((e) => ({
   icon: e.icon,
   iconColor: e.iconColor,
   category: e.category,
-  sub: `${e.section} · eFiling: ${e.itr12Field}`,
+  // Plain language: the eFiling field only, no section numbers.
+  sub: e.itr12Field === "—" ? "Can't be claimed" : `eFiling: ${e.itr12Field}`,
   deductPct: e.deductPct,
   condition: e.condition,
   docs: e.docs,
@@ -363,7 +364,8 @@ export default function DeductibilityGuideScreen() {
   const filtered = entries.filter((e) => {
     const matchSearch =
       e.category.toLowerCase().includes(search.toLowerCase()) ||
-      e.sub.toLowerCase().includes(search.toLowerCase());
+      e.sub.toLowerCase().includes(search.toLowerCase()) ||
+      e.condition.toLowerCase().includes(search.toLowerCase());
     const matchFilter =
       filter === "All"
         ? true

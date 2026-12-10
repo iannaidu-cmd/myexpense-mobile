@@ -135,7 +135,7 @@ export default function SettingsTabScreen() {
           if (isEmployee && BUSINESS_ROUTES.includes(item.route)) return [];
           if (item.route === "/profile")
             return [
-              item,
+              isEmployee ? { ...item, sub: "Name, email, tax number, medical aid" } : item,
               {
                 icon: "arrow.left.arrow.right",
                 label: "How you earn",
@@ -156,7 +156,15 @@ export default function SettingsTabScreen() {
             ];
           if (item.route === "/notifications-settings") return [{ ...item, route: "/sars-dates" }];
           if (item.route === "/government-concessions")
-            return [{ ...item, label: "Tax breaks", sub: "Equipment, small companies, working abroad and savings" }];
+            return [{
+              ...item,
+              label: "Tax breaks",
+              sub: isEmployee
+                ? "Working abroad and tax-free savings"
+                : earningType === "employer"
+                  ? "Small companies and new machinery"
+                  : "New machinery and tax-free savings",
+            }];
           return [item];
         }),
       })).filter((section) => section.items.length > 0)
