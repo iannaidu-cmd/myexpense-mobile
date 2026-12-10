@@ -543,6 +543,7 @@ function RootLayout() {
         {/* ── Phase 2 ── */}
         <Stack.Screen name="role-change" options={{ headerShown: false }} />
         <Stack.Screen name="sars-dates" options={{ headerShown: false }} />
+        <Stack.Screen name="my-irp5s" options={{ headerShown: false }} />
         <Stack.Screen
           name="notifications-settings"
           options={{ headerShown: false }}

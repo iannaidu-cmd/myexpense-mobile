@@ -1,5 +1,6 @@
 import { AnnouncementModal } from "@/components/AnnouncementModal";
 import MXLogo from "@/components/MXLogo";
+import { HomeTile } from "@/components/HomeTile";
 import { NextSarsDateCard } from "@/components/NextSarsDateCard";
 import { IconSymbol } from "@/components/ui/icon-symbol";
 import { UpdateAvailableBanner } from "@/components/UpdateAvailableBanner";
@@ -174,6 +175,71 @@ function PeriodCard({ rows }: { rows: { label: string; value: string }[] }) {
   );
 }
 
+// Employee Home cards (prototype B3). Before the first IRP5 of the tax year
+// the person is asked for it, because the estimate is built from it.
+function EmployeeCards({
+  irp5Count, onIRP5s, onAddIRP5, onDeductions,
+}: {
+  irp5Count: number;
+  onIRP5s: () => void;
+  onAddIRP5: () => void;
+  onDeductions: () => void;
+}) {
+  return (
+    <View style={{ marginTop: 4 }}>
+      {irp5Count === 0 && (
+        <View style={{
+          backgroundColor: colour.white, borderRadius: radius.lg,
+          borderWidth: 1, borderColor: colour.borderLight,
+          padding: 16, marginBottom: 10,
+        }}>
+          <View style={{ flexDirection: "row", alignItems: "center", gap: 12 }}>
+            <View style={{
+              width: 46, height: 46, borderRadius: 13, backgroundColor: colour.gold,
+              alignItems: "center", justifyContent: "center",
+            }}>
+              <IconSymbol name="doc.text.fill" size={22} color={colour.noir} />
+            </View>
+            <View style={{ flex: 1 }}>
+              <Text style={{ fontSize: 16, fontWeight: "700", color: colour.text }}>
+                Add your IRP5 to see your estimate
+              </Text>
+              <Text style={{ fontSize: 13, color: colour.textSub, marginTop: 2 }}>
+                The tax form your employer gives you.
+              </Text>
+            </View>
+          </View>
+          <TouchableOpacity
+            onPress={onAddIRP5}
+            activeOpacity={0.85}
+            style={{
+              marginTop: 14, height: 48, borderRadius: radius.pill,
+              backgroundColor: colour.primary, alignItems: "center", justifyContent: "center",
+            }}
+          >
+            <Text style={{ fontSize: 15, fontWeight: "600", color: colour.white }}>Add your IRP5</Text>
+          </TouchableOpacity>
+        </View>
+      )}
+      <HomeTile
+        icon="heart.fill"
+        tone="teal"
+        title="Deductions"
+        subtitle="Retirement and medical aid"
+        onPress={onDeductions}
+      />
+      <HomeTile
+        icon="doc.text.fill"
+        tone="gold"
+        title="IRP5s"
+        subtitle="From your employer"
+        value={irp5Count > 0 ? String(irp5Count) : undefined}
+        onPress={onIRP5s}
+      />
+    </View>
+  );
+}
+
 export default function HomeScreen() {
   const router = useRouter();
   const { user, billingIssueDetectedAt, earningType } = useAuthStore();
@@ -190,6 +256,7 @@ export default function HomeScreen() {
   // IRP5s (source code 4102).
   const [salary, setSalary] = useState(0);
   const payePaid = irp5TotalPAYE(irp5Entries, activeTaxYear);
+  const irp5ThisYear = irp5Entries.filter((e) => e.taxYear === activeTaxYear).length;
   // F14: the next SARS date, while "Remind me 7 days before" is on.
   const [sarsDates, setSarsDates] = useState<SarsDate[]>([]);
 
@@ -561,13 +628,17 @@ export default function HomeScreen() {
             }}>
               {/* Large circle top-right */}
               <View style={{
-                position: "absolute", width: 200, height: 200, borderRadius: 100,
-                backgroundColor: phase2 ? palette.large : colour.primary, opacity: phase2 ? 0.75 : 0.55, top: -70, right: -50,
+                position: "absolute",
+                width: phase2 ? 220 : 200, height: phase2 ? 220 : 200, borderRadius: phase2 ? 110 : 100,
+                backgroundColor: phase2 ? palette.large : colour.primary, opacity: phase2 ? 0.75 : 0.55,
+                top: phase2 ? -60 : -70, right: phase2 ? -70 : -50,
               }} />
               {/* Small circle bottom-left */}
               <View style={{
-                position: "absolute", width: 120, height: 120, borderRadius: 60,
-                backgroundColor: phase2 ? palette.small : colour.primary, opacity: phase2 ? 0.9 : 0.25, bottom: -40, left: -20,
+                position: "absolute",
+                width: phase2 ? 170 : 120, height: phase2 ? 170 : 120, borderRadius: phase2 ? 85 : 60,
+                backgroundColor: phase2 ? palette.small : colour.primary, opacity: phase2 ? 0.9 : 0.25,
+                bottom: phase2 ? -75 : -40, left: phase2 ? -55 : -20,
               }} />
 
               <TouchableOpacity
@@ -583,9 +654,9 @@ export default function HomeScreen() {
                   <Text style={{ fontSize: 12, color: colour.onNoir2, fontWeight: "500" }}>
                     {taxLiability
                       ? taxLiability.final_liability > 0
-                        ? "You owe SARS"
+                        ? (isEmployee ? "You may owe SARS" : "You owe SARS")
                         : taxLiability.final_liability < 0
-                          ? "SARS owes you"
+                          ? (isEmployee ? "SARS may owe you" : "SARS owes you")
                           : "No amount owing or refund"
                       : "Your tax position"}
                   </Text>
@@ -644,7 +715,7 @@ export default function HomeScreen() {
                 <TouchableOpacity
                   style={{ flex: 1, paddingLeft: 16 }}
                   activeOpacity={0.75}
-                  onPress={() => router.push((isEmployee ? "/add-irp5-income" : "/expense-history") as any)}
+                  onPress={() => router.push((isEmployee ? "/my-irp5s" : "/expense-history") as any)}
                 >
                   <Text style={{ fontSize: 11, color: colour.onNoir2, fontWeight: "500", marginBottom: 6 }}>
                     {isEmployee ? "Tax paid (PAYE)" : "Expenses"}
@@ -750,6 +821,17 @@ export default function HomeScreen() {
 
             {/* ── Next SARS date (Phase 2, F14) ── */}
             {phase2 && <NextSarsDateCard dates={sarsDates} />}
+
+            {/* ── Employee Home (Phase 2, B3): their own cards in place of
+                 Recent and the business ITR12 card ── */}
+            {isEmployee ? (
+              <EmployeeCards
+                irp5Count={irp5ThisYear}
+                onIRP5s={() => router.push("/my-irp5s" as any)}
+                onAddIRP5={() => router.push("/add-irp5-income" as any)}
+                onDeductions={() => router.push("/tax-liability-inputs" as any)}
+              />
+            ) : (<>
 
             {/* ── Recent activity ── */}
             <View style={{
@@ -870,6 +952,7 @@ export default function HomeScreen() {
                 <IconSymbol name="chevron.right" size={14} color={colour.white} />
               </View>
             </TouchableOpacity>
+            </>)}
           </>
         )}
       </ScrollView>

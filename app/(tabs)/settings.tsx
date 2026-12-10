@@ -111,11 +111,16 @@ export default function SettingsTabScreen() {
 
   // Phase 2 (A3): everyone gets "How you earn" under My profile, Notifications
   // opens their SARS dates, and Government concessions is called Tax breaks.
-  // Nothing else moves.
+  // Employees don't get the business rows (VAT, bank accounts, statement
+  // import, home office setup), as in the prototype's employee Me tab. Their
+  // records stay; switching back to Self-employed brings the rows back.
+  const isEmployee = phase2 && effectiveEarningType(earningType) === "employee";
+  const BUSINESS_ROUTES = ["/vat-summary", "/bank-accounts", "/bank-import", "/home-office-setup"];
   const sections = phase2
     ? BASE_SECTIONS.map((section) => ({
         ...section,
         items: section.items.flatMap((item) => {
+          if (isEmployee && BUSINESS_ROUTES.includes(item.route)) return [];
           if (item.route === "/profile")
             return [
               item,
@@ -132,7 +137,7 @@ export default function SettingsTabScreen() {
             return [{ ...item, label: "Tax breaks", sub: "Equipment, small companies, working abroad and savings" }];
           return [item];
         }),
-      }))
+      })).filter((section) => section.items.length > 0)
     : BASE_SECTIONS;
 
   const SECTIONS = sections.map((section) => ({
