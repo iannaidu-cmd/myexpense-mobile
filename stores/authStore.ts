@@ -7,6 +7,7 @@ import { ACTIVE_TAX_YEAR } from "@/types/database";
 import { create } from "zustand";
 import { deriveProfileFlags, SIGNED_OUT_FLAGS, type ProfileFlags, type ProfileRow } from "@/lib/accessFlags";
 import { TERMS_VERSION } from "@/constants/legal";
+import { workTypeForEarningType, type EarningType } from "@/lib/roles";
 import * as Application from "expo-application";
 import { Platform } from "react-native";
 import { getBiometricSession, isBiometricEnabled, saveBiometricSession } from "@/services/biometricService";
@@ -118,10 +119,16 @@ interface AuthState {
   /** True when the profile has no work type yet. Work type decides which tax
    *  rules apply, and only Profile setup / My profile can set it. */
   needsProfileSetup: boolean;
+  /** How they earn: decides Home, the tab bar and SARS dates (lib/roles.ts). */
+  earningType: EarningType;
   pendingEmailVerification: string | null;
 
   initialise: () => Promise<void>;
   completeOnboarding: () => void;
+  /** Saves how they earn, with the matching work_type (lib/roles.ts). Never
+   *  deletes records; only what is shown changes. Callers re-sync vehicle wear
+   *  & tear afterwards, since work_type decides it. */
+  setEarningType: (t: EarningType) => Promise<void>;
   refreshPremiumStatus: () => Promise<void>;
   acceptTerms: () => Promise<void>;
   requestAccountDeletion: () => Promise<void>;
@@ -195,7 +202,7 @@ async function fetchPremiumStatus(userId: string): Promise<ProfileFlags> {
   const { data } = await supabase
     .from("profiles")
     .select(
-      "is_dev_user, subscription, terms_accepted_at, terms_version, promo_expires_at, billing_issue_detected_at, deletion_requested_at, work_type"
+      "is_dev_user, subscription, terms_accepted_at, terms_version, promo_expires_at, billing_issue_detected_at, deletion_requested_at, work_type, earning_type"
     )
     .eq("id", userId)
     .single();
@@ -317,6 +324,17 @@ export const useAuthStore = create<AuthState>((set, get) => ({
   },
 
   completeOnboarding: () => set({ hasCompletedOnboarding: true }),
+
+  setEarningType: async (t) => {
+    const { user } = get();
+    if (!user) return;
+    const profile = await profileService.getProfile(user.id);
+    await profileService.updateProfile(user.id, {
+      earning_type: t,
+      work_type: workTypeForEarningType(t, profile?.work_type),
+    });
+    set({ earningType: t, needsProfileSetup: false });
+  },
 
   // ── Refresh premium status (call after PayFast payment completes) ─────────
   refreshPremiumStatus: async () => {

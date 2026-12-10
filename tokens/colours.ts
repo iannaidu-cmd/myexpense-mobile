@@ -83,6 +83,22 @@ export const colour = {
   midNavy2: "#8A89E8", // mid periwinkle accent
   navyDark: "#4E4DB8", // deep periwinkle
   gold: "#E8B16A", // warm amber / gold accent
+
+  // ── Phase 2: Home hero per earning type (brief 5.2) ───────────────────────
+  // Card, large circle (75%) and small circle (90%) behind each Home's hero.
+  heroSelfBg: "#171629",
+  heroSelfLarge: "#4B48A8",
+  heroSelfSmall: "#2C2A5C",
+  heroEmployeeBg: "#171629",
+  heroEmployeeLarge: "#1F7C78",
+  heroEmployeeSmall: "#163B40",
+  heroEmployerBg: "#2E2A66",
+  heroEmployerLarge: "#4A46A6",
+  heroEmployerSmall: "#3B3787",
+
+  // ── Phase 2: SARS dates list ──────────────────────────────────────────────
+  sarsNextBg: "#2E2A66", // the next date's dark blue card
+  tealSoft: "#DDF4F3", // year-end date box
 } as const;
 
 export type ColourKey = keyof typeof colour;

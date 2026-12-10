@@ -1,6 +1,8 @@
 import { BiometricToggle } from "@/components/BiometricToggle";
 import { ConfirmModal } from "@/components/ConfirmModal";
 import { IconSymbol } from "@/components/ui/icon-symbol";
+import { isEnabled } from "@/lib/featureFlags";
+import { EARNING_CHOICES, effectiveEarningType } from "@/lib/roles";
 import { getCurrentTaxYear } from "@/lib/taxRules";
 import { profileService } from "@/services/profileService";
 import { useAuthStore } from "@/stores/authStore";
@@ -20,7 +22,7 @@ import { SafeAreaView } from "react-native-safe-area-context";
 
 const BASE_SECTIONS: {
   title: string;
-  items: { icon: string; label: string; sub: string; route: string }[];
+  items: { icon: string; label: string; sub: string; route: string; value?: string }[];
 }[] = [
   {
     title: "Account",
@@ -69,7 +71,8 @@ const BASE_SECTIONS: {
 
 export default function SettingsTabScreen() {
   const router = useRouter();
-  const { user, signOut, isDevUser, hasPaidSubscription, isPromo, refreshPremiumStatus } = useAuthStore();
+  const { user, signOut, isDevUser, hasPaidSubscription, isPromo, refreshPremiumStatus, earningType } = useAuthStore();
+  const phase2 = isEnabled("phase2_roles");
   const { setting: homeOfficeSetting, load: loadHomeOffice } = useHomeOfficeStore();
   const [fullName, setFullName] = useState("");
   // "business" has no matching RevenueCat product/entitlement yet, intentional
@@ -106,7 +109,38 @@ export default function SettingsTabScreen() {
     subscription === "pro" ? "Pro plan · Active" :
     subscription === "business" ? "Business plan · Active" : "Free plan";
 
-  const SECTIONS = BASE_SECTIONS.map((section) => ({
+  // Phase 2 (A3): everyone gets "How you earn" under My profile, Notifications
+  // opens their SARS dates, and Government concessions is called Tax breaks.
+  // Employees don't get the business rows (VAT, bank accounts, statement
+  // import, home office setup), as in the prototype's employee Me tab. Their
+  // records stay; switching back to Self-employed brings the rows back.
+  const isEmployee = phase2 && effectiveEarningType(earningType) === "employee";
+  const BUSINESS_ROUTES = ["/vat-summary", "/bank-accounts", "/bank-import", "/home-office-setup"];
+  const sections = phase2
+    ? BASE_SECTIONS.map((section) => ({
+        ...section,
+        items: section.items.flatMap((item) => {
+          if (isEmployee && BUSINESS_ROUTES.includes(item.route)) return [];
+          if (item.route === "/profile")
+            return [
+              item,
+              {
+                icon: "arrow.left.arrow.right",
+                label: "How you earn",
+                sub: "",
+                value: EARNING_CHOICES[effectiveEarningType(earningType)].label,
+                route: "/role-change",
+              },
+            ];
+          if (item.route === "/notifications-settings") return [{ ...item, route: "/sars-dates" }];
+          if (item.route === "/government-concessions")
+            return [{ ...item, label: "Tax breaks", sub: "Equipment, small companies, working abroad and savings" }];
+          return [item];
+        }),
+      })).filter((section) => section.items.length > 0)
+    : BASE_SECTIONS;
+
+  const SECTIONS = sections.map((section) => ({
     ...section,
     items: section.items.map((item) => {
       if (item.route === "/paywall-upgrade") {
@@ -237,10 +271,17 @@ export default function SettingsTabScreen() {
                     <Text style={{ fontSize: 13, fontWeight: "600", color: colour.text }}>
                       {item.label}
                     </Text>
-                    <Text style={{ fontSize: 11, color: colour.textSub, marginTop: 2, fontWeight: "500" }}>
-                      {item.sub}
-                    </Text>
+                    {!!item.sub && (
+                      <Text style={{ fontSize: 11, color: colour.textSub, marginTop: 2, fontWeight: "500" }}>
+                        {item.sub}
+                      </Text>
+                    )}
                   </View>
+                  {!!item.value && (
+                    <Text style={{ fontSize: 12, color: colour.textSub, fontWeight: "500", marginRight: 8 }}>
+                      {item.value}
+                    </Text>
+                  )}
                   {item.route && (
                     <Text style={{ color: colour.textSub, fontSize: 16 }}>›</Text>
                   )}

@@ -29,8 +29,141 @@ import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context"
 // Shared with the tax rules that depend on it (see lib/workType.ts).
 import { isWorkTypeId, PENDING_WORK_TYPE_KEY, WORK_TYPES } from "@/lib/workType";
 import AsyncStorage from "@react-native-async-storage/async-storage";
+import { EarningChoiceCard } from "@/components/EarningChoiceCard";
+import { MXBackHeader } from "@/components/MXBackHeader";
+import { MXInput } from "@/components/MXInput";
+import { isEnabled } from "@/lib/featureFlags";
+import { effectiveEarningType, pickableEarningTypes, type EarningType } from "@/lib/roles";
 
+// Phase 2 builds show Confirm your details (A2) instead.
 export default function ProfileSetupScreen() {
+  return isEnabled("phase2_roles") ? <ConfirmDetailsScreen /> : <LiveProfileSetup />;
+}
+
+// ─── Confirm your details (Phase 2, A2) ───────────────────────────────────────
+// The welcome screen choice shows as a selected card with "Change", so nobody
+// is asked twice; Change opens the same choices. The existing profile fields
+// stay. Continue saves and goes to Home (employers to company setup once the
+// company workspace is built).
+function ConfirmDetailsScreen() {
+  const router = useRouter();
+  const insets = useSafeAreaInsets();
+  const { user, earningType, setEarningType } = useAuthStore();
+  const current = effectiveEarningType(earningType);
+  const [choice, setChoice] = useState<EarningType>(current);
+  const [changing, setChanging] = useState(false);
+  const [fullName, setFullName] = useState("");
+  const [taxNumber, setTaxNumber] = useState("");
+  const [phone, setPhone] = useState("");
+  const [saving, setSaving] = useState(false);
+  const [errors, setErrors] = useState<{ fullName?: string; taxNumber?: string }>({});
+
+  useEffect(() => {
+    if (!user) return;
+    profileService
+      .getProfile(user.id)
+      .then((p) => {
+        if (p?.full_name) setFullName(p.full_name);
+        if (p?.tax_number) setTaxNumber(p.tax_number);
+        if (p?.phone) setPhone(p.phone);
+      })
+      .catch(() => {});
+  }, [user]);
+
+  const handleContinue = async () => {
+    const e: typeof errors = {};
+    if (!fullName.trim()) e.fullName = "Please add your full name";
+    const tn = taxNumber.replace(/s/g, "");
+    if (tn && !/^d{10}$/.test(tn)) e.taxNumber = "Your tax number should be 10 digits";
+    if (Object.keys(e).length) {
+      setErrors(e);
+      return;
+    }
+    if (!user) return;
+    setSaving(true);
+    try {
+      await profileService.updateProfile(user.id, {
+        full_name: fullName.trim(),
+        ...(tn ? { tax_number: tn } : {}),
+        ...(phone.trim() ? { phone: phone.trim() } : {}),
+      });
+      if (choice !== current) {
+        await setEarningType(choice);
+        useVehicleStore.getState().syncWearAndTear(user.id, useExpenseStore.getState().activeTaxYear);
+      }
+      useAuthStore.setState({ needsProfileSetup: false });
+      router.replace("/(tabs)");
+    } catch {
+      showNotice({ title: "Couldn't save your details", message: "Please check your internet connection and try again." });
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const sectionLabel = { fontSize: 15, fontWeight: "700" as const, color: colour.textSub, marginBottom: 10, marginLeft: 2 };
+
+  return (
+    <SafeAreaView edges={["top"]} style={{ flex: 1, backgroundColor: colour.background }}>
+      <StatusBar barStyle="dark-content" />
+      <MXBackHeader title="Confirm your details" />
+      <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === "ios" ? "padding" : "height"}>
+        <ScrollView contentContainerStyle={{ paddingHorizontal: 18, paddingBottom: space.xl }} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
+          <Text style={{ ...sectionLabel, marginTop: 4 }}>You told us you earn as</Text>
+          {changing ? (
+            <View style={{ gap: 10 }} accessibilityRole="radiogroup">
+              {pickableEarningTypes().map((t) => (
+                <EarningChoiceCard key={t} type={t} selected={choice === t} onPress={() => setChoice(t)} />
+              ))}
+            </View>
+          ) : (
+            <EarningChoiceCard type={choice} onChange={() => setChanging(true)} />
+          )}
+
+          <Text style={{ ...sectionLabel, marginTop: 22 }}>About you</Text>
+          <View style={{ gap: 14 }}>
+            <MXInput
+              label="Full name"
+              value={fullName}
+              onChangeText={(t) => {
+                setFullName(t);
+                setErrors((x) => ({ ...x, fullName: undefined }));
+              }}
+              autoComplete="name"
+              textContentType="name"
+              error={errors.fullName}
+            />
+            <MXInput label="Email" value={user?.email ?? ""} editable={false} />
+            <MXInput
+              label="SARS tax number (optional)"
+              value={taxNumber}
+              onChangeText={(t) => {
+                setTaxNumber(t.replace(/[^0-9]/g, "").slice(0, 10));
+                setErrors((x) => ({ ...x, taxNumber: undefined }));
+              }}
+              keyboardType="number-pad"
+              maxLength={10}
+              hint={errors.taxNumber ? undefined : "It's on your eFiling profile or your IRP5. You can add it later."}
+              error={errors.taxNumber}
+            />
+            <MXInput label="Phone number (optional)" value={phone} onChangeText={setPhone} keyboardType="phone-pad" autoComplete="tel" />
+          </View>
+        </ScrollView>
+        <View style={{ paddingHorizontal: 18, paddingTop: 8, paddingBottom: Math.max(insets.bottom, 12) + 8 }}>
+          <TouchableOpacity
+            onPress={handleContinue}
+            disabled={saving}
+            activeOpacity={0.85}
+            style={{ height: 54, borderRadius: radius.pill, backgroundColor: saving ? colour.border : colour.primary, alignItems: "center", justifyContent: "center" }}
+          >
+            {saving ? <ActivityIndicator color={colour.white} /> : <Text style={{ fontSize: 16, fontWeight: "700", color: colour.onPrimary }}>Continue</Text>}
+          </TouchableOpacity>
+        </View>
+      </KeyboardAvoidingView>
+    </SafeAreaView>
+  );
+}
+
+function LiveProfileSetup() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const { user } = useAuthStore();

@@ -11,7 +11,8 @@ export interface UpdateProfile {
   business_name?: string;
   phone?: string;
   tax_number?: string;
-  work_type?: string;
+  work_type?: string | null;
+  earning_type?: "self_employed" | "employee" | "employer";
   active_tax_year?: string;
   push_token?: string;
   terms_accepted_at?: string;

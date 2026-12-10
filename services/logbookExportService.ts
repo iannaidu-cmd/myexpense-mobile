@@ -71,7 +71,7 @@ async function buildLogbook(userId: string, taxYear: string): Promise<Logbook> {
     taxYear,
     taxpayerName: profile?.full_name ?? "",
     taxNumber: profile?.tax_number ?? "",
-    workType: workTypeLabel(profile?.work_type),
+    workType: workTypeLabel(profile?.work_type, profile?.earning_type),
     sections,
     incompleteTrips: trips.filter((t) => missingLogbookFields(t).length > 0).length,
   };

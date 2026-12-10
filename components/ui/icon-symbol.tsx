@@ -9,7 +9,7 @@ type IconMapping = Record<
   Extract<SymbolViewProps["name"], string>,
   ComponentProps<typeof MaterialIcons>["name"]
 >;
-type IconSymbolName = keyof typeof MAPPING;
+export type IconSymbolName = keyof typeof MAPPING;
 
 /**
  * Add your SF Symbols to Material Icons mappings here.
@@ -39,6 +39,7 @@ const MAPPING = {
   "doc.text.fill": "description",
   "folder.fill": "folder",
   "creditcard.fill": "credit-card",
+  "heart.fill": "favorite",
   "checkmark": "check",
   "pencil": "edit",
   "xmark": "close",
@@ -82,6 +83,7 @@ const MAPPING = {
   "tray.and.arrow.up.fill": "upload",
   "flashlight.on.fill": "flash-on",
   "person.badge.fill": "badge",
+  "person.text.rectangle.fill": "badge",
   "phone.fill": "phone",
   "map.fill": "map",
   "building.2.fill": "business",
