@@ -14,6 +14,7 @@ import React, { useCallback, useEffect, useState } from "react";
 import {
   ScrollView,
   StatusBar,
+  Switch,
   Text,
   TouchableOpacity,
   View,
@@ -22,7 +23,7 @@ import { SafeAreaView } from "react-native-safe-area-context";
 
 const BASE_SECTIONS: {
   title: string;
-  items: { icon: string; label: string; sub: string; route: string; value?: string }[];
+  items: { icon: string; label: string; sub: string; route: string; value?: string; toggle?: "side_income" }[];
 }[] = [
   {
     title: "Account",
@@ -71,7 +72,18 @@ const BASE_SECTIONS: {
 
 export default function SettingsTabScreen() {
   const router = useRouter();
-  const { user, signOut, isDevUser, hasPaidSubscription, isPromo, refreshPremiumStatus, earningType } = useAuthStore();
+  const { user, signOut, isDevUser, hasPaidSubscription, isPromo, refreshPremiumStatus, earningType, hasSideIncome, setSideIncome } = useAuthStore();
+  const [savingSideIncome, setSavingSideIncome] = useState(false);
+  const toggleSideIncome = async (on: boolean) => {
+    setSavingSideIncome(true);
+    try {
+      await setSideIncome(on);
+    } catch {
+      // Not saved (offline): the switch stays where it was.
+    } finally {
+      setSavingSideIncome(false);
+    }
+  };
   const phase2 = isEnabled("phase2_roles");
   const { setting: homeOfficeSetting, load: loadHomeOffice } = useHomeOfficeStore();
   const [fullName, setFullName] = useState("");
@@ -131,6 +143,16 @@ export default function SettingsTabScreen() {
                 value: EARNING_CHOICES[effectiveEarningType(earningType)].label,
                 route: "/role-change",
               },
+              // B10: employees can add side income (phase2_employee builds).
+              ...(isEmployee && isEnabled("phase2_employee")
+                ? [{
+                    icon: "plus.circle.fill",
+                    label: "I also earn on the side",
+                    sub: "Adds a place for side income and expenses",
+                    route: "",
+                    toggle: "side_income" as const,
+                  }]
+                : []),
             ];
           if (item.route === "/notifications-settings") return [{ ...item, route: "/sars-dates" }];
           if (item.route === "/government-concessions")
@@ -250,9 +272,12 @@ export default function SettingsTabScreen() {
               {section.items.map((item, i) => (
                 <TouchableOpacity
                   key={item.label}
-                  disabled={!item.route}
-                  activeOpacity={item.route ? 0.7 : 1}
-                  onPress={() => item.route ? router.push(item.route as any) : undefined}
+                  disabled={!item.route && !item.toggle}
+                  activeOpacity={item.route || item.toggle ? 0.7 : 1}
+                  onPress={() =>
+                    item.toggle === "side_income"
+                      ? !savingSideIncome && toggleSideIncome(!hasSideIncome)
+                      : item.route ? router.push(item.route as any) : undefined}
                   style={{
                     flexDirection: "row", alignItems: "center",
                     padding: 12, paddingHorizontal: 14,
@@ -282,7 +307,17 @@ export default function SettingsTabScreen() {
                       {item.value}
                     </Text>
                   )}
-                  {item.route && (
+                  {item.toggle === "side_income" && (
+                    <Switch
+                      value={hasSideIncome}
+                      disabled={savingSideIncome}
+                      onValueChange={toggleSideIncome}
+                      trackColor={{ false: colour.border, true: colour.primary }}
+                      thumbColor={colour.white}
+                      accessibilityLabel="I also earn on the side"
+                    />
+                  )}
+                  {!!item.route && (
                     <Text style={{ color: colour.textSub, fontSize: 16 }}>›</Text>
                   )}
                 </TouchableOpacity>

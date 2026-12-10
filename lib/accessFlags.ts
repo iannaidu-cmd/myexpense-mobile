@@ -28,6 +28,7 @@ export type ProfileRow = {
   deletion_requested_at?: string | null;
   work_type?: string | null;
   earning_type?: string | null;
+  has_side_income?: boolean | null;
 };
 
 export type ProfileFlags = {
@@ -58,6 +59,8 @@ export type ProfileFlags = {
   needsProfileSetup: boolean;
   /** How they earn (lib/roles.ts). Derived from work_type when never picked. */
   earningType: EarningType;
+  /** Phase 2 (B10): an employee who also earns on the side. */
+  hasSideIncome: boolean;
 };
 
 /** Profile-derived fields for a signed-out user. */
@@ -76,6 +79,7 @@ export const SIGNED_OUT_FLAGS: ProfileFlags = {
   acceptedOlderTerms: false,
   needsProfileSetup: false,
   earningType: "self_employed",
+  hasSideIncome: false,
 };
 
 export function deriveProfileFlags(data: ProfileRow | null | undefined, nowMs: number = Date.now()): ProfileFlags {
@@ -121,5 +125,6 @@ export function deriveProfileFlags(data: ProfileRow | null | undefined, nowMs: n
     // to Profile setup.
     needsProfileSetup: data ? !data.work_type && !data.earning_type : false,
     earningType: earningTypeOf(data),
+    hasSideIncome: data?.has_side_income === true,
   };
 }

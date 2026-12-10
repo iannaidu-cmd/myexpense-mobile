@@ -121,6 +121,7 @@ interface AuthState {
   needsProfileSetup: boolean;
   /** How they earn: decides Home, the tab bar and SARS dates (lib/roles.ts). */
   earningType: EarningType;
+  hasSideIncome: boolean;
   pendingEmailVerification: string | null;
 
   initialise: () => Promise<void>;
@@ -130,6 +131,9 @@ interface AuthState {
    *  & tear afterwards, since work_type decides it. */
   setEarningType: (t: EarningType) => Promise<void>;
   refreshPremiumStatus: () => Promise<void>;
+  /** B10: "I also earn on the side" on the Me tab. Adds the Side income card,
+   *  the provisional tax dates and the side income in the estimate. */
+  setSideIncome: (on: boolean) => Promise<void>;
   /** Signs in from a session written outside auth-js (app/auth/callback.tsx).
    *  No onAuthStateChange event fires for those, so the profile is loaded here. */
   finishSignIn: (id: string, email: string) => Promise<void>;
@@ -219,7 +223,7 @@ async function fetchPremiumStatus(userId: string): Promise<Partial<ProfileFlags>
   const { data } = await supabase
     .from("profiles")
     .select(
-      "is_dev_user, subscription, terms_accepted_at, terms_version, promo_expires_at, billing_issue_detected_at, deletion_requested_at, work_type, earning_type"
+      "is_dev_user, subscription, terms_accepted_at, terms_version, promo_expires_at, billing_issue_detected_at, deletion_requested_at, work_type, earning_type, has_side_income"
     )
     .eq("id", userId)
     .single();
@@ -238,6 +242,7 @@ async function fetchPremiumStatus(userId: string): Promise<Partial<ProfileFlags>
     const remembered = await AsyncStorage.getItem(earningCacheKey(userId)).catch(() => null);
     if (isEarningType(remembered)) flags.earningType = remembered;
     else delete flags.earningType;
+    delete flags.hasSideIncome; // keep what is shown
   } else if ((row.earning_type || row.work_type) && flags.earningType) {
     AsyncStorage.setItem(earningCacheKey(userId), flags.earningType).catch(() => {});
   }
@@ -378,6 +383,13 @@ export const useAuthStore = create<AuthState>((set, get) => ({
     if (!user) return;
     const flags = await fetchPremiumStatus(user.id);
     set(flags);
+  },
+
+  setSideIncome: async (on) => {
+    const { user } = get();
+    if (!user) return;
+    await profileService.updateProfile(user.id, { has_side_income: on });
+    set({ hasSideIncome: on });
   },
 
   // Google and email-link sign-ins write the session straight to storage, so

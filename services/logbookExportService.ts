@@ -187,7 +187,33 @@ function buildCSV(lb: Logbook): string {
   return lines.join("\n");
 }
 
+/**
+ * The logbook as a part of another PDF (the employee tax pack, B8): its styles
+ * scoped to a .logbook wrapper so they don't restyle the rest of the page.
+ * Null when no trips were logged for the year.
+ */
+async function logbookPart(userId: string, taxYear: string): Promise<{ css: string; body: string } | null> {
+  const lb = await buildLogbook(userId, taxYear);
+  if (!lb.sections.some((s) => s.trips.length > 0)) return null;
+  const html = buildHTML(lb);
+  const css = (html.match(/<style>([\s\S]*?)<\/style>/)?.[1] ?? "").replace(
+    /([^{}]+)\{/g,
+    (_m, sel: string) =>
+      sel
+        .split(",")
+        .map((x) => {
+          const t = x.trim();
+          return t === "body" ? ".logbook" : `.logbook ${t}`;
+        })
+        .join(", ") + " {",
+  );
+  const body = html.match(/<body>([\s\S]*?)<\/body>/)?.[1] ?? "";
+  return { css, body: `<div class="logbook">${body}</div>` };
+}
+
 export const logbookExportService = {
+  logbookPart,
+
   exportPDF: async (userId: string, taxYear: string): Promise<void> => {
     const lb = await buildLogbook(userId, taxYear);
     const { uri } = await Print.printToFileAsync({ html: buildHTML(lb), base64: false });

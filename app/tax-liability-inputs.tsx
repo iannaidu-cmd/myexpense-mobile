@@ -13,7 +13,7 @@ import { taxLiabilityService } from "@/services/taxLiabilityService";
 import { useAuthStore } from "@/stores/authStore";
 import { useExpenseStore } from "@/stores/expenseStore";
 import { irp5TotalPAYE, useIRP5Store } from "@/stores/irp5Store";
-import { employeeEstimateAdjustments } from "@/services/travelClaimService";
+import { deductionsFor, employeeEstimateAdjustments } from "@/services/travelClaimService";
 import { colour, radius, space, typography } from "@/tokens";
 import { useFocusEffect, useRouter } from "expo-router";
 import React, { useCallback, useEffect, useRef, useState } from "react";
@@ -339,7 +339,7 @@ export default function TaxLiabilityInputsScreen() {
       const adj = await employeeEstimateAdjustments(user.id, activeTaxYear, parseFloat(paidNorm), savedRow);
       const businessTaxableIncome = Math.max(
         0,
-        incomeTotals.totalIncome - expenseTotals.totalDeductions - adj.travelClaim - adj.foreignExempt,
+        incomeTotals.totalIncome - deductionsFor(expenseTotals, adj) - adj.travelClaim - adj.foreignExempt,
       );
 
       const [primaryLumpSum, ...additionalLumpSumEntries] = normalisedLumpSumEntries;

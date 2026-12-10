@@ -115,12 +115,12 @@ function SectionTitle({ children }: { children: string }) {
 }
 
 export default function SarsDatesScreen() {
-  const { user, earningType } = useAuthStore();
+  const { user, earningType, hasSideIncome } = useAuthStore();
   const role = effectiveEarningType(earningType);
   const [fullName, setFullName] = useState("");
   const [remind, setRemind] = useState(true);
 
-  const dates = useMemo(() => sarsDatesFor({ earningType: role }), [role]);
+  const dates = useMemo(() => sarsDatesFor({ earningType: role, hasSideIncome }), [role, hasSideIncome]);
 
   useEffect(() => {
     getNotificationPrefs().then((p) => setRemind(p.sarsDeadlines));

@@ -4,7 +4,7 @@ import { calculateTaxLiability, type TaxLiabilityInput } from "@/lib/taxLiabilit
 import { expenseService } from "@/services/expenseService";
 import { incomeService } from "@/services/incomeService";
 import { profileService } from "@/services/profileService";
-import { employeeEstimateAdjustments, type EmployeeAdjustments } from "@/services/travelClaimService";
+import { deductionsFor, employeeEstimateAdjustments, type EmployeeAdjustments } from "@/services/travelClaimService";
 import type { NewTaxLiabilityEstimate, TaxLiabilityEstimate } from "@/types/database";
 
 export interface RecalculateEstimateInputs extends NewTaxLiabilityEstimate {
@@ -133,7 +133,7 @@ export const taxLiabilityService = {
     const adj = await employeeEstimateAdjustments(userId, taxYear, existing.tax_already_paid, existing);
     const businessTaxableIncome = Math.max(
       0,
-      incomeTotals.totalIncome - expenseTotals.totalDeductions - adj.travelClaim - adj.foreignExempt,
+      incomeTotals.totalIncome - deductionsFor(expenseTotals, adj) - adj.travelClaim - adj.foreignExempt,
     );
     const taxAlreadyPaid = adj.taxAlreadyPaid;
 

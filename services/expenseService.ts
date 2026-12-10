@@ -51,6 +51,10 @@ export interface ExpenseTotals {
   totalExpenses: number;
   totalDeductions: number;
   receiptCount: number;
+  /** The home office part of totalDeductions (logged home office costs plus
+   *  the setup claim). Phase 2 employees without side income may claim only
+   *  this, as SARS allows employees few other deductions. */
+  homeOfficeDeductions?: number;
 }
 
 export const expenseService = {
@@ -208,6 +212,10 @@ export const expenseService = {
             return sum + deductibleBase(withLogbookShare(e, logbook), vatRegistered) * cap;
           }, 0) + setupClaim,
       receiptCount: expenses.length,
+      homeOfficeDeductions:
+        expenses
+          .filter(isLoggedHomeOffice)
+          .reduce((sum, e) => sum + deductibleBase(e, vatRegistered) * (CATEGORY_PARTIAL_CAPS[e.category] ?? 1), 0) + setupClaim,
     };
     setCached(key, result);
     return result;

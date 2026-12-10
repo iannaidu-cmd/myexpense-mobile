@@ -1,4 +1,6 @@
 import { AnnouncementModal } from "@/components/AnnouncementModal";
+import { ConfirmModal } from "@/components/ConfirmModal";
+import { showNotice } from "@/components/NoticeHost";
 import MXLogo from "@/components/MXLogo";
 import { HomeTile } from "@/components/HomeTile";
 import { NextSarsDateCard } from "@/components/NextSarsDateCard";
@@ -17,7 +19,7 @@ import { useExpenseStore } from "@/stores/expenseStore";
 import { irp5TotalPAYE, useIRP5Store } from "@/stores/irp5Store";
 import { useTravelCheckStore } from "@/stores/travelCheckStore";
 import { answeredFor, canClaimTravel, type TravelClaim } from "@/lib/travelCheck";
-import { loadTravelClaim } from "@/services/travelClaimService";
+import { loadTravelClaim, sideIncomeTotals } from "@/services/travelClaimService";
 import { isEnabled } from "@/lib/featureFlags";
 import { effectiveEarningType, heroPaletteFor } from "@/lib/roles";
 import { sarsDatesFor, type SarsDate } from "@/lib/sarsDates";
@@ -181,8 +183,11 @@ function PeriodCard({ rows }: { rows: { label: string; value: string }[] }) {
 // Employee Home cards (prototype B3). Before the first IRP5 of the tax year
 // the person is asked for it, because the estimate is built from it.
 function EmployeeCards({
-  irp5Count, onIRP5s, onAddIRP5, onDeductions, travel, onTravelCheck, onTravelClaim,
+  irp5Count, onIRP5s, onAddIRP5, onDeductions, travel, onTravelCheck, onTravelClaim, sideIncome, onSideIncome,
 }: {
+  /** B10: income and expenses on the side, when "I also earn on the side" is on. */
+  sideIncome: { income: number; expenses: number } | null;
+  onSideIncome: () => void;
   irp5Count: number;
   onIRP5s: () => void;
   onAddIRP5: () => void;
@@ -248,6 +253,16 @@ function EmployeeCards({
           </TouchableOpacity>
         </View>
       )}
+      {sideIncome && (
+        <HomeTile
+          icon="arrow.down.left"
+          tone="primary"
+          title="Side income"
+          subtitle={`Income ${randText(sideIncome.income)} · Expenses ${randText(sideIncome.expenses)}`}
+          value={randText(sideIncome.income - sideIncome.expenses)}
+          onPress={onSideIncome}
+        />
+      )}
       <HomeTile
         icon="heart.fill"
         tone="teal"
@@ -267,9 +282,11 @@ function EmployeeCards({
   );
 }
 
+const randText = (n: number) => `${n < 0 ? "-" : ""}R ${Math.round(Math.abs(n)).toLocaleString("en-ZA")}`;
+
 export default function HomeScreen() {
   const router = useRouter();
-  const { user, billingIssueDetectedAt, earningType } = useAuthStore();
+  const { user, billingIssueDetectedAt, earningType, hasSideIncome, setSideIncome } = useAuthStore();
   const { activeTaxYear } = useExpenseStore();
   // Phase 2 (brief 5.2): the hero and its two figures depend on how the
   // person earns. With the flag off, Home is exactly the live one.
@@ -296,6 +313,30 @@ export default function HomeScreen() {
       : canClaimTravel(travelAnswers, activeTaxYear)
         ? ({ kind: "claim", amount: travelClaimFig?.claim ?? null, workKm: travelClaimFig?.workKm ?? 0 } as const)
         : null;
+  // B10: side income for an employee. Add income asks what kind it is while
+  // side income is off; choosing side income switches it on.
+  const sideIncomeOn = employeeScreens && hasSideIncome;
+  const [sideIncome, setSideIncomeFig] = useState<{ income: number; expenses: number } | null>(null);
+  const [askIncomeKind, setAskIncomeKind] = useState(false);
+  const onAddIncome = () => {
+    if (employeeScreens && !hasSideIncome) setAskIncomeKind(true);
+    else router.push("/add-income" as any);
+  };
+  const chooseSideIncome = async () => {
+    setAskIncomeKind(false);
+    try {
+      await setSideIncome(true);
+    } catch {
+      showNotice({ title: "Couldn't switch on side income", message: "Please check your internet connection and try again." });
+      return;
+    }
+    router.push("/add-income" as any);
+    showNotice({
+      title: "Side income is on",
+      message: "Your SARS dates now include provisional tax.",
+      tone: "success",
+    });
+  };
   // F14: the next SARS date, while "Remind me 7 days before" is on.
   const [sarsDates, setSarsDates] = useState<SarsDate[]>([]);
 
@@ -364,7 +405,7 @@ export default function HomeScreen() {
       if (profile?.full_name) setFirstName(profile.full_name.split(" ")[0]);
       if (phase2) {
         const prefs = await getNotificationPrefs();
-        const dates = prefs.sarsDeadlines ? sarsDatesFor({ earningType: role }) : [];
+        const dates = prefs.sarsDeadlines ? sarsDatesFor({ earningType: role, hasSideIncome }) : [];
         setSarsDates(dates);
         scheduleSarsDateReminders(dates);
       }
@@ -375,6 +416,11 @@ export default function HomeScreen() {
             .then(() => loadTravelClaim(user.id, activeTaxYear))
             .then(setTravelClaimFig)
             .catch(() => {});
+          if (sideIncomeOn) {
+            sideIncomeTotals(user.id, activeTaxYear).then(setSideIncomeFig).catch(() => {});
+          } else {
+            setSideIncomeFig(null);
+          }
         }
         incomeService
           .getIncome(user.id, activeTaxYear)
@@ -404,7 +450,7 @@ export default function HomeScreen() {
       setRefreshing(false);
       isFetching.current = false;
     }
-  }, [user?.id, activeTaxYear, phase2, role, isEmployee, loadIRP5, employeeScreens, loadTravelAnswers]);
+  }, [user?.id, activeTaxYear, phase2, role, isEmployee, loadIRP5, employeeScreens, loadTravelAnswers, sideIncomeOn, hasSideIncome]);
 
   // Fire when auth initialises (user changes null → User)
   // Runs on first focus (mount) and again whenever loadData changes while
@@ -775,7 +821,7 @@ export default function HomeScreen() {
             {/* ── Shortcut row ── */}
             <View style={{ flexDirection: "row", gap: 10, marginBottom: 10 }}>
               <TouchableOpacity
-                onPress={() => router.push("/add-income" as any)}
+                onPress={onAddIncome}
                 style={{
                   flex: 1, backgroundColor: colour.white, borderRadius: radius.md,
                   padding: 12, paddingHorizontal: 14, borderWidth: 1, borderColor: colour.borderLight,
@@ -878,6 +924,8 @@ export default function HomeScreen() {
                 travel={travelCard}
                 onTravelCheck={() => router.push("/travel-check" as any)}
                 onTravelClaim={() => router.push("/travel-claim" as any)}
+                sideIncome={sideIncomeOn ? sideIncome : null}
+                onSideIncome={() => router.push("/income-history" as any)}
               />
             ) : (<>
 
@@ -1004,6 +1052,21 @@ export default function HomeScreen() {
           </>
         )}
       </ScrollView>
+
+      <ConfirmModal
+        visible={askIncomeKind}
+        icon="arrow.down.left"
+        title="What kind of income is it?"
+        message="Your salary comes on your IRP5. Money you earn outside your job, like freelance work or rent, is side income."
+        confirmLabel="Side income"
+        cancelLabel="Salary on my IRP5"
+        onConfirm={chooseSideIncome}
+        onCancel={() => {
+          setAskIncomeKind(false);
+          router.push("/add-irp5-income" as any);
+        }}
+        onDismiss={() => setAskIncomeKind(false)}
+      />
 
       {duePopup && (() => {
         const content = getPopupContent(duePopup, billingIssueDetectedAt, incomeVatCheckCount);

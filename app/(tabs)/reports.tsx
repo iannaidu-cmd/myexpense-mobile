@@ -11,6 +11,9 @@ import { claimableInputVat, incomeExVat } from "@/lib/vat";
 import { profileService } from "@/services/profileService";
 import { taxLiabilityService } from "@/services/taxLiabilityService";
 import { useAuthStore } from "@/stores/authStore";
+import { EmployeeTaxPack } from "@/components/EmployeeTaxPack";
+import { isEnabled } from "@/lib/featureFlags";
+import { effectiveEarningType } from "@/lib/roles";
 import { useExpenseStore } from "@/stores/expenseStore";
 import type { TaxLiabilityEstimate } from "@/types/database";
 import { colour, radius, space } from "@/tokens";
@@ -226,7 +229,16 @@ function StackedBarChart({
 
 type MonthRow = { label: string; monthStr: string; income: number; expense: number };
 
-export default function ReportsTabScreen() {
+// Phase 2 (B8): an employee's Reports tab is their tax pack. Everyone else,
+// and every build without phase2_employee, gets the report below unchanged.
+export default function ReportsTab() {
+  const earningType = useAuthStore((s) => s.earningType);
+  const employeePack =
+    isEnabled("phase2_employee") && effectiveEarningType(earningType) === "employee";
+  return employeePack ? <EmployeeTaxPack /> : <ReportsTabScreen />;
+}
+
+function ReportsTabScreen() {
   const router = useRouter();
   const { user } = useAuthStore();
   const { activeTaxYear } = useExpenseStore();

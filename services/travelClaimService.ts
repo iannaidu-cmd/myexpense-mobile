@@ -8,7 +8,9 @@
 import { isEnabled } from "@/lib/featureFlags";
 import { earningTypeOf } from "@/lib/roles";
 import { canClaimTravel, travelClaim, type TravelAnswers, type TravelClaim } from "@/lib/travelCheck";
-import { expenseService } from "@/services/expenseService";
+import { expenseService, type ExpenseTotals } from "@/services/expenseService";
+import { incomeService } from "@/services/incomeService";
+import { incomeExVat } from "@/lib/vat";
 import { irp5Service } from "@/services/irp5Service";
 import { profileService } from "@/services/profileService";
 import { foreignEmploymentExemption } from "@/lib/workingAbroad";
@@ -73,6 +75,32 @@ export interface EmployeeAdjustments {
   retirementFromWork: number;
   /** Foreign employment income that may be tax-free (B7b, s10(1)(o)(ii)). */
   foreignExempt: number;
+  /** An employee without side income: of their logged expenses only the home
+   *  office counts (SARS allows employees few deductions; the car goes
+   *  through the travel claim). False for everyone else. */
+  homeOfficeOnly: boolean;
+}
+
+/** The expenses that come off taxable income, after the employee rule above. */
+export function deductionsFor(totals: ExpenseTotals, adj: Pick<EmployeeAdjustments, "homeOfficeOnly">): number {
+  return adj.homeOfficeOnly ? totals.homeOfficeDeductions ?? 0 : totals.totalDeductions;
+}
+
+/** B10: side income for an employee, i.e. income not from an IRP5, and the
+ *  expenses that go with it (everything claimable except the home office). */
+export async function sideIncomeTotals(userId: string, taxYear: string): Promise<{ income: number; expenses: number }> {
+  const [incomeRows, totals] = await Promise.all([
+    incomeService.getIncome(userId, taxYear),
+    expenseService.getTotals(userId, taxYear),
+  ]);
+  // IRP5 salary is saved as income with category "IRP5" (add-irp5-income.tsx).
+  const income = incomeRows
+    .filter((r) => r.category !== "IRP5")
+    .reduce((t, r) => t + incomeExVat(r), 0);
+  return {
+    income: Math.round(income * 100) / 100,
+    expenses: Math.round((totals.totalDeductions - (totals.homeOfficeDeductions ?? 0)) * 100) / 100,
+  };
 }
 
 /**
@@ -92,6 +120,7 @@ export async function employeeEstimateAdjustments(
     paye: 0,
     retirementFromWork: 0,
     foreignExempt: 0,
+    homeOfficeOnly: false,
   };
   if (!isEnabled("phase2_employee")) return none;
   const profile = await profileService.getProfile(userId);
@@ -113,5 +142,6 @@ export async function employeeEstimateAdjustments(
     paye,
     retirementFromWork,
     foreignExempt,
+    homeOfficeOnly: !profile?.has_side_income,
   };
 }
