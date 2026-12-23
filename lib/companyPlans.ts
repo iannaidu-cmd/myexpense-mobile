@@ -12,7 +12,15 @@
 //                 custom package ids:  starter_monthly, starter_annual,
 //                 growth_monthly, growth_annual, plus_monthly, plus_annual
 //   Entitlements  company_starter, company_growth, company_plus
-//                 (each product unlocks its own tier's entitlement)
+//                 (each product unlocks its own tier's entitlement; never
+//                 attach a company product to the personal "pro" entitlement)
+//   Store ids     every company product id starts with "company_":
+//                 App Store  company_starter_monthly ... company_plus_annual,
+//                            in their own subscription group (not Pro's)
+//                 Play       subscriptions company_starter, company_growth,
+//                            company_plus, base plans "monthly" and "annual"
+//                 The RevenueCat webhook ignores "company_" products so a
+//                 company plan never changes the person's own Pro.
 // ─────────────────────────────────────────────────────────────────────────────
 
 import type { CustomerInfo, PurchasesOffering, PurchasesPackage } from "react-native-purchases";

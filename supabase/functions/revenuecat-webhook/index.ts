@@ -36,6 +36,9 @@ const ACTIVE_EVENT_TYPES = new Set([
   "NON_RENEWING_PURCHASE",
 ]);
 
+// Store product ids for company plans start with this (see lib/companyPlans.ts).
+const COMPANY_PRODUCT_PREFIX = "company_";
+
 // How long a refunded user keeps Pro after the refund.
 const REFUND_ACCESS_MS = 7 * 24 * 60 * 60 * 1000;
 
@@ -68,6 +71,19 @@ Deno.serve(
       if (!type || !appUserId) {
         return new Response(JSON.stringify({ error: "Missing event.type or event.app_user_id" }), {
           status: 400,
+          headers: { ...corsHeaders, "Content-Type": "application/json" },
+        });
+      }
+
+      // Company plans (Phase 2) are a separate subscription from personal
+      // Pro: buying, cancelling or ending one must never change the person's
+      // own Pro. Every company store product id starts with "company_" (on
+      // Play the id arrives as "company_starter:monthly"). Until company
+      // plans have their own server sync, their events are acknowledged and
+      // otherwise ignored.
+      const isCompanyProduct = (id: unknown) => typeof id === "string" && id.startsWith(COMPANY_PRODUCT_PREFIX);
+      if (isCompanyProduct(event.product_id) || isCompanyProduct(event.new_product_id)) {
+        return new Response(JSON.stringify({ received: true, type, ignored: "company_plan" }), {
           headers: { ...corsHeaders, "Content-Type": "application/json" },
         });
       }
