@@ -20,10 +20,13 @@ import {
   View,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
+import { useActiveCompany } from "@/stores/companyStore";
+
+type MeItem = { icon: string; label: string; sub: string; route: string; value?: string; toggle?: "side_income" };
 
 const BASE_SECTIONS: {
   title: string;
-  items: { icon: string; label: string; sub: string; route: string; value?: string; toggle?: "side_income" }[];
+  items: MeItem[];
 }[] = [
   {
     title: "Account",
@@ -127,6 +130,14 @@ export default function SettingsTabScreen() {
   // import, home office setup), as in the prototype's employee Me tab. Their
   // records stay; switching back to Self-employed brings the rows back.
   const isEmployee = phase2 && effectiveEarningType(earningType) === "employee";
+  // C7, C9: an employer with a company open gets its details and plans.
+  const company = useActiveCompany();
+  const companyRows: MeItem[] = company && effectiveEarningType(earningType) === "employer"
+    ? [
+        { icon: "building.2.fill", label: "Company details", sub: company.name, route: "/company-details" },
+        { icon: "crown.fill", label: "Business plans", sub: "Starter, Growth and Plus", route: "/company-plans" },
+      ]
+    : [];
   const BUSINESS_ROUTES = ["/vat-summary", "/bank-accounts", "/bank-import", "/home-office-setup"];
   const sections = phase2
     ? BASE_SECTIONS.map((section) => ({
@@ -143,6 +154,7 @@ export default function SettingsTabScreen() {
                 value: EARNING_CHOICES[effectiveEarningType(earningType)].label,
                 route: "/role-change",
               },
+              ...companyRows,
               // B10: employees can add side income (phase2_employee builds).
               ...(isEmployee && isEnabled("phase2_employee")
                 ? [{

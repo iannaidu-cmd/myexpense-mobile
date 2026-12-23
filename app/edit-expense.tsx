@@ -2,7 +2,8 @@ import { showNotice } from "@/components/NoticeHost";
 import { MXHeader } from "@/components/MXHeader";
 import { MXTabBar } from "@/components/MXTabBar";
 import { SuccessModal } from "@/components/SuccessModal";
-import { CATEGORIES } from "@/constants/categories";
+import { CATEGORIES , categoriesForWorkspace } from "@/constants/categories";
+import { getActiveCompanyId } from "@/lib/workspace";
 import { displayDateToISO, formatDateInputDDMMYYYY, isoToDisplayDate } from "@/lib/dateInput";
 import {
   validateAmount,
@@ -40,7 +41,7 @@ import { safeBack } from "@/lib/navigation";
 // receipt-review, and category-breakdown so a saved expense's category always
 // resolves to the same picker entry (this list used to be a wholly separate,
 // hand-written set of names that shared none with the canonical list).
-const ITR12_CATEGORIES = CATEGORIES.map((c) => ({
+const ITR12_CATEGORIES_FOR = (companyOpen: boolean) => categoriesForWorkspace(companyOpen).map((c) => ({
   name: c.label,
   section: c.code,
   deductible: c.deductible,
@@ -50,6 +51,8 @@ const ITR12_CATEGORIES = CATEGORIES.map((c) => ({
 const isPhoneCategory = (c: string | null | undefined) => c === "Telephone & Internet" || c === "Telephone & Cell";
 
 export default function EditExpenseScreen() {
+  // C11: the company list while a company is open.
+  const ITR12_CATEGORIES = ITR12_CATEGORIES_FOR(!!getActiveCompanyId());
   const router = useRouter();
   const { id } = useLocalSearchParams<{ id: string }>();
 

@@ -5,11 +5,14 @@ import type { TaxSummary } from '@/types/database';
 import { expenseService } from './expenseService';
 import { incomeService } from './incomeService';
 import { profileService } from './profileService';
+import { getActiveCompanyId, workspaceOp, workspaceValue } from "@/lib/workspace";
 
 export const taxService = {
 
   // ── Get tax summary for a user + tax year ────────────────────────────────
   getTaxSummary: async (userId: string, taxYear: string): Promise<TaxSummary | null> => {
+    // The saved row is the personal one; a company is always worked out fresh.
+    if (getActiveCompanyId()) return null;
     const { data, error } = await supabase
       .from('tax_summary')
       .select('*')
@@ -42,7 +45,7 @@ export const taxService = {
     const { data: expensesWithReceipts } = await allRows(supabase
       .from('expenses')
       .select('id, receipt_url')
-      .eq('user_id', userId).is('company_id', null)
+      .eq('user_id', userId).filter('company_id', workspaceOp(), workspaceValue())
       .eq('tax_year', taxYear));
 
     const allExpenses = expensesWithReceipts ?? [];
@@ -62,6 +65,11 @@ export const taxService = {
       category_breakdown: categoryBreakdown,
       last_calculated_at: new Date().toISOString(),
     };
+
+    // tax_summary is one row per person and year. In a company workspace the
+    // figures are the company's, so they are returned but never saved over
+    // the personal row.
+    if (getActiveCompanyId()) return { ...summary, id: "" } as unknown as TaxSummary;
 
     const { data, error } = await supabase
       .from('tax_summary')

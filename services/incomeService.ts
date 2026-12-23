@@ -2,6 +2,7 @@ import { getCached, invalidatePrefix, setCached } from '@/lib/queryCache';
 import { supabase } from '@/lib/supabase';
 import { allRows } from '@/lib/allRows';
 import { incomeExVat, incomeVat } from '@/lib/vat';
+import { workspaceCompanyId, workspaceOp, workspaceValue } from "@/lib/workspace";
 
 // ─── Income Service ───────────────────────────────────────────────────────────
 // All Supabase database operations for income.
@@ -52,7 +53,7 @@ export const incomeService = {
     const cached = getCached<IncomeEntry[]>(key);
     if (cached) return cached;
 
-    let query = supabase.from('income').select('*').eq('user_id', userId).is('company_id', null);
+    let query = supabase.from('income').select('*').eq('user_id', userId).filter('company_id', workspaceOp(), workspaceValue());
     if (taxYear) query = query.eq('tax_year', taxYear);
     const { data, error } = await allRows(query.order('date', { ascending: false }));
 
@@ -68,7 +69,7 @@ export const incomeService = {
     const cached = getCached<IncomeEntry[]>(key);
     if (cached) return cached;
 
-    let query = supabase.from('income').select('*').eq('user_id', userId).is('company_id', null);
+    let query = supabase.from('income').select('*').eq('user_id', userId).filter('company_id', workspaceOp(), workspaceValue());
     if (taxYear) query = query.eq('tax_year', taxYear);
     const { data, error } = await query.order('date', { ascending: false }).limit(limit);
 
@@ -84,7 +85,7 @@ export const incomeService = {
     const cached = getCached<IncomeTotals>(key);
     if (cached) return cached;
 
-    let query = supabase.from('income').select('amount, vat_amount').eq('user_id', userId).is('company_id', null);
+    let query = supabase.from('income').select('amount, vat_amount').eq('user_id', userId).filter('company_id', workspaceOp(), workspaceValue());
     if (taxYear) query = query.eq('tax_year', taxYear);
     const { data, error } = await allRows(query);
 
@@ -113,6 +114,7 @@ export const incomeService = {
         date: income.date,
         tax_year: income.tax_year,
         vat_amount: income.vat_amount ?? 0,
+        company_id: workspaceCompanyId(),
       })
       .select()
       .single();
@@ -172,7 +174,7 @@ export const incomeService = {
     const cached = getCached<Record<string, number>>(key);
     if (cached) return cached;
 
-    let query = supabase.from('income').select('source, amount, vat_amount').eq('user_id', userId).is('company_id', null);
+    let query = supabase.from('income').select('source, amount, vat_amount').eq('user_id', userId).filter('company_id', workspaceOp(), workspaceValue());
     if (taxYear) query = query.eq('tax_year', taxYear);
     const { data, error } = await allRows(query);
 

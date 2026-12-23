@@ -9,7 +9,8 @@ import { MXHeader } from "@/components/MXHeader";
 import { MXTabBar } from "@/components/MXTabBar";
 import { SuccessModal } from "@/components/SuccessModal";
 import { IconSymbol } from "@/components/ui/icon-symbol";
-import { CATEGORIES } from "@/constants/categories";
+import { CATEGORIES , categoriesForWorkspace } from "@/constants/categories";
+import { getActiveCompanyId } from "@/lib/workspace";
 import { FREE_USE_LIMIT, FREE_USES_DONE_MESSAGE, FREE_USES_DONE_TITLE } from "@/constants/freeTier";
 import { countFreeUses } from "@/services/freeUsageService";
 import { expenseService } from "@/services/expenseService";
@@ -121,7 +122,7 @@ function UnderlineInput({
 }
 
 // Derived from shared canonical list — names must match category-breakdown and receipt-review.
-const ITR12_CATEGORIES = CATEGORIES.map((c) => ({
+const ITR12_CATEGORIES_FOR = (companyOpen: boolean) => categoriesForWorkspace(companyOpen).map((c) => ({
   label: c.label,
   icon: c.icon,
   code: c.code,
@@ -129,6 +130,8 @@ const ITR12_CATEGORIES = CATEGORIES.map((c) => ({
 }));
 
 export default function AddExpenseScreen() {
+  // C11: the company list while a company is open.
+  const ITR12_CATEGORIES = ITR12_CATEGORIES_FOR(!!getActiveCompanyId());
   const router = useRouter();
   const { user, isPremium } = useAuthStore();
   const { activeTaxYear } = useExpenseStore();

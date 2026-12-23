@@ -12,6 +12,7 @@ import * as Application from "expo-application";
 import { Platform } from "react-native";
 import { getBiometricSession, isBiometricEnabled, saveBiometricSession } from "@/services/biometricService";
 import * as Sentry from "@sentry/react-native";
+import { setActiveCompanyId } from "@/lib/workspace";
 
 // @supabase/supabase-js derives the storage key from the project URL:
 // sb-{project-ref}-auth-token  →  sb-{project-ref}-auth-token-code-verifier
@@ -538,6 +539,8 @@ export const useAuthStore = create<AuthState>((set, get) => ({
   // ── Sign Out ──────────────────────────────────────────────────────────────
   signOut: async () => {
     _memPkceVerifier = null;
+    // Back to the personal workspace so the next person never opens a company.
+    setActiveCompanyId(null);
     // With Face ID / fingerprint sign-in on, the keychain holds this session so
     // "Sign in with Face ID" can restore it. supabase.auth.signOut() revokes it
     // on the server, which made every Face ID sign-in after signing out fail.

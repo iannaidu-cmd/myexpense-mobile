@@ -92,7 +92,8 @@ function ConfirmDetailsScreen() {
         useVehicleStore.getState().syncWearAndTear(user.id, useExpenseStore.getState().activeTaxYear);
       }
       useAuthStore.setState({ needsProfileSetup: false });
-      router.replace("/(tabs)");
+      // Employers go on to set up their company (brief section 8).
+      router.replace((choice === "employer" && isEnabled("phase2_company") ? "/company-setup" : "/(tabs)") as any);
     } catch {
       showNotice({ title: "Couldn't save your details", message: "Please check your internet connection and try again." });
     } finally {
