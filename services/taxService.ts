@@ -42,7 +42,7 @@ export const taxService = {
     const { data: expensesWithReceipts } = await allRows(supabase
       .from('expenses')
       .select('id, receipt_url')
-      .eq('user_id', userId)
+      .eq('user_id', userId).is('company_id', null)
       .eq('tax_year', taxYear));
 
     const allExpenses = expensesWithReceipts ?? [];
