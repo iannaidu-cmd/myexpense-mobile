@@ -17,8 +17,10 @@ import { KeyboardAvoidingView, Platform, ScrollView, StatusBar, Switch, Text, To
 import { SafeAreaView } from "react-native-safe-area-context";
 
 // The turnover tax switch arrives with the turnover tax check (C4, part 5),
-// once the turnover tax table is checked against SARS. Until then a company
-// is always on income tax, so the Home estimate is never on the wrong basis.
+// which also switches the Home estimate to turnover tax. The table itself is
+// checked against SARS (lib/taxRules.ts TURNOVER_TAX_BRACKETS). Until C4 a
+// company is always on income tax, so the Home estimate is never on the
+// wrong basis.
 const TURNOVER_TAX_READY = false;
 
 function Fact({ label, value, last }: { label: string; value: string; last?: boolean }) {

@@ -12,7 +12,13 @@
 // million test is answered from the company's own income records, never asked.
 // ─────────────────────────────────────────────────────────────────────────────
 
-import { computeGrossTax, SBC_BRACKETS, SBC_TURNOVER_LIMIT } from "@/lib/taxRules";
+import {
+  computeGrossTax,
+  SBC_BRACKETS,
+  SBC_TURNOVER_LIMIT,
+  TURNOVER_TAX_BRACKETS,
+  TURNOVER_TAX_LIMIT,
+} from "@/lib/taxRules";
 
 /** Standard company income tax rate, years of assessment ending on or after
  *  31 March 2023. Source: SARS, Rates of tax for companies. Checked 10 Dec 2026. */
@@ -86,4 +92,14 @@ export function isCompanyTaxNumber(v: string): boolean {
 /** VAT numbers are 10 digits starting with 4. */
 export function isVatNumber(v: string): boolean {
   return /^4\d{9}$/.test(v.replace(/\s/g, ""));
+}
+
+/** Turnover tax on a year's taxable turnover (excluding VAT), on SARS's
+ *  table in lib/taxRules.ts. Null when turnover is over the R2.3 million
+ *  qualifying limit, where turnover tax isn't open to the business. For the
+ *  C4 turnover tax check (Phase 5); nothing on screen uses it yet. */
+export function turnoverTaxEstimate(turnover: number): number | null {
+  const t = Math.max(turnover, 0);
+  if (t > TURNOVER_TAX_LIMIT) return null;
+  return computeGrossTax(t, TURNOVER_TAX_BRACKETS);
 }

@@ -246,6 +246,22 @@ export const SBC_BRACKETS = [
   { limit: Infinity, rate: 0.27, base: 57_470 },
 ];
 
+// Turnover tax (micro businesses) — 2027 year of assessment (1 Mar 2026 to
+// 28 Feb 2027), per the 2026 Budget: tax-free amount raised from R335,000 to
+// R600,000 and the qualifying turnover from R1 million to R2.3 million,
+// effective 1 April 2026 for companies. Verified against
+// sars.gov.za/tax-rates/turnover-tax and sars.gov.za/types-of-tax/turnover-tax
+// on 23 Dec 2026. Re-verify after each Budget Speech.
+export const TURNOVER_TAX_LIMIT = 2_300_000; // qualifying turnover up to R2.3M
+export const TURNOVER_TAX_BRACKETS: TaxBracket[] = [
+  { limit: 600_000,   rate: 0,    base: 0      },
+  { limit: 950_000,   rate: 0.01, base: 0      },
+  { limit: 1_400_000, rate: 0.02, base: 3_500  },
+  { limit: Infinity,  rate: 0.03, base: 12_500 },
+];
+export const TURNOVER_TAX_SOURCE = "SARS turnover tax rates, 2027 tax year";
+export const TURNOVER_TAX_CHECKED = "23 Dec 2026";
+
 // S10(1)(o) foreign income exemption — verified unchanged for 2026/27
 // against multiple sources 24 Aug 2026.
 export const FOREIGN_INCOME_EXEMPTION = 1_250_000; // first R1.25M exempt for qualifying employees

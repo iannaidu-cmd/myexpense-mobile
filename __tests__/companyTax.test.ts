@@ -5,6 +5,7 @@ import {
   isCompanyTaxNumber,
   isVatNumber,
   sbcResult,
+  turnoverTaxEstimate,
 } from "@/lib/companyTax";
 import { companyPlanFrom, findPackage, planForStaffBand, planIncludes } from "@/lib/companyPlans";
 import { SBC_BRACKETS, computeGrossTax } from "@/lib/taxRules";
@@ -81,5 +82,25 @@ describe("company plans", () => {
     expect(findPackage(offering, "growth", "annual")).toEqual({ identifier: "growth_annual" });
     expect(findPackage(offering, "growth", "monthly")).toBeNull();
     expect(findPackage(null, "growth", "annual")).toBeNull();
+  });
+});
+
+describe("turnoverTaxEstimate (SARS 2027 table)", () => {
+  it("is nil up to R600 000", () => {
+    expect(turnoverTaxEstimate(0)).toBe(0);
+    expect(turnoverTaxEstimate(600_000)).toBe(0);
+  });
+  it("is 1% above R600 000 up to R950 000", () => {
+    expect(turnoverTaxEstimate(800_000)).toBe(2_000);
+    expect(turnoverTaxEstimate(950_000)).toBe(3_500);
+  });
+  it("is R3 500 plus 2% above R950 000 up to R1 400 000", () => {
+    expect(turnoverTaxEstimate(1_400_000)).toBe(12_500);
+  });
+  it("is R12 500 plus 3% above R1 400 000", () => {
+    expect(turnoverTaxEstimate(2_300_000)).toBe(39_500);
+  });
+  it("is not open above the R2.3 million limit", () => {
+    expect(turnoverTaxEstimate(2_300_001)).toBeNull();
   });
 });
