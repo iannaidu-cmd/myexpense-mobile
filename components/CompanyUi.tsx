@@ -11,8 +11,9 @@ export const MONTHS = [
 ];
 
 export function TextField({
-  label, hint, error, value, onChange, placeholder, keyboardType, autoCapitalize,
+  label, hint, error, value, onChange, placeholder, keyboardType, autoCapitalize, maxLength,
 }: {
+  maxLength?: number;
   label: string;
   hint?: string;
   error?: string | null;
@@ -33,6 +34,7 @@ export function TextField({
         keyboardType={keyboardType ?? "default"}
         autoCapitalize={autoCapitalize ?? "words"}
         autoCorrect={false}
+        maxLength={maxLength}
         style={{
           backgroundColor: colour.white, borderRadius: radius.md, borderWidth: 1.5,
           borderColor: error ? colour.danger : value ? colour.primary : colour.border,

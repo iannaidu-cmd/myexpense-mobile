@@ -10,7 +10,7 @@ import { Choices, MonthField, StepBars, TextField, YesNoQuestion } from "@/compo
 import { PrimaryButton, SecondaryButton } from "@/components/EmployeeUi";
 import { MXHeader } from "@/components/MXHeader";
 import { showNotice } from "@/components/NoticeHost";
-import { isCompanyRegNumber, isCompanyTaxNumber, isVatNumber } from "@/lib/companyTax";
+import { digitsOnly, formatCompanyRegNumber, isCompanyRegNumber, isCompanyTaxNumber, isVatNumber } from "@/lib/companyTax";
 import { planForStaffBand } from "@/lib/companyPlans";
 import { safeBack } from "@/lib/navigation";
 import type { StaffBand } from "@/services/companyService";
@@ -119,19 +119,21 @@ export default function CompanySetupScreen() {
               <TextField
                 label="Registration number"
                 value={regNumber}
-                onChange={setRegNumber}
-                placeholder="Year/number/type"
-                keyboardType="numbers-and-punctuation"
+                onChange={(v) => setRegNumber(formatCompanyRegNumber(v))}
+                placeholder="2024/123456/07"
+                keyboardType="number-pad"
                 autoCapitalize="none"
-                hint="It is on your CIPC certificate."
+                maxLength={14}
+                hint="It is on your CIPC certificate. Type the numbers only."
                 error={regError}
               />
               <TextField
                 label="Income tax number"
                 value={taxNumber}
-                onChange={setTaxNumber}
+                onChange={(v) => setTaxNumber(digitsOnly(v))}
                 placeholder="10 digits"
                 keyboardType="number-pad"
+                maxLength={10}
                 autoCapitalize="none"
                 hint="Optional. You can add it later."
                 error={taxError}
@@ -146,9 +148,10 @@ export default function CompanySetupScreen() {
               <TextField
                 label="VAT number"
                 value={vatNumber}
-                onChange={setVatNumber}
+                onChange={(v) => setVatNumber(digitsOnly(v))}
                 placeholder="10 digits"
                 keyboardType="number-pad"
+                maxLength={10}
                 autoCapitalize="none"
                 hint="Only if you are registered for VAT"
                 error={vatError}

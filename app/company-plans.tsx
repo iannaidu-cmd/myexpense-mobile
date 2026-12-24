@@ -26,7 +26,7 @@ import { useSubscriptionStore } from "@/stores/subscriptionStore";
 import { colour, radius, space } from "@/tokens";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import React, { useEffect, useState } from "react";
-import { ActivityIndicator, ScrollView, StatusBar, Text, TouchableOpacity, View } from "react-native";
+import { ActivityIndicator, Platform, ScrollView, StatusBar, Text, TouchableOpacity, View } from "react-native";
 import Purchases, { type PurchasesOffering } from "react-native-purchases";
 import { SafeAreaView } from "react-native-safe-area-context";
 
@@ -45,6 +45,7 @@ export default function CompanyPlansScreen() {
   const router = useRouter();
   const params = useLocalSearchParams<{ plan?: string }>();
   const customerInfo = useSubscriptionStore((s) => s.customerInfo);
+  const isDevUser = useAuthStore((s) => s.isDevUser);
   const activeId = useCompanyStore((s) => s.activeId);
   const updateCompany = useCompanyStore((s) => s.update);
 
@@ -91,7 +92,16 @@ export default function CompanyPlansScreen() {
       router.replace("/(tabs)" as any);
     } catch (e: any) {
       if (!e?.userCancelled) {
-        showNotice({ title: "Couldn't start your free month", message: e?.message ?? "Please try again." });
+        // Google Play refuses billing on a copy it didn't install (a test APK),
+        // and RevenueCat then reports invalid arguments or a store problem.
+        const codes = Purchases.PURCHASES_ERROR_CODE;
+        const storeRefused = e?.code === codes.PURCHASE_INVALID_ERROR || e?.code === codes.STORE_PROBLEM_ERROR || e?.code === codes.PURCHASE_NOT_ALLOWED_ERROR;
+        showNotice({
+          title: "Couldn't start your free month",
+          message: storeRefused
+            ? `${Platform.OS === "ios" ? "The App Store" : "Google Play"} couldn't take the payment on this copy of the app. Install MyExpense from ${Platform.OS === "ios" ? "the App Store" : "Google Play"} and try again.`
+            : "Please try again.",
+        });
       }
     } finally {
       setBuying(false);
@@ -224,6 +234,10 @@ export default function CompanyPlansScreen() {
                 <Text style={{ fontSize: 12.5, color: colour.textSub, textAlign: "center", marginTop: space.md, lineHeight: 18 }}>
                   Cancel any time in the free month.
                 </Text>
+                {/* Developer accounts skip paywalls (CLAUDE.md), company plans included. */}
+                {isDevUser && (
+                  <SecondaryButton label="Continue without a plan (developer)" onPress={() => router.replace("/(tabs)" as any)} />
+                )}
               </>
             )}
           </>

@@ -5,7 +5,7 @@ import { Choices, MONTHS, MonthField, TextField } from "@/components/CompanyUi";
 import { Card, PrimaryButton, rand } from "@/components/EmployeeUi";
 import { MXHeader } from "@/components/MXHeader";
 import { showNotice } from "@/components/NoticeHost";
-import { isCompanyRegNumber, isCompanyTaxNumber, isVatNumber } from "@/lib/companyTax";
+import { digitsOnly, formatCompanyRegNumber, isCompanyRegNumber, isCompanyTaxNumber, isVatNumber } from "@/lib/companyTax";
 import { safeBack } from "@/lib/navigation";
 import { profileService } from "@/services/profileService";
 import { useAuthStore } from "@/stores/authStore";
@@ -122,9 +122,9 @@ export default function CompanyDetailsScreen() {
             <TextField label="Company name" value={name} onChange={setName} error={checks && !name.trim() ? "Add the company name." : null} />
             <Text style={{ fontSize: 13.5, fontWeight: "600", color: colour.text, marginBottom: 8 }}>Type of company</Text>
             <Choices options={[{ value: "pty", label: "(Pty) Ltd" }, { value: "cc", label: "CC" }]} value={entity} onChange={setEntity} />
-            <TextField label="Registration number" value={regNumber} onChange={setRegNumber} keyboardType="numbers-and-punctuation" autoCapitalize="none" error={regError} />
-            <TextField label="Income tax number" value={taxNumber} onChange={setTaxNumber} keyboardType="number-pad" autoCapitalize="none" error={taxError} />
-            <TextField label="VAT number" value={vatNumber} onChange={setVatNumber} keyboardType="number-pad" autoCapitalize="none" hint="Only if you are registered for VAT" error={vatError} />
+            <TextField label="Registration number" value={regNumber} onChange={(v) => setRegNumber(formatCompanyRegNumber(v))} placeholder="2024/123456/07" keyboardType="number-pad" autoCapitalize="none" maxLength={14} hint="Type the numbers only." error={regError} />
+            <TextField label="Income tax number" value={taxNumber} onChange={(v) => setTaxNumber(digitsOnly(v))} placeholder="10 digits" keyboardType="number-pad" autoCapitalize="none" maxLength={10} error={taxError} />
+            <TextField label="VAT number" value={vatNumber} onChange={(v) => setVatNumber(digitsOnly(v))} placeholder="10 digits" maxLength={10} keyboardType="number-pad" autoCapitalize="none" hint="Only if you are registered for VAT" error={vatError} />
             <MonthField label="Financial year ends" month={yearEnd} onChange={setYearEnd} />
             <TextField
               label="Loss from last year you can still use"

@@ -440,7 +440,10 @@ function RootLayout() {
       <FunnelTracker />
       <NotificationSetup />
       <FacebookOAuthModal />
-      <Stack>
+      {/* Every screen draws its own header (MXHeader). The default here stops a
+          screen that isn't listed below from showing its route name as a
+          header (company-setup, company-plans, company-details, sbc-check did). */}
+      <Stack screenOptions={{ headerShown: false }}>
         {/* ── Entry ── */}
         <Stack.Screen
           name="onboarding-step-1"

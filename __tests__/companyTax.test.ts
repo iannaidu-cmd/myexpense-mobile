@@ -1,6 +1,8 @@
 import {
   COMPANY_TAX_RATE,
   companyTaxEstimate,
+  digitsOnly,
+  formatCompanyRegNumber,
   isCompanyRegNumber,
   isCompanyTaxNumber,
   isVatNumber,
@@ -56,6 +58,26 @@ describe("number formats", () => {
     expect(isCompanyTaxNumber("0123456789")).toBe(false);
     expect(isVatNumber("4123 456 789")).toBe(true);
     expect(isVatNumber("9123456789")).toBe(false);
+  });
+  it("adds the slashes to a registration number as it is typed", () => {
+    expect(formatCompanyRegNumber("2026")).toBe("2026");
+    expect(formatCompanyRegNumber("20261")).toBe("2026/1");
+    expect(formatCompanyRegNumber("2026140774")).toBe("2026/140774");
+    expect(formatCompanyRegNumber("202614077407")).toBe("2026/140774/07");
+    expect(isCompanyRegNumber(formatCompanyRegNumber("202614077407"))).toBe(true);
+  });
+  it("backspacing over a slash removes it with nothing stuck", () => {
+    // "2026/1" with the 1 deleted leaves "2026/", which formats back to "2026".
+    expect(formatCompanyRegNumber("2026/")).toBe("2026");
+    expect(formatCompanyRegNumber("2026/140774/")).toBe("2026/140774");
+  });
+  it("keeps a pasted or saved number in shape, and stops at 12 digits", () => {
+    expect(formatCompanyRegNumber("2026/140774/07")).toBe("2026/140774/07");
+    expect(formatCompanyRegNumber("2026 140774 07 99")).toBe("2026/140774/07");
+  });
+  it("tax and VAT numbers take digits only, at most 10", () => {
+    expect(digitsOnly("9012 345 678")).toBe("9012345678");
+    expect(digitsOnly("41234567890")).toBe("4123456789");
   });
 });
 

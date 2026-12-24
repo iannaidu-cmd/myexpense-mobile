@@ -84,6 +84,21 @@ export function isCompanyRegNumber(v: string): boolean {
   return /^(19|20)\d{2}\/\d{6}\/\d{2}$/.test(v.trim());
 }
 
+/** Formats a CIPC number as it is typed: the person types digits only and
+ *  the slashes appear (2026/140774/07). A slash shows only once a digit
+ *  follows it, so backspace never gets stuck on one. */
+export function formatCompanyRegNumber(v: string): string {
+  const d = v.replace(/\D/g, "").slice(0, 12);
+  if (d.length <= 4) return d;
+  if (d.length <= 10) return `${d.slice(0, 4)}/${d.slice(4)}`;
+  return `${d.slice(0, 4)}/${d.slice(4, 10)}/${d.slice(10)}`;
+}
+
+/** Digits only, at most `max` of them: SARS tax and VAT numbers as typed. */
+export function digitsOnly(v: string, max = 10): string {
+  return v.replace(/\D/g, "").slice(0, max);
+}
+
 /** SARS income tax reference numbers are 10 digits; companies start with 9. */
 export function isCompanyTaxNumber(v: string): boolean {
   return /^9\d{9}$/.test(v.replace(/\s/g, ""));
