@@ -286,7 +286,8 @@ function LinkRow({
 // ─── Screen ───────────────────────────────────────────────────────────────────
 export default function HelpSupportScreen() {
   const router = useRouter();
-  const isPaid = useAuthStore((s) => s.hasPaidSubscription || s.isDevUser);
+  // Company Pro (Growth owner, anyone on Plus) has nothing to buy either.
+  const isPaid = useAuthStore((s) => s.hasPaidSubscription || s.isDevUser || s.hasCompanyPro);
   const earningType = useAuthStore((s) => s.earningType);
   const role: EarningType = !isEnabled("phase2_roles")
     ? "self_employed"

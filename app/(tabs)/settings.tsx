@@ -75,7 +75,7 @@ const BASE_SECTIONS: {
 
 export default function SettingsTabScreen() {
   const router = useRouter();
-  const { user, signOut, isDevUser, hasPaidSubscription, isPromo, refreshPremiumStatus, earningType, hasSideIncome, setSideIncome } = useAuthStore();
+  const { user, signOut, isDevUser, hasPaidSubscription, hasCompanyPro, isPromo, refreshPremiumStatus, earningType, hasSideIncome, setSideIncome } = useAuthStore();
   const [savingSideIncome, setSavingSideIncome] = useState(false);
   const toggleSideIncome = async (on: boolean) => {
     setSavingSideIncome(true);
@@ -194,10 +194,12 @@ export default function SettingsTabScreen() {
             ? "Developer access · All features unlocked"
             : hasPaidSubscription
             ? "Pro plan · Active"
+            : hasCompanyPro
+            ? "Pro · Included with your company plan"
             : isPromo
             ? "Free trial · Upgrade to Pro"
             : "Free plan · Upgrade to Pro",
-          route: hasPaidSubscription || isDevUser ? "/subscription-manage" : "/paywall-upgrade?from=settings",
+          route: hasPaidSubscription || isDevUser || hasCompanyPro ? "/subscription-manage" : "/paywall-upgrade?from=settings",
         };
       }
       if (item.route === "/home-office-setup") {

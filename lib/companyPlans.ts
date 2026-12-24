@@ -19,8 +19,10 @@
 //                            in their own subscription group (not Pro's)
 //                 Play       subscriptions company_starter, company_growth,
 //                            company_plus, base plans "monthly" and "annual"
-//                 The RevenueCat webhook ignores "company_" products so a
-//                 company plan never changes the person's own Pro.
+//                 The RevenueCat webhook records "company_" products in
+//                 profiles.company_plan, never in the person's own Pro
+//                 (profiles.subscription). has_company_pro() turns that
+//                 into Pro: Growth for the owner, Plus for everyone.
 // ─────────────────────────────────────────────────────────────────────────────
 
 import type { CustomerInfo, PurchasesOffering, PurchasesPackage } from "react-native-purchases";
@@ -34,8 +36,8 @@ export const COMPANY_PLANS: CompanyPlan[] = ["starter", "growth", "plus"];
 
 export const PLAN_INFO: Record<CompanyPlan, { name: string; people: number; includes: string }> = {
   starter: { name: "Starter", people: 3, includes: "Company tax, tax breaks, slips, trips and assets" },
-  growth: { name: "Growth", people: 15, includes: "Everything in Starter, plus staff claims and the young staff incentive" },
-  plus: { name: "Plus", people: 50, includes: "Everything in Growth, for teams of up to 50" },
+  growth: { name: "Growth", people: 15, includes: "Everything in Starter, plus staff claims, the young staff incentive and Pro for the owner" },
+  plus: { name: "Plus", people: 50, includes: "Everything in Growth, plus Pro for everyone in the company" },
 };
 
 export const ENTITLEMENT_FOR: Record<CompanyPlan, string> = {

@@ -20,6 +20,7 @@ import {
 } from "@/lib/companyPlans";
 import { safeBack } from "@/lib/navigation";
 import { openStoreSubscription } from "@/lib/storeSubscriptions";
+import { useAuthStore } from "@/stores/authStore";
 import { useCompanyStore } from "@/stores/companyStore";
 import { useSubscriptionStore } from "@/stores/subscriptionStore";
 import { colour, radius, space } from "@/tokens";
@@ -36,6 +37,8 @@ const COMPARE: { label: string; has: Record<CompanyPlan, boolean | string> }[] =
   { label: "Company tax pack (ITR14)", has: { starter: true, growth: true, plus: true } },
   { label: "Staff send you claims", has: { starter: false, growth: true, plus: true } },
   { label: "Young staff incentive", has: { starter: false, growth: true, plus: true } },
+  { label: "Pro for the owner", has: { starter: false, growth: true, plus: true } },
+  { label: "Pro for everyone", has: { starter: false, growth: false, plus: true } },
 ];
 
 export default function CompanyPlansScreen() {
@@ -79,6 +82,11 @@ export default function CompanyPlansScreen() {
         return;
       }
       if (activeId) await updateCompany(activeId, { plan }).catch(() => {});
+      // Growth and Plus include Pro for the owner. The webhook records the
+      // plan a moment after the purchase; the next launch picks it up if not yet.
+      if (plan !== "starter") {
+        setTimeout(() => useAuthStore.getState().refreshPremiumStatus().catch(() => {}), 3000);
+      }
       showNotice({ title: "Your free month has started." });
       router.replace("/(tabs)" as any);
     } catch (e: any) {

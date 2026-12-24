@@ -249,7 +249,7 @@ function LinkButton({ label, onPress, disabled, tone = "primary" }: { label: str
 
 export function SubscriptionScreen({ defaultFrom }: { defaultFrom: string }) {
   const router = useRouter();
-  const { user, isDevUser, hasPaidSubscription, isPromo, promoExpiresAt, billingIssueDetectedAt, refreshPremiumStatus } =
+  const { user, isDevUser, hasPaidSubscription, hasCompanyPro, isPromo, promoExpiresAt, billingIssueDetectedAt, refreshPremiumStatus } =
     useAuthStore();
   const { customerInfo, isPro, packages, trials, loading, purchasePackage, restorePurchases, refresh } =
     useSubscriptionStore();
@@ -264,7 +264,7 @@ export function SubscriptionScreen({ defaultFrom }: { defaultFrom: string }) {
   // and iOS swipe-back bypass the buttons, so anything unrecorded is "back".
   const params = useLocalSearchParams<{ from?: string }>();
   const from = (Array.isArray(params.from) ? params.from[0] : params.from) || defaultFrom;
-  const tracked = useRef(!hasPaidSubscription && !isDevUser);
+  const tracked = useRef(!hasPaidSubscription && !isDevUser && !hasCompanyPro);
   const [openedAt] = useState(() => Date.now());
   const viewedSent = useRef(false);
   const closeVia = useRef("back");
@@ -569,7 +569,16 @@ export function SubscriptionScreen({ defaultFrom }: { defaultFrom: string }) {
   // Pro member view: paying (Supabase) or a dev account. Promo users get the
   // free plan view so they can upgrade.
   const showPro = hasPaidSubscription || isDevUser;
-  const headline = isDevUser ? "You have developer access" : showPro ? "You're on Pro" : "You're on the free plan";
+  // Pro through a company plan (Growth owner, or anyone on Plus), not paid for
+  // personally: the Pro view with no billing, buying or store management.
+  const companyPro = hasCompanyPro && !showPro && !storeOnlyPro;
+  const headline = isDevUser
+    ? "You have developer access"
+    : showPro
+    ? "You're on Pro"
+    : companyPro
+    ? "You have Pro through your company plan"
+    : "You're on the free plan";
 
   return (
     <SafeAreaView edges={["top"]} style={{ flex: 1, backgroundColor: colour.background }}>
@@ -619,6 +628,8 @@ export function SubscriptionScreen({ defaultFrom }: { defaultFrom: string }) {
               <Chip label="Pro trial" />
             ) : showPro ? (
               <Chip label="Paid" check />
+            ) : companyPro ? (
+              <Chip label="Company plan" check />
             ) : isPromo ? (
               <Chip label="Free trial" />
             ) : (
@@ -626,7 +637,15 @@ export function SubscriptionScreen({ defaultFrom }: { defaultFrom: string }) {
             )}
           </View>
 
-          {showPro ? (
+          {companyPro ? (
+            <>
+              <Text style={{ ...typography.h1, fontSize: 22, lineHeight: 28, color: colour.text }}>Unlimited uses</Text>
+              <ProgressBar fill={1} />
+              <Text style={{ ...typography.bodyM, lineHeight: 21, color: colour.textSub }}>
+                Pro comes with your company plan, so there is nothing to pay. Scan, add, track and export as much as you need.
+              </Text>
+            </>
+          ) : showPro ? (
             <>
               <Text style={{ ...typography.h1, fontSize: 22, lineHeight: 28, color: colour.text }}>Unlimited uses</Text>
               <ProgressBar fill={1} />
@@ -686,7 +705,7 @@ export function SubscriptionScreen({ defaultFrom }: { defaultFrom: string }) {
         {/* Features */}
         <View style={{ gap: space.md }}>
           <Text style={{ ...typography.h3, fontSize: 17, color: colour.text }}>
-            {showPro ? "Your Pro plan includes" : "Pro gives you"}
+            {showPro || companyPro ? "Your Pro plan includes" : "Pro gives you"}
           </Text>
           <View style={{ gap: 10 }}>
             {FEATURES.map((f) => (
@@ -712,7 +731,7 @@ export function SubscriptionScreen({ defaultFrom }: { defaultFrom: string }) {
               sub={entitlement?.willRenew ? "Manage it in the store" : "Buy Pro again after this"}
             />
           </View>
-        ) : !showPro ? (
+        ) : companyPro ? null : !showPro ? (
           <View style={{ flexDirection: "row", gap: space.md }}>
             <PlanOption
               label="Monthly"
@@ -763,7 +782,7 @@ export function SubscriptionScreen({ defaultFrom }: { defaultFrom: string }) {
         <View style={{ flexGrow: 1 }} />
 
         {/* Actions */}
-        {!isDevUser && (
+        {!isDevUser && !companyPro && (
           <View style={{ gap: space.md }}>
             {!showPro && !storeOnlyPro && selectedTrial && (
               <Text style={{ ...typography.bodyM, fontFamily: typography.h2.fontFamily, color: colour.text, textAlign: "center" }}>

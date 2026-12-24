@@ -101,6 +101,8 @@ interface AuthState {
   hasPaidSubscription: boolean;
   /** True during the free sign-up promo: promo active, no paid plan, not a dev user. */
   isPromo: boolean;
+  /** Pro through a company plan: Growth owner, or anyone on Plus. */
+  hasCompanyPro: boolean;
   /** When the promo ends (ISO), or null if there is none. */
   promoExpiresAt: string | null;
   /** True when a paid subscription's renewal failed 7+ days ago and hasn't recovered. */
@@ -241,7 +243,12 @@ async function fetchPremiumStatus(userId: string): Promise<Partial<ProfileFlags>
     const pending = await AsyncStorage.getItem(PENDING_EARNING_TYPE_KEY).catch(() => null);
     if (isEarningType(pending)) row = { ...row, earning_type: pending };
   }
-  const flags: Partial<ProfileFlags> = deriveProfileFlags(row);
+  // Pro through a company plan (Growth owner, or anyone on Plus). Asked only
+  // when the profile loaded; a failed call counts as no company Pro.
+  const companyPro = row
+    ? await Promise.resolve(supabase.rpc("has_company_pro")).then(({ data: on }) => on === true, () => false)
+    : false;
+  const flags: Partial<ProfileFlags> = deriveProfileFlags(row, Date.now(), companyPro);
   if (!row) {
     const remembered = await AsyncStorage.getItem(earningCacheKey(userId)).catch(() => null);
     const pending = await AsyncStorage.getItem(PENDING_EARNING_TYPE_KEY).catch(() => null);

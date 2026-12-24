@@ -42,6 +42,93 @@ const COMPANY_PRODUCT_PREFIX = "company_";
 // How long a refunded user keeps Pro after the refund.
 const REFUND_ACCESS_MS = 7 * 24 * 60 * 60 * 1000;
 
+type CompanyPlan = "starter" | "growth" | "plus";
+const PLAN_RANK: Record<CompanyPlan, number> = { starter: 1, growth: 2, plus: 3 };
+
+/** "company_growth_annual" (App Store) or "company_growth:annual" (Play) → "growth". */
+function companyPlanOf(productId: unknown): CompanyPlan | null {
+  if (typeof productId !== "string") return null;
+  const m = /^company_(starter|growth|plus)(?:[_:]|$)/.exec(productId);
+  return m ? (m[1] as CompanyPlan) : null;
+}
+
+// Company plan events. Same access rules as personal Pro, applied to
+// profiles.company_plan / company_plan_expires_at:
+// - Purchase, renewal, resubscribe: the plan runs to the store's expiry.
+// - PRODUCT_CHANGE: moving up (Starter → Growth → Plus) applies now, as in
+//   the Phase 2 prototype ("You are on Plus. Up to 50 people can now
+//   join."). Moving down applies from the next payment, so nothing changes
+//   now; the RENEWAL that follows carries the new product.
+// - Cancelled: runs to the end of the paid period, then EXPIRATION clears it.
+// - Refunded: 7 days from the refund, never extended by repeat events.
+// - Payment failed: nothing; the plan ends at its expiry unless the store
+//   recovers the payment (RENEWAL).
+// Only events for the plan on record change it, so a late event for an old
+// product never undoes a newer one.
+// deno-lint-ignore no-explicit-any
+async function handleCompanyEvent(supabase: any, appUserId: string, type: string, event: any) {
+  const plan = companyPlanOf(event.product_id);
+  const expirationAtMs: number | null = event.expiration_at_ms ?? null;
+  const update = async (values: Record<string, unknown>) => {
+    const { error } = await supabase.from("profiles").update(values).eq("id", appUserId);
+    if (error) throw new Error(error.message);
+  };
+  const current = async () => {
+    const { data, error } = await supabase
+      .from("profiles")
+      .select("company_plan, company_plan_expires_at")
+      .eq("id", appUserId)
+      .single();
+    if (error) throw new Error(error.message);
+    return data as { company_plan: CompanyPlan | null; company_plan_expires_at: string | null } | null;
+  };
+
+  if (type === "PRODUCT_CHANGE") {
+    const next = companyPlanOf(event.new_product_id);
+    if (!next) return;
+    const row = await current();
+    const held = row?.company_plan ?? null;
+    if (held && PLAN_RANK[next] <= PLAN_RANK[held]) return; // down or same: from the next payment
+    await update({
+      company_plan: next,
+      company_plan_expires_at: expirationAtMs ? new Date(expirationAtMs).toISOString() : row?.company_plan_expires_at ?? null,
+    });
+    return;
+  }
+
+  if (!plan) return;
+
+  if (ACTIVE_EVENT_TYPES.has(type)) {
+    await update({
+      company_plan: plan,
+      company_plan_expires_at: expirationAtMs ? new Date(expirationAtMs).toISOString() : null,
+    });
+    return;
+  }
+
+  if (type !== "CANCELLATION" && type !== "EXPIRATION") return;
+  const row = await current();
+  if (!row || row.company_plan !== plan) return;
+
+  if (type === "EXPIRATION") {
+    // A refunded plan keeps its 7 days; has_company_pro() stops at the expiry.
+    const keepsRefundDays = !!row.company_plan_expires_at && new Date(row.company_plan_expires_at).getTime() > Date.now();
+    if (!keepsRefundDays) await update({ company_plan: null, company_plan_expires_at: null });
+    return;
+  }
+
+  const now = Date.now();
+  const isRefund =
+    event.cancel_reason !== "BILLING_ERROR" &&
+    (event.cancel_reason === "CUSTOMER_SUPPORT" || (expirationAtMs !== null && expirationAtMs <= now));
+  if (isRefund) {
+    const storedMs = row.company_plan_expires_at ? new Date(row.company_plan_expires_at).getTime() : Infinity;
+    await update({ company_plan_expires_at: new Date(Math.min(storedMs, now + REFUND_ACCESS_MS)).toISOString() });
+  } else if (expirationAtMs) {
+    await update({ company_plan_expires_at: new Date(expirationAtMs).toISOString() });
+  }
+}
+
 Deno.serve(
   async (req) => {
     if (req.method === "OPTIONS") {
@@ -75,22 +162,25 @@ Deno.serve(
         });
       }
 
-      // Company plans (Phase 2) are a separate subscription from personal
-      // Pro: buying, cancelling or ending one must never change the person's
-      // own Pro. Every company store product id starts with "company_" (on
-      // Play the id arrives as "company_starter:monthly"). Until company
-      // plans have their own server sync, their events are acknowledged and
-      // otherwise ignored.
-      const isCompanyProduct = (id: unknown) => typeof id === "string" && id.startsWith(COMPANY_PRODUCT_PREFIX);
-      if (isCompanyProduct(event.product_id) || isCompanyProduct(event.new_product_id)) {
-        return new Response(JSON.stringify({ received: true, type, ignored: "company_plan" }), {
-          headers: { ...corsHeaders, "Content-Type": "application/json" },
-        });
-      }
-
       const supabaseUrl = Deno.env.get("SUPABASE_URL")!;
       const serviceKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
       const supabase = createClient(supabaseUrl, serviceKey);
+
+      // Company plans (Phase 2) are a separate subscription from personal
+      // Pro: buying, cancelling or ending one must never change the person's
+      // own Pro (profiles.subscription). Every company store product id
+      // starts with "company_" (on Play the id arrives as
+      // "company_starter:monthly"). Their events only set
+      // profiles.company_plan / company_plan_expires_at, which
+      // has_company_pro() reads: Growth gives the owner Pro, Plus gives Pro to
+      // the owner and every active member.
+      const isCompanyProduct = (id: unknown) => typeof id === "string" && id.startsWith(COMPANY_PRODUCT_PREFIX);
+      if (isCompanyProduct(event.product_id) || isCompanyProduct(event.new_product_id)) {
+        await handleCompanyEvent(supabase, appUserId, type, event);
+        return new Response(JSON.stringify({ received: true, type, company_plan: true }), {
+          headers: { ...corsHeaders, "Content-Type": "application/json" },
+        });
+      }
 
       const setFree = async () => {
         const { error } = await supabase
