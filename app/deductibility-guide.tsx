@@ -295,7 +295,7 @@ function GuideCard({
           style={{
             paddingHorizontal: space.md,
             paddingBottom: space.md,
-            backgroundColor: colour.surface1,
+            backgroundColor: colour.white,
             borderTopWidth: 1,
             borderTopColor: colour.borderLight,
           }}
@@ -386,7 +386,7 @@ export default function DeductibilityGuideScreen() {
         style={{
           flexDirection: "row",
           alignItems: "center",
-          backgroundColor: colour.surface1,
+          backgroundColor: colour.white,
           borderRadius: radius.md,
           borderWidth: 1,
           borderColor: colour.borderLight,
@@ -427,7 +427,7 @@ export default function DeductibilityGuideScreen() {
               paddingHorizontal: space.md,
               paddingVertical: 6,
               borderRadius: radius.pill,
-              backgroundColor: filter === f ? colour.noir : colour.surface1,
+              backgroundColor: filter === f ? colour.noir : colour.white,
               borderWidth: 1,
               borderColor: filter === f ? colour.noir : colour.borderLight,
             }}

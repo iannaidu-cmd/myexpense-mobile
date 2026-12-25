@@ -584,7 +584,7 @@ export default function AddIncomeScreen() {
           disabled={!canSave || saving}
           style={{
             marginHorizontal: space.lg,
-            backgroundColor: canSave ? colour.primary : colour.surface2,
+            backgroundColor: canSave ? colour.primary : colour.border,
             borderRadius: radius.lg,
             height: 52,
             alignItems: "center",

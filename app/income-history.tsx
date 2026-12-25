@@ -279,7 +279,7 @@ export default function IncomeHistoryScreen() {
             margin: space.lg,
             flexDirection: "row",
             alignItems: "center",
-            backgroundColor: colour.bgPage,
+            backgroundColor: colour.white, borderWidth: 1, borderColor: colour.borderLight,
             borderRadius: radius.pill,
             paddingHorizontal: space.md,
             height: 44,
@@ -355,7 +355,7 @@ export default function IncomeHistoryScreen() {
                 borderRadius: radius.full,
                 paddingVertical: space.xs,
                 paddingHorizontal: space.md,
-                backgroundColor: activeFilter === f.key ? colour.primary : colour.bgPage,
+                backgroundColor: activeFilter === f.key ? colour.primary : colour.white,
                 borderWidth: 1,
                 borderColor: activeFilter === f.key ? colour.primary : colour.border,
               }}

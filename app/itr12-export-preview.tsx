@@ -212,7 +212,7 @@ export default function ITR12ExportPreviewScreen() {
           <View
             style={{
               flexDirection: "row",
-              backgroundColor: colour.surface2,
+              backgroundColor: colour.white, borderWidth: 1, borderColor: colour.borderLight,
               borderRadius: 10,
               padding: 3,
             }}

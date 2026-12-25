@@ -176,7 +176,7 @@ export default function CompanyPlansScreen() {
               <Text style={{ fontSize: 15, fontWeight: "700", color: colour.text, marginBottom: space.md }}>30 days free on every plan</Text>
             )}
 
-            <View style={{ flexDirection: "row", backgroundColor: colour.surface1, borderRadius: radius.md, padding: 4, marginBottom: space.md }}>
+            <View style={{ flexDirection: "row", backgroundColor: colour.white, borderWidth: 1, borderColor: colour.borderLight, borderRadius: radius.md, padding: 4, marginBottom: space.md }}>
               {(["monthly", "annual"] as BillingPeriod[]).map((p) => (
                 <TouchableOpacity
                   key={p}

@@ -330,7 +330,7 @@ export default function ExpenseHistoryScreen() {
             marginBottom: space.sm,
             flexDirection: "row",
             alignItems: "center",
-            backgroundColor: colour.bgPage,
+            backgroundColor: colour.white, borderWidth: 1, borderColor: colour.borderLight,
             borderRadius: radius.pill,
             paddingHorizontal: space.md,
             height: 44,
@@ -374,7 +374,7 @@ export default function ExpenseHistoryScreen() {
                 borderRadius: radius.full,
                 paddingVertical: space.xs,
                 paddingHorizontal: space.md,
-                backgroundColor: activeFilter === f.key ? colour.primary : colour.bgPage,
+                backgroundColor: activeFilter === f.key ? colour.primary : colour.white,
                 borderWidth: 1,
                 borderColor: activeFilter === f.key ? colour.primary : colour.border,
               }}
@@ -395,7 +395,7 @@ export default function ExpenseHistoryScreen() {
               borderRadius: radius.full,
               paddingVertical: space.xs,
               paddingHorizontal: space.md,
-              backgroundColor: filters.category ? colour.primary : colour.bgPage,
+              backgroundColor: filters.category ? colour.primary : colour.white,
               borderWidth: 1,
               borderColor: filters.category ? colour.primary : colour.border,
             }}
@@ -420,7 +420,7 @@ export default function ExpenseHistoryScreen() {
                 paddingVertical: space.xs,
                 paddingHorizontal: space.sm,
                 borderRadius: radius.full,
-                backgroundColor: colour.bgPage,
+                backgroundColor: colour.white,
                 borderWidth: 1,
                 borderColor: colour.border,
               }}

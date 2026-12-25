@@ -843,7 +843,7 @@ export default function ReceiptReviewScreen() {
           onPress={() => handleSave()}
           disabled={!canSave || saving}
           style={{
-            backgroundColor: canSave ? colour.primary : colour.surface2,
+            backgroundColor: canSave ? colour.primary : colour.border,
             borderRadius: radius.lg,
             height: 52,
             alignItems: "center",

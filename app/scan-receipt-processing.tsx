@@ -246,7 +246,7 @@ export default function ScanReceiptProcessingScreen() {
             style={{
               paddingHorizontal: space.md,
               paddingVertical: space.xs,
-              backgroundColor: colour.surface1,
+              backgroundColor: colour.white, borderWidth: 1, borderColor: colour.borderLight,
               borderRadius: radius.pill,
             }}
           >
