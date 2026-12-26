@@ -21,6 +21,8 @@ export interface Company {
   plan: string | null;
   turnover_tax_registered: boolean;
   turnover_tax_since: string | null;
+  /** Two-month VAT periods the company files for (C12). */
+  vat_category: "A" | "B" | null;
   /** Assessed loss carried forward from last year (C7). Lowers taxable income. */
   assessed_loss: number | null;
   owners_all_people: boolean | null;

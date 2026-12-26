@@ -82,3 +82,44 @@ export function planForStaffBand(band: string | null | undefined): CompanyPlan {
   if (band === "16_50") return "plus";
   return "starter";
 }
+
+// ─── A6 Locked feature and upgrade sheet ──────────────────────────────────────
+
+/** What a locked feature needs, for the upgrade sheet. */
+export interface UpgradeNeed {
+  need: CompanyPlan;
+  /** Store price of the plan needed for the period, e.g. "R449.00". null
+   *  until the store products load. */
+  needPrice: string | null;
+  /** What it costs on top of the current plan for the period, in the store's
+   *  currency; null when either price is missing. Equals the full price when
+   *  there's no plan yet. */
+  extra: number | null;
+  currencyCode: string | null;
+}
+
+/** The plan a feature needs and its extra cost, from the store products only
+ *  (no prices in the app). */
+export function upgradeNeed(
+  offering: PurchasesOffering | null | undefined,
+  have: CompanyPlan | null,
+  need: CompanyPlan,
+  period: BillingPeriod,
+): UpgradeNeed {
+  const target = findPackage(offering, need, period);
+  const current = have ? findPackage(offering, have, period) : null;
+  const needPrice = target?.product.priceString ?? null;
+  let extra: number | null = null;
+  if (target && (!have || current)) {
+    extra = Math.max(target.product.price - (current?.product.price ?? 0), 0);
+  }
+  return { need, needPrice, extra, currencyCode: target?.product.currencyCode ?? null };
+}
+
+/** "R200.00" style amount in the store's currency. */
+export function formatStorePrice(amount: number, currencyCode: string | null): string {
+  if (currencyCode === "ZAR") {
+    return `R${amount.toLocaleString("en-ZA", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+  }
+  return `${currencyCode ?? ""} ${amount.toFixed(2)}`.trim();
+}
