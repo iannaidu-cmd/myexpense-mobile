@@ -13,7 +13,7 @@ import { taxLiabilityService } from "@/services/taxLiabilityService";
 import { useAuthStore } from "@/stores/authStore";
 import { EmployeeTaxPack } from "@/components/EmployeeTaxPack";
 import { isEnabled } from "@/lib/featureFlags";
-import { effectiveEarningType, heroPaletteFor } from "@/lib/roles";
+import { effectiveEarningType } from "@/lib/roles";
 import { useExpenseStore } from "@/stores/expenseStore";
 import type { TaxLiabilityEstimate } from "@/types/database";
 import { colour, radius, space } from "@/tokens";
@@ -30,11 +30,12 @@ import {
   View,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
-import Svg, { G, Rect, Text as SvgText } from "react-native-svg";
 import { nextNonProvisionalDeadline } from "@/lib/sarsDates";
 import { companyTaxBasis, companyTaxEstimate, sbcResult } from "@/lib/companyTax";
-import { HomeTile } from "@/components/HomeTile";
-import { ReportsHeader, ReportsHero, ReportsSection } from "@/components/ReportsUi";
+import {
+  FigureRow, OverviewCard, PeriodTabs, ReportList, StackedBarChart, TaxStrip, YearPill,
+  last12Months, trend, usePeriodSlice, type MonthRow, type ReportRow,
+} from "@/components/ReportsUi";
 import { SBC_LINE } from "@/components/CompanyHome";
 import { rands } from "@/lib/employeeTaxPack";
 import { isInRange, nextVatReturn, vatPeriodLabel } from "@/lib/vatPeriod";
@@ -137,105 +138,6 @@ function getDaysToDeadline(): number {
   return Math.ceil((deadline.getTime() - today.getTime()) / 86400000);
 }
 
-// ── Stacked bar chart ─────────────────────────────────────────────────────────
-
-function StackedBarChart({
-  data,
-}: {
-  data: { label: string; income: number; expense: number; highlight: boolean }[];
-}) {
-  const CHART_W = 300;
-  const BAR_H = 120;
-  const LABEL_H = 18;
-  const TOOLTIP_H = 24;
-  const TOTAL_H = BAR_H + LABEL_H + TOOLTIP_H; // 162
-  const GAP = 5;
-  const n = data.length;
-  if (n === 0) return null;
-  const barW = (CHART_W - GAP * (n - 1)) / n;
-  const maxVal = Math.max(...data.map((d) => d.income + d.expense), 1);
-  const hlIdx = data.findIndex((d) => d.highlight);
-
-  // Wrap in a View with aspectRatio so the SVG gets an explicit height on
-  // Android — without this the SVG collapses to 0px and no bars are visible.
-  return (
-    <View style={{ width: "100%", aspectRatio: CHART_W / TOTAL_H }}>
-      <Svg
-        width="100%"
-        height="100%"
-        viewBox={`0 0 ${CHART_W} ${TOTAL_H}`}
-      >
-        {data.map((d, i) => {
-          const x = i * (barW + GAP);
-          const incH = Math.max((d.income / maxVal) * BAR_H, d.income > 0 ? 3 : 0);
-          const expH = Math.max((d.expense / maxVal) * BAR_H, d.expense > 0 ? 3 : 0);
-          const totalH = incH + expH;
-          const isHl = i === hlIdx;
-          const barTop = TOOLTIP_H + BAR_H - totalH;
-
-          return (
-            <G key={i}>
-              {isHl && d.income > 0 && (
-                <>
-                  <Rect
-                    x={x + barW / 2 - 24}
-                    y={TOOLTIP_H - 20}
-                    width={48}
-                    height={16}
-                    rx={4}
-                    fill={colour.text}
-                  />
-                  <SvgText
-                    x={x + barW / 2}
-                    y={TOOLTIP_H - 8}
-                    textAnchor="middle"
-                    fontSize={7}
-                    fontWeight="700"
-                    fill={colour.white}
-                  >
-                    {fmtShort(d.income)}
-                  </SvgText>
-                </>
-              )}
-              {expH > 0 && (
-                <Rect
-                  x={x}
-                  y={barTop}
-                  width={barW}
-                  height={expH}
-                  rx={3}
-                  fill={colour.danger}
-                  opacity={0.85}
-                />
-              )}
-              <Rect
-                x={x}
-                y={barTop + expH}
-                width={barW}
-                height={incH}
-                rx={3}
-                fill={colour.primary}
-                opacity={isHl ? 1 : 0.65}
-              />
-              <SvgText
-                x={x + barW / 2}
-                y={TOOLTIP_H + BAR_H + 14}
-                textAnchor="middle"
-                fontSize={9}
-                fill={isHl ? colour.text : colour.textSub}
-                fontWeight={isHl ? "700" : "400"}
-              >
-                {d.label}
-              </SvgText>
-            </G>
-          );
-        })}
-      </Svg>
-    </View>
-  );
-}
-
-type MonthRow = { label: string; monthStr: string; income: number; expense: number };
 
 // Phase 2 (B8): an employee's Reports tab is their tax pack. Everyone else,
 // and every build without phase2_employee, gets the report below unchanged.
@@ -251,16 +153,16 @@ export default function ReportsTab() {
   return <ReportsTabScreen />;
 }
 
-// Phase 2, company Reports, as the prototype: the Home hero in the employer
-// colours, then returns and payments, company tax and records. Only what
-// applies to a company and only screens that exist: no ITR12, personal
-// provisional tax, refund estimate or car logbook. Payroll, provisional tax,
-// dividends tax and the year-end packs join as they're built (Phases 4 and 5).
+// Phase 2, company Reports: the freelancer Reports layout, with the
+// company's figures. Overview of income and expenses, profit, the company tax
+// estimate with VAT owed, then the reports that apply to a company. Payroll,
+// dividends tax and the ITR14 pack join the list as they're built (Phases 4–5).
 function CompanyReports({ company }: { company: Company }) {
   const router = useRouter();
   const { user } = useAuthStore();
   const { activeTaxYear } = useExpenseStore();
-  const [fig, setFig] = useState<{ income: number; deductions: number } | null>(null);
+  const [months, setMonths] = useState<MonthRow[]>([]);
+  const [fig, setFig] = useState<{ income: number; deductions: number; receipts: number } | null>(null);
   const [vat, setVat] = useState<{ label: string; owed: number; due: Date } | null>(null);
   const [refreshing, setRefreshing] = useState(false);
   const vatRegistered = !!company.vat_number;
@@ -271,8 +173,7 @@ function CompanyReports({ company }: { company: Company }) {
     try {
       const vatLoad = async () => {
         if (!vatRegistered || !vatCategory) return null;
-        // Same sums as the VAT screen (C12): VAT on income less the VAT the
-        // company can claim back, for the period whose return is due next.
+        // Same sums as the VAT screen (C12), for the period whose return is due next.
         const next = nextVatReturn(vatCategory);
         const [income, expenses] = await Promise.all([
           incomeService.getIncome(user.id),
@@ -282,12 +183,25 @@ function CompanyReports({ company }: { company: Company }) {
         const input = expenses.reduce((s, e) => s + claimableInputVat(e), 0);
         return { label: vatPeriodLabel(next.period), owed: output - input, due: next.due };
       };
-      const [inc, exp, v] = await Promise.all([
+      const [inc, exp, allIncome, allExpenses, v] = await Promise.all([
         incomeService.getTotals(user.id, activeTaxYear),
         expenseService.getTotals(user.id, activeTaxYear, vatRegistered),
+        incomeService.getIncome(user.id, activeTaxYear),
+        expenseService.getExpenses(user.id, activeTaxYear),
         vatLoad(),
       ]);
-      setFig({ income: inc.totalIncome, deductions: exp.totalDeductions });
+      setFig({
+        income: inc.totalIncome,
+        deductions: exp.totalDeductions,
+        receipts: allExpenses.filter((e) => !!e.receipt_url).length,
+      });
+      // Income without VAT; a VAT vendor's expenses without the VAT it claims back.
+      setMonths(last12Months((m) => ({
+        income: allIncome.filter((i) => i.date.startsWith(m)).reduce((s, i) => s + incomeExVat(i), 0),
+        expense: allExpenses
+          .filter((e) => e.expense_date.startsWith(m))
+          .reduce((s, e) => s + Number(e.amount) - (vatRegistered ? claimableInputVat(e) : 0), 0),
+      })));
       setVat(v);
     } catch {
       // Keep what's on screen; pull down to try again.
@@ -297,73 +211,92 @@ function CompanyReports({ company }: { company: Company }) {
   }, [user, activeTaxYear, vatRegistered, vatCategory]);
   useFocusEffect(useCallback(() => { load(); }, [load]));
 
+  const p = usePeriodSlice(months, activeTaxYear);
+  const sum = (rows: MonthRow[], k: "income" | "expense") => rows.reduce((s, m) => s + m[k], 0);
+  const pInc = sum(p.slice, "income");
+  const pExp = sum(p.slice, "expense");
+  const prevInc = sum(p.prev, "income");
+  const prevExp = sum(p.prev, "expense");
+  const arrow = (t: number | null) => (t == null ? undefined : `${t >= 0 ? "▲" : "▼"} ${Math.abs(t)}%`);
+  const tInc = trend(pInc, prevInc);
+  const tExp = trend(pExp, prevExp);
+  const tProfit = trend(pInc - pExp, prevInc - prevExp);
+
   // Same sums as the company Home (C2).
   const sbc = fig ? sbcResult(company, fig.income) : null;
   const loss = company.assessed_loss ?? 0;
   const tax = fig && sbc ? companyTaxEstimate(Math.max(fig.income - fig.deductions - loss, 0), sbc) : null;
   const dueDay = (d: Date) => d.toLocaleDateString("en-ZA", { day: "numeric", month: "short" });
+  const go = (route: string) => () => router.push(route as any);
+
+  const rows: ReportRow[] = [];
+  if (vatRegistered) {
+    rows.push({
+      icon: "percent", tone: "primary", title: "VAT summary",
+      sub: vat ? `VAT201, ${vat.label}` : "Pick your VAT months",
+      aside: vat ? `${vat.owed >= 0 ? rands(vat.owed) : `${rands(-vat.owed)} back`}\ndue ${dueDay(vat.due)}` : undefined,
+      asideTone: vat && vat.owed < 0 ? "good" : "due",
+      onPress: go("/vat-summary"),
+    });
+  }
+  if (sbc) {
+    rows.push({
+      icon: "building.2.fill", tone: "teal", title: "Small business corporation", sub: "Lower tax rates",
+      aside: SBC_LINE[sbc.status],
+      asideTone: sbc.status === "may_qualify" ? "good" : "muted",
+      onPress: go("/sbc-check"),
+    });
+  }
+  rows.push(
+    { icon: "dollarsign.circle.fill", tone: "gold", title: "Income", sub: "Money the company earned", onPress: go("/income-history") },
+    { icon: "list.bullet", tone: "primary", title: "Expenses", sub: "Every expense, with its category", onPress: go("/expense-history") },
+    { icon: "doc.zipper", tone: "teal", title: "Receipt photos", sub: "Download them all", onPress: go("/export-receipts") },
+  );
 
   return (
     <SafeAreaView edges={["top"]} style={{ flex: 1, backgroundColor: colour.background }}>
       <StatusBar barStyle="dark-content" />
-      <ReportsHeader subtitle={company.name} taxYear={activeTaxYear} onYear={() => router.push("/tax-year-selector" as any)} />
+      <MXHeader title="Reports" subtitle={company.name} right={<YearPill taxYear={activeTaxYear} onPress={go("/tax-year-selector")} />} />
       <ScrollView
-        contentContainerStyle={{ paddingHorizontal: space.lg, paddingBottom: 120 }}
+        contentContainerStyle={{ paddingHorizontal: 16, paddingBottom: 100 }}
         showsVerticalScrollIndicator={false}
         refreshControl={
           <RefreshControl refreshing={refreshing} onRefresh={() => { setRefreshing(true); load(); }} tintColor={colour.primary} colors={[colour.primary]} />
         }
       >
         {!fig || !sbc || tax == null ? (
-          <ActivityIndicator color={colour.primary} size="large" style={{ marginTop: 60 }} />
+          <ActivityIndicator color={colour.primary} size="large" style={{ marginTop: 80 }} />
         ) : (
           <>
-            <ReportsHero
-              palette={heroPaletteFor("employer")}
-              label="Company tax this year"
-              estimate
-              amount={rands(tax)}
-              note={loss > 0 ? `${companyTaxBasis(sbc)}, less last year's loss of ${rands(loss)}` : companyTaxBasis(sbc)}
-              stats={[
-                { label: "Income, before VAT", value: rands(fig.income), onPress: () => router.push("/income-history" as any) },
-                { label: "Expenses it can claim", value: rands(fig.deductions), onPress: () => router.push("/expense-history" as any) },
+            {p.slice.some((m) => m.income > 0 || m.expense > 0) && (
+              <OverviewCard
+                title={p.title}
+                value={pInc - pExp < 0 ? `-${rands(pExp - pInc)}` : rands(pInc - pExp)}
+                sub={`Profit before tax · ${p.range}`}
+                legend={[{ colour: colour.primary, label: "Income" }, { colour: colour.gold, label: "Expenses" }]}
+                data={p.chart}
+                expenseColour={colour.gold}
+              />
+            )}
+            <PeriodTabs value={p.period} onChange={p.setPeriod} />
+            <FigureRow
+              cards={[
+                { label: "Income", value: fmtShort(pInc), note: arrow(tInc), noteTone: tInc != null && tInc >= 0 ? "good" : "due", onPress: go("/income-history") },
+                { label: "Expenses", value: fmtShort(pExp), note: arrow(tExp), noteTone: tExp != null && tExp <= 0 ? "good" : "due", onPress: go("/expense-history") },
+                { label: "Profit", value: (pInc - pExp < 0 ? "-" : "") + fmtShort(Math.abs(pInc - pExp)), note: arrow(tProfit), noteTone: tProfit != null && tProfit >= 0 ? "good" : "due" },
               ]}
             />
-
-            {vatRegistered && (
-              <>
-                <ReportsSection>Returns and payments</ReportsSection>
-                <HomeTile
-                  icon="percent"
-                  tone="gold"
-                  title="VAT (VAT201)"
-                  subtitle={vat ? vat.label : "Pick your VAT months"}
-                  aside={vat
-                    ? vat.owed >= 0
-                      ? `${rands(vat.owed)}\ndue ${dueDay(vat.due)}`
-                      : `SARS owes ${rands(-vat.owed)}\nfile by ${dueDay(vat.due)}`
-                    : undefined}
-                  asideTone={vat && vat.owed < 0 ? "good" : "due"}
-                  onPress={() => router.push("/vat-summary" as any)}
-                />
-              </>
-            )}
-
-            <ReportsSection>Company tax</ReportsSection>
-            <HomeTile
-              icon="building.2.fill"
-              tone="primary"
-              title="Small business corporation"
-              subtitle="Lower tax rates"
-              aside={SBC_LINE[sbc.status]}
-              asideTone={sbc.status === "may_qualify" ? "good" : sbc.status === "not_answered" ? "link" : "muted"}
-              onPress={() => router.push("/sbc-check" as any)}
+            <TaxStrip
+              kicker={`Company tax · ${activeTaxYear}`}
+              amount={rands(tax)}
+              note={loss > 0 ? `${companyTaxBasis(sbc)}, less last year's loss of ${rands(loss)}` : companyTaxBasis(sbc)}
+              badges={[
+                ...(vat ? [{ value: rands(Math.abs(vat.owed)), label: vat.owed >= 0 ? "VAT owed" : "VAT back" }] : []),
+                { value: String(fig.receipts), label: "Receipts" },
+              ]}
+              onPress={go("/sbc-check")}
             />
-
-            <ReportsSection>Records</ReportsSection>
-            <HomeTile icon="dollarsign.circle.fill" tone="teal" title="Income" subtitle="Money the company earned" onPress={() => router.push("/income-history" as any)} />
-            <HomeTile icon="list.bullet" tone="primary" title="Expenses" subtitle="Every expense, with its category" onPress={() => router.push("/expense-history" as any)} />
-            <HomeTile icon="doc.zipper" tone="primary" title="Receipt photos" subtitle="Download them all" onPress={() => router.push("/export-receipts" as any)} />
+            <ReportList rows={rows} />
           </>
         )}
       </ScrollView>

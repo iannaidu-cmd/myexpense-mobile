@@ -1,16 +1,20 @@
 // Phase 2, B8: Your tax pack. The Reports tab for an employee
-// (phase2_employee builds), laid out as the prototype: the Home hero in the
-// employee colours (estimate, salary, PAYE), then the tax return, what lowers
-// the tax and the records, each opening its screen. "Tax return pack" shares
-// it as a PDF (with the travel logbook) or a CSV.
+// (phase2_employee builds), in the freelancer Reports layout: work travel by
+// month, the travel claim, retirement and medical figures, the estimate, then
+// the reports, each opening its screen. "Tax return pack" shares it as a PDF
+// (with the travel logbook) or a CSV.
 import { Card, PrimaryButton, rand } from "@/components/EmployeeUi";
-import { HomeTile } from "@/components/HomeTile";
-import { ReportsHeader, ReportsHero, ReportsSection } from "@/components/ReportsUi";
+import { MXHeader } from "@/components/MXHeader";
+import {
+  FigureRow, OverviewCard, PeriodTabs, ReportList, TaxStrip, YearPill,
+  last12Months, usePeriodSlice, type ReportRow,
+} from "@/components/ReportsUi";
+import { expenseService } from "@/services/expenseService";
+import { mileageService, type MileageTrip } from "@/services/mileageService";
 import { showNotice } from "@/components/NoticeHost";
 import { IconSymbol } from "@/components/ui/icon-symbol";
-import { estimateLabel, packIsEmpty, type EmployeeTaxPack as Pack } from "@/lib/employeeTaxPack";
-import { heroPaletteFor } from "@/lib/roles";
-import { daysUntil, sarsDatesFor } from "@/lib/sarsDates";
+import { estimateLabel, packIsEmpty, percent, type EmployeeTaxPack as Pack } from "@/lib/employeeTaxPack";
+import { daysUntil, lastDayOfFeb, sarsDatesFor } from "@/lib/sarsDates";
 import {
   loadEmployeeTaxPack,
   shareEmployeeTaxPackCSV,
@@ -48,12 +52,21 @@ export function EmployeeTaxPack() {
   const [sheet, setSheet] = useState(false);
   const [format, setFormat] = useState<Format>("pdf");
   const [sharing, setSharing] = useState(false);
+  const [trips, setTrips] = useState<MileageTrip[]>([]);
+  const [receipts, setReceipts] = useState(0);
 
   const load = useCallback(async () => {
     if (!user) return;
     setFailed(false);
     try {
-      setPack(await loadEmployeeTaxPack(user.id, activeTaxYear));
+      const [pk, tr, ex] = await Promise.all([
+        loadEmployeeTaxPack(user.id, activeTaxYear),
+        mileageService.getTrips(user.id, activeTaxYear).catch(() => [] as MileageTrip[]),
+        expenseService.getExpenses(user.id, activeTaxYear).catch(() => []),
+      ]);
+      setPack(pk);
+      setTrips(tr);
+      setReceipts(ex.filter((e) => !!e.receipt_url).length);
     } catch {
       setFailed(true);
     } finally {
@@ -88,17 +101,60 @@ export function EmployeeTaxPack() {
   // The next date on the SARS dates screen, for the same person.
   const nextDate = sarsDatesFor({ earningType: "employee", hasSideIncome })[0] ?? null;
   const daysLabel = (n: number) => (n === 0 ? "Today" : n === 1 ? "1 day" : `${n} days`);
+  const hasTrips = trips.length > 0;
+  const yearKm = trips.reduce((s, x) => s + Number(x.distance_km), 0);
+  const months = last12Months((m) => ({
+    income: trips.filter((x) => x.trip_date.startsWith(m)).reduce((s, x) => s + Number(x.distance_km), 0),
+    expense: 0,
+  }));
+  const p = usePeriodSlice(months, activeTaxYear);
+  const pKm = p.slice.reduce((s, m) => s + m.income, 0);
+  const yearEndDays = daysUntil(lastDayOfFeb(parseInt(activeTaxYear.split("/")[0], 10) + 1));
+  const go = (route: string) => () => router.push(route as any);
+
+  const rows: ReportRow[] = [];
+  if (pack) {
+    rows.push({
+      icon: "doc.text.fill", tone: "primary", title: "Tax return pack",
+      sub: "ITR12 worksheet, PDF or spreadsheet",
+      // The pack is built around the IRP5, so it downloads once there is one.
+      aside: pack.irp5s.length > 0 ? "Ready" : "Add IRP5",
+      asideTone: pack.irp5s.length > 0 ? "good" : "due",
+      onPress: pack.irp5s.length > 0 ? () => setSheet(true) : go("/add-irp5-income"),
+    });
+    if (t) {
+      rows.push(
+        { icon: "car.fill", tone: "teal", title: "Travel logbook", sub: "Your work trips", onPress: go("/mileage-history") },
+        { icon: "dollarsign.circle.fill", tone: "gold", title: "Travel claim", sub: "Actual costs × your work share", aside: rand(t.claim), onPress: go("/travel-claim") },
+      );
+    }
+    rows.push({
+      icon: "doc.fill", tone: "primary", title: "IRP5s",
+      sub: pack.irp5s.length > 0
+        ? `${pack.irp5s.length} from ${[...new Set(pack.irp5s.map((r) => r.employer))].join(", ")}`
+        : "Add the one from your employer",
+      onPress: go(pack.irp5s.length > 0 ? "/my-irp5s" : "/add-irp5-income"),
+    });
+    rows.push({ icon: "checkmark", tone: "teal", title: "Deductions", sub: "Retirement, medical, home office and more", onPress: go("/deductions") });
+    if (pack.sideIncome) {
+      rows.push({ icon: "briefcase.fill", tone: "gold", title: "Side income", sub: `Expenses ${rand(pack.sideIncome.expenses)}`, aside: rand(pack.sideIncome.income), onPress: go("/income-history") });
+    }
+    if (nextDate) {
+      rows.push({ icon: "calendar", tone: "primary", title: "SARS dates", sub: nextDate.title, aside: nextDate.date ? daysLabel(daysUntil(nextDate.date)) : "To be confirmed", asideTone: "muted", onPress: go("/sars-dates") });
+    }
+    rows.push({ icon: "doc.zipper", tone: "teal", title: "Receipt photos", sub: "Download them all", onPress: go("/export-receipts") });
+  }
 
   return (
     <SafeAreaView edges={["top"]} style={{ flex: 1, backgroundColor: colour.background }}>
       <StatusBar barStyle="dark-content" />
-      <ReportsHeader
+      <MXHeader
+        title="Reports"
         subtitle={pack?.name ? `${pack.name} · Employee` : "Employee"}
-        taxYear={activeTaxYear}
-        onYear={() => router.push("/tax-year-selector" as any)}
+        right={<YearPill taxYear={activeTaxYear} onPress={() => router.push("/tax-year-selector" as any)} />}
       />
       <ScrollView
-        contentContainerStyle={{ paddingHorizontal: space.lg, paddingBottom: 120 }}
+        contentContainerStyle={{ paddingHorizontal: 16, paddingBottom: 120 }}
         refreshControl={
           <RefreshControl
             refreshing={refreshing}
@@ -127,88 +183,42 @@ export function EmployeeTaxPack() {
           </Card>
         ) : (
           <>
-            <ReportsHero
-              palette={heroPaletteFor("employee")}
-              label={pack.estimate != null ? estimateLabel(pack.estimate) : "Your tax position"}
-              estimate={pack.estimate != null}
-              amount={pack.estimate != null ? rand(Math.abs(pack.estimate)) : undefined}
-              amountColour={pack.estimate != null && pack.estimate < 0 ? colour.brandTeal : colour.onNoir}
-              prompt="Fill in your tax details to see your estimate"
-              note={pack.estimate != null ? "Worked out from everything below" : undefined}
-              onPress={() => router.push((pack.estimate != null ? "/tax-liability-summary" : "/tax-liability-inputs") as any)}
-              stats={[
-                { label: "Salary", value: rand(pack.totalPay), onPress: () => router.push("/my-irp5s" as any) },
-                { label: "Tax paid (PAYE)", value: rand(pack.totalPaye), onPress: () => router.push("/my-irp5s" as any) },
-              ]}
-            />
-
-            <ReportsSection>Your tax return</ReportsSection>
-            <HomeTile
-              icon="doc.text.fill"
-              tone="primary"
-              title="Tax return pack"
-              subtitle="ITR12 worksheet, PDF or spreadsheet"
-              // The pack is built around the IRP5, so it downloads once there is one.
-              aside={pack.irp5s.length > 0 ? "Ready" : "Add IRP5"}
-              asideTone={pack.irp5s.length > 0 ? "good" : "link"}
-              onPress={() => (pack.irp5s.length > 0 ? setSheet(true) : router.push("/add-irp5-income" as any))}
-            />
-            {nextDate && (
-              <HomeTile
-                icon="calendar"
-                tone="teal"
-                title="SARS dates"
-                subtitle={nextDate.title}
-                aside={nextDate.date ? daysLabel(daysUntil(nextDate.date)) : "To be confirmed"}
-                asideTone="muted"
-                onPress={() => router.push("/sars-dates" as any)}
-              />
-            )}
-
-            <ReportsSection>What lowers your tax</ReportsSection>
-            {t && (
-              <HomeTile
-                icon="dollarsign.circle.fill"
-                tone="primary"
-                title="Travel claim"
-                subtitle={`${Math.round(t.workKm).toLocaleString("en-ZA")} work km · actual costs`}
-                aside={rand(t.claim)}
-                onPress={() => router.push("/travel-claim" as any)}
-              />
-            )}
-            {d && (
+            {hasTrips && (
               <>
-                <HomeTile icon="building.columns.fill" tone="primary" title="Retirement funds" subtitle="Pension, provident, RA" aside={rand(retirement)} onPress={() => router.push("/deductions" as any)} />
-                <HomeTile icon="cross.case.fill" tone="teal" title="Medical credits" subtitle="Medical scheme credits" aside={rand(d.medicalCredit)} onPress={() => router.push("/deductions" as any)} />
-                {d.homeOffice > 0 && <HomeTile icon="house.fill" tone="gold" title="Home office" subtitle="Working from home" aside={rand(d.homeOffice)} onPress={() => router.push("/deductions" as any)} />}
-                {d.donations > 0 && <HomeTile icon="dollarsign.circle" tone="teal" title="Donations" subtitle="With a section 18A receipt" aside={rand(d.donations)} onPress={() => router.push("/deductions" as any)} />}
-                {d.foreignExempt > 0 && <HomeTile icon="globe" tone="primary" title="Working abroad" subtitle="May be tax-free" aside={rand(d.foreignExempt)} onPress={() => router.push("/deductions" as any)} />}
+                <OverviewCard
+                  title={p.title}
+                  value={`${Math.round(pKm).toLocaleString("en-ZA")} km`}
+                  sub={`Work travel · ${p.range}`}
+                  legend={[{ colour: colour.primary, label: "Work km" }]}
+                  data={p.chart}
+                  fmt={(n) => `${Math.round(n).toLocaleString("en-ZA")} km`}
+                />
+                <PeriodTabs value={p.period} onChange={p.setPeriod} />
               </>
             )}
-
-            <ReportsSection>Records</ReportsSection>
-            <HomeTile
-              icon="doc.fill"
-              tone="gold"
-              title="IRP5s"
-              subtitle={pack.irp5s.length > 0 ? `From ${[...new Set(pack.irp5s.map((r) => r.employer))].join(", ")}` : "Add the one from your employer"}
-              aside={pack.irp5s.length > 0 ? String(pack.irp5s.length) : undefined}
-              onPress={() => router.push((pack.irp5s.length > 0 ? "/my-irp5s" : "/add-irp5-income") as any)}
+            <FigureRow
+              cards={[
+                t
+                  ? { label: "Travel", value: rand(t.claim), note: t.workShare != null ? `${percent(t.workShare)} work use` : "Add odometer", noteTone: t.workShare != null ? "good" : "due", onPress: () => router.push("/travel-claim" as any) }
+                  : { label: "Salary", value: rand(pack.totalPay), note: "From your IRP5s", noteTone: "muted", onPress: () => router.push("/my-irp5s" as any) },
+                { label: "Retirement", value: rand(retirement), note: "Less income", noteTone: "good", onPress: () => router.push("/deductions" as any) },
+                { label: "Medical", value: rand(d?.medicalCredit ?? 0), note: "Less tax", noteTone: "good", onPress: () => router.push("/deductions" as any) },
+              ]}
             />
-            {t && <HomeTile icon="car.fill" tone="primary" title="Travel logbook" subtitle="Your work trips" onPress={() => router.push("/mileage-history" as any)} />}
-            {pack.sideIncome && (
-              <HomeTile
-                icon="briefcase.fill"
-                tone="teal"
-                title="Side income"
-                subtitle={`Expenses ${rand(pack.sideIncome.expenses)}`}
-                aside={rand(pack.sideIncome.income)}
-                onPress={() => router.push("/income-history" as any)}
-              />
-            )}
-            <HomeTile icon="doc.zipper" tone="primary" title="Receipt photos" subtitle="Download them all" onPress={() => router.push("/export-receipts" as any)} />
-
-            <Text style={{ fontSize: 13, color: colour.textSub, marginTop: 6, lineHeight: 19 }}>
+            <TaxStrip
+              kicker={`${pack.estimate != null ? estimateLabel(pack.estimate) : "Your tax position"} · ${activeTaxYear}`}
+              amount={pack.estimate != null ? rand(Math.abs(pack.estimate)) : "See your estimate"}
+              note={pack.estimate != null
+                ? `Estimate · ${yearEndDays > 0 ? `${yearEndDays} days to the end of the tax year` : "tax year ended"}`
+                : "Tap to fill in your tax details"}
+              badges={[
+                { value: String(receipts), label: "Receipts" },
+                ...(hasTrips ? [{ value: `${Math.round(yearKm).toLocaleString("en-ZA")} km`, label: "Work travel" }] : []),
+              ]}
+              onPress={() => router.push((pack.estimate != null ? "/tax-liability-summary" : "/tax-liability-inputs") as any)}
+            />
+            <ReportList rows={rows} />
+            <Text style={{ fontSize: 13, color: colour.textSub, lineHeight: 19 }}>
               Keep your logbook and proof of costs for five years.
             </Text>
           </>
