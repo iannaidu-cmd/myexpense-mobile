@@ -136,7 +136,7 @@ export default function ITR12ExportPreviewScreen() {
         "",
         `Taxpayer:      ${profile?.full_name || "—"}`,
         `Taxpayer Ref:  ${profile?.tax_number || "—"}`,
-        `Work type:     ${workTypeLabel(profile?.work_type)}`,
+        `Work type:     ${workTypeLabel(profile?.work_type, profile?.earning_type)}`,
         `VAT:           ${profile?.vat_registered ? `Registered${profile?.vat_number ? ` (${profile.vat_number})` : ""}` : "Not registered"}`,
         "",
         "Local Business, Trade and Professional Income",
@@ -212,7 +212,7 @@ export default function ITR12ExportPreviewScreen() {
           <View
             style={{
               flexDirection: "row",
-              backgroundColor: colour.surface2,
+              backgroundColor: colour.white, borderWidth: 1, borderColor: colour.borderLight,
               borderRadius: 10,
               padding: 3,
             }}
@@ -315,7 +315,7 @@ export default function ITR12ExportPreviewScreen() {
                 },
                 {
                   label: "Work type",
-                  value: workTypeLabel(profile?.work_type),
+                  value: workTypeLabel(profile?.work_type, profile?.earning_type),
                 },
                 {
                   label: "VAT",

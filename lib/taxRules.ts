@@ -33,6 +33,10 @@ export interface YearTaxData {
   thresholds: { under65: number; from65: number; from75: number };
   medicalCredit: MedicalCreditRates;
   raDeductionAnnualCap: number; // absolute S11F cap, Rand
+  /** Employee travel allowance, actual costs: the most of a vehicle's cost
+   *  wear and tear may be worked out on (s8(1)(b)(iiiA)(bb)). It is the top
+   *  value band of that year's SARS Fixed Cost Table in the SARS logbook. */
+  travelVehicleCostCap: number;
 }
 
 // Full SARS constants by tax year — brackets, rebates, thresholds, medical
@@ -61,6 +65,8 @@ export const TAX_DATA_BY_YEAR: Record<string, YearTaxData> = {
     thresholds: { under65: 99000, from65: 153250, from75: 171300 },
     medicalCredit: { taxpayerOrSoleDependant: 376, taxpayerPlusOneDependant: 752, additionalDependant: 254 },
     raDeductionAnnualCap: 430000,
+    // SARS eLogbook 2026/27: top band "exceeding 920 000" (verified 10 Dec 2026).
+    travelVehicleCostCap: 920000,
   },
   "2025/26": {
     brackets: [
@@ -76,6 +82,8 @@ export const TAX_DATA_BY_YEAR: Record<string, YearTaxData> = {
     thresholds: { under65: 95750, from65: 148217, from75: 165689 },
     medicalCredit: { taxpayerOrSoleDependant: 364, taxpayerPlusOneDependant: 728, additionalDependant: 246 },
     raDeductionAnnualCap: 350000,
+    // SARS eLogbook 2025/26: top band "exceeding 800 000" (verified 10 Dec 2026).
+    travelVehicleCostCap: 800000,
   },
 };
 
@@ -238,8 +246,41 @@ export const SBC_BRACKETS = [
   { limit: Infinity, rate: 0.27, base: 57_470 },
 ];
 
+// Turnover tax (micro businesses) — 2027 year of assessment (1 Mar 2026 to
+// 28 Feb 2027), per the 2026 Budget: tax-free amount raised from R335,000 to
+// R600,000 and the qualifying turnover from R1 million to R2.3 million,
+// effective 1 April 2026 for companies. Verified against
+// sars.gov.za/tax-rates/turnover-tax and sars.gov.za/types-of-tax/turnover-tax
+// on 23 Dec 2026. Re-verify after each Budget Speech.
+export const TURNOVER_TAX_LIMIT = 2_300_000; // qualifying turnover up to R2.3M
+export const TURNOVER_TAX_BRACKETS: TaxBracket[] = [
+  { limit: 600_000,   rate: 0,    base: 0      },
+  { limit: 950_000,   rate: 0.01, base: 0      },
+  { limit: 1_400_000, rate: 0.02, base: 3_500  },
+  { limit: Infinity,  rate: 0.03, base: 12_500 },
+];
+export const TURNOVER_TAX_SOURCE = "SARS turnover tax rates, 2027 tax year";
+export const TURNOVER_TAX_CHECKED = "23 Dec 2026";
+
 // S10(1)(o) foreign income exemption — verified unchanged for 2026/27
 // against multiple sources 24 Aug 2026.
 export const FOREIGN_INCOME_EXEMPTION = 1_250_000; // first R1.25M exempt for qualifying employees
 export const FOREIGN_DAYS_REQUIRED = 183;           // days outside SA in aggregate
 export const FOREIGN_CONTINUOUS_DAYS = 60;          // consecutive days required
+
+// ─── Foreign employment income exemption (s10(1)(o)(ii)) ─────────────────────
+// Employment income earned outside South Africa is exempt, up to this much a
+// year, when the employee was outside SA for more than 183 full days in total
+// and more than 60 full days in a row, in any 12-month period. Years of
+// assessment from 1 March 2020. Source: SARS "Foreign Employment Income
+// Exemption" page and FAQ (IT-G29), Interpretation Note 16 (Issue 4) —
+// verified 10 Dec 2026.
+export const FOREIGN_EMPLOYMENT_EXEMPTION_CAP = 1250000;
+export const FOREIGN_EMPLOYMENT_MIN_DAYS = 183; // more than this many full days
+export const FOREIGN_EMPLOYMENT_MIN_STRETCH = 60; // more than this many in a row
+
+// ─── Section 18A donations ───────────────────────────────────────────────────
+// Donations with a section 18A receipt are deductible up to 10% of taxable
+// income worked out before them (after retirement contributions). The rest
+// carries over to next year. Source: SARS "Donations tax deduction" (s18A).
+export const DONATIONS_DEDUCTION_SHARE = 0.1;

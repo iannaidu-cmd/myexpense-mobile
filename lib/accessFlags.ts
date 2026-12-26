@@ -7,9 +7,13 @@
 //   hasPaidSubscription  Do they actually pay? Decides whether to offer an
 //                        upgrade. A promo user is NOT paying and must be able
 //                        to buy Pro.
+//   hasCompanyPro        Pro through a company plan (Growth owner, or anyone
+//                        on Plus), from has_company_pro(). Counts for access,
+//                        and means there is nothing to upgrade to.
 // ─────────────────────────────────────────────────────────────────────────────
 
 import { TERMS_VERSION } from "@/constants/legal";
+import { earningTypeOf, type EarningType } from "@/lib/roles";
 
 // Failed-renewal payments get this many days of continued access before
 // isAccessBlocked flips true. Only applies to users who already have a paid
@@ -26,6 +30,8 @@ export type ProfileRow = {
   billing_issue_detected_at?: string | null;
   deletion_requested_at?: string | null;
   work_type?: string | null;
+  earning_type?: string | null;
+  has_side_income?: boolean | null;
 };
 
 export type ProfileFlags = {
@@ -54,6 +60,13 @@ export type ProfileFlags = {
   /** Accepted an older version: the terms screen says the terms changed. */
   acceptedOlderTerms: boolean;
   needsProfileSetup: boolean;
+  /** How they earn (lib/roles.ts). Derived from work_type when never picked. */
+  earningType: EarningType;
+  /** Phase 2 (B10): an employee who also earns on the side. */
+  hasSideIncome: boolean;
+  /** Pro through a company plan: the Growth or Plus owner, or an active member
+   *  of a company on Plus (has_company_pro() in Supabase). */
+  hasCompanyPro: boolean;
 };
 
 /** Profile-derived fields for a signed-out user. */
@@ -71,9 +84,16 @@ export const SIGNED_OUT_FLAGS: ProfileFlags = {
   termsKnown: false,
   acceptedOlderTerms: false,
   needsProfileSetup: false,
+  earningType: "self_employed",
+  hasSideIncome: false,
+  hasCompanyPro: false,
 };
 
-export function deriveProfileFlags(data: ProfileRow | null | undefined, nowMs: number = Date.now()): ProfileFlags {
+export function deriveProfileFlags(
+  data: ProfileRow | null | undefined,
+  nowMs: number = Date.now(),
+  companyPro: boolean = false,
+): ProfileFlags {
   const isDevUser = data?.is_dev_user === true;
   const promoActive = data?.promo_expires_at ? new Date(data.promo_expires_at).getTime() > nowMs : false;
   const hasPaidPlan = data?.subscription === "pro" || data?.subscription === "business";
@@ -83,13 +103,15 @@ export function deriveProfileFlags(data: ProfileRow | null | undefined, nowMs: n
     : null;
   const graceExpired = graceDeadlineMs !== null && nowMs > graceDeadlineMs;
 
-  // Access: dev users, active promos and paid plans all get everything.
-  const isPremium = isDevUser || promoActive || (hasPaidPlan && !graceExpired);
+  // Only a loaded profile can carry company Pro.
+  const hasCompanyPro = !!data && companyPro;
+  // Access: dev users, active promos, paid plans and company Pro all get everything.
+  const isPremium = isDevUser || promoActive || hasCompanyPro || (hasPaidPlan && !graceExpired);
   // Paying: decides whether to offer an upgrade.
   const hasPaidSubscription = hasPaidPlan && !graceExpired;
-  const isPromo = promoActive && !hasPaidSubscription && !isDevUser;
+  const isPromo = promoActive && !hasPaidSubscription && !isDevUser && !hasCompanyPro;
   const promoExpiresAt = data?.promo_expires_at ?? null;
-  const isAccessBlocked = !isDevUser && !promoActive && hasPaidPlan && graceExpired;
+  const isAccessBlocked = !isDevUser && !promoActive && !hasCompanyPro && hasPaidPlan && graceExpired;
   const billingIssueDetectedAt =
     !isDevUser && !promoActive && hasPaidPlan && data?.billing_issue_detected_at && !graceExpired
       ? data.billing_issue_detected_at
@@ -114,6 +136,9 @@ export function deriveProfileFlags(data: ProfileRow | null | undefined, nowMs: n
     acceptedOlderTerms: acceptedVersion > 0 && !termsAccepted,
     // Only when the row actually loaded: a failed fetch shouldn't send anyone
     // to Profile setup.
-    needsProfileSetup: data ? !data.work_type : false,
+    needsProfileSetup: data ? !data.work_type && !data.earning_type : false,
+    earningType: earningTypeOf(data),
+    hasSideIncome: data?.has_side_income === true,
+    hasCompanyPro,
   };
 }

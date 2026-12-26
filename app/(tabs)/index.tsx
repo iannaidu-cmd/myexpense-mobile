@@ -1,5 +1,9 @@
 import { AnnouncementModal } from "@/components/AnnouncementModal";
+import { ConfirmModal } from "@/components/ConfirmModal";
+import { showNotice } from "@/components/NoticeHost";
 import MXLogo from "@/components/MXLogo";
+import { HomeTile } from "@/components/HomeTile";
+import { NextSarsDateCard } from "@/components/NextSarsDateCard";
 import { IconSymbol } from "@/components/ui/icon-symbol";
 import { UpdateAvailableBanner } from "@/components/UpdateAvailableBanner";
 import { appVersionService } from "@/services/appVersionService";
@@ -7,13 +11,24 @@ import { expenseService } from "@/services/expenseService";
 import { incomeService } from "@/services/incomeService";
 import { mileageService } from "@/services/mileageService";
 import { updateWeeklySummary } from "@/services/notificationService";
+import { getNotificationPrefs, scheduleSarsDateReminders } from "@/services/notificationService";
 import { profileService } from "@/services/profileService";
 import { taxLiabilityService } from "@/services/taxLiabilityService";
 import { GRACE_PERIOD_DAYS, useAuthStore } from "@/stores/authStore";
 import { useExpenseStore } from "@/stores/expenseStore";
+import { irp5TotalPAYE, useIRP5Store } from "@/stores/irp5Store";
+import { useTravelCheckStore } from "@/stores/travelCheckStore";
+import { answeredFor, canClaimTravel, type TravelClaim } from "@/lib/travelCheck";
+import { loadTravelClaim, sideIncomeTotals } from "@/services/travelClaimService";
+import { isEnabled } from "@/lib/featureFlags";
+import { effectiveEarningType, heroPaletteFor } from "@/lib/roles";
+import { sarsDatesFor, type SarsDate } from "@/lib/sarsDates";
 import { seasonalPopup, SeasonalPopupKind } from "@/lib/seasonalPopups";
 import { incomeToCheckForVat, incomeVatCheckDoneKey, incomeVatCheckPopupKey } from "@/lib/itr12Summary";
-import { INCOME_VAT_CHECK_TAX_YEAR } from "@/lib/vat";
+import { INCOME_VAT_CHECK_TAX_YEAR, claimableInputVat } from "@/lib/vat";
+import { CompanyCards, WorkspaceButton, WorkspaceSwitcher } from "@/components/CompanyHome";
+import { companyTaxBasis, companyTaxEstimate, sbcResult } from "@/lib/companyTax";
+import { useActiveCompany, useCompanyStore } from "@/stores/companyStore";
 import { colour, radius, space, typography } from "@/tokens";
 import { AppReleaseInfo, Expense, TaxLiabilityEstimate } from "@/types/database";
 import AsyncStorage from "@react-native-async-storage/async-storage";
@@ -168,10 +183,176 @@ function PeriodCard({ rows }: { rows: { label: string; value: string }[] }) {
   );
 }
 
+// Employee Home cards (prototype B3). Before the first IRP5 of the tax year
+// the person is asked for it, because the estimate is built from it.
+function EmployeeCards({
+  irp5Count, onIRP5s, onAddIRP5, onDeductions, travel, onTravelCheck, onTravelClaim, sideIncome, onSideIncome,
+}: {
+  /** B10: income and expenses on the side, when "I also earn on the side" is on. */
+  sideIncome: { income: number; expenses: number } | null;
+  onSideIncome: () => void;
+  irp5Count: number;
+  onIRP5s: () => void;
+  onAddIRP5: () => void;
+  onDeductions: () => void;
+  /** Phase 2 employee builds: "check" until the travel check is done for the
+   *  year, the claim once it says they may claim, else null (no card). */
+  travel: { kind: "check" } | { kind: "claim"; amount: number | null; workKm: number } | null;
+  onTravelCheck: () => void;
+  onTravelClaim: () => void;
+}) {
+  return (
+    <View style={{ marginTop: 4 }}>
+      {travel?.kind === "check" && (
+        <HomeTile
+          icon="car.fill"
+          tone="primary"
+          title="Can you claim travel?"
+          subtitle="Three quick questions"
+          onPress={onTravelCheck}
+        />
+      )}
+      {travel?.kind === "claim" && (
+        <HomeTile
+          icon="car.fill"
+          tone="primary"
+          title="Travel claim"
+          subtitle={`${Math.round(travel.workKm).toLocaleString("en-ZA")} work km`}
+          value={travel.amount != null ? `R ${Math.round(travel.amount).toLocaleString("en-ZA")}` : undefined}
+          onPress={onTravelClaim}
+        />
+      )}
+      {irp5Count === 0 && (
+        <View style={{
+          backgroundColor: colour.white, borderRadius: radius.lg,
+          borderWidth: 1, borderColor: colour.borderLight,
+          padding: 16, marginBottom: 10,
+        }}>
+          <View style={{ flexDirection: "row", alignItems: "center", gap: 12 }}>
+            <View style={{
+              width: 46, height: 46, borderRadius: 13, backgroundColor: colour.gold,
+              alignItems: "center", justifyContent: "center",
+            }}>
+              <IconSymbol name="doc.text.fill" size={22} color={colour.noir} />
+            </View>
+            <View style={{ flex: 1 }}>
+              <Text style={{ fontSize: 16, fontWeight: "700", color: colour.text }}>
+                Add your IRP5 to see your estimate
+              </Text>
+              <Text style={{ fontSize: 13, color: colour.textSub, marginTop: 2 }}>
+                The tax form your employer gives you.
+              </Text>
+            </View>
+          </View>
+          <TouchableOpacity
+            onPress={onAddIRP5}
+            activeOpacity={0.85}
+            style={{
+              marginTop: 14, height: 48, borderRadius: radius.pill,
+              backgroundColor: colour.primary, alignItems: "center", justifyContent: "center",
+            }}
+          >
+            <Text style={{ fontSize: 15, fontWeight: "600", color: colour.white }}>Add your IRP5</Text>
+          </TouchableOpacity>
+        </View>
+      )}
+      {sideIncome && (
+        <HomeTile
+          icon="arrow.down.left"
+          tone="primary"
+          title="Side income"
+          subtitle={`Income ${randText(sideIncome.income)} · Expenses ${randText(sideIncome.expenses)}`}
+          value={randText(sideIncome.income - sideIncome.expenses)}
+          onPress={onSideIncome}
+        />
+      )}
+      <HomeTile
+        icon={"custom.deductions" as any}
+        tone="teal"
+        title="Deductions"
+        subtitle="Retirement and medical aid"
+        onPress={onDeductions}
+      />
+      <HomeTile
+        icon="doc.text.fill"
+        tone="gold"
+        title="IRP5s"
+        subtitle="From your employer"
+        value={irp5Count > 0 ? String(irp5Count) : undefined}
+        onPress={onIRP5s}
+      />
+    </View>
+  );
+}
+
+const randText = (n: number) => `${n < 0 ? "-" : ""}R ${Math.round(Math.abs(n)).toLocaleString("en-ZA")}`;
+
 export default function HomeScreen() {
   const router = useRouter();
-  const { user, billingIssueDetectedAt } = useAuthStore();
+  const { user, billingIssueDetectedAt, earningType, hasSideIncome, setSideIncome } = useAuthStore();
   const { activeTaxYear } = useExpenseStore();
+  // Phase 2 (brief 5.2): the hero and its two figures depend on how the
+  // person earns. With the flag off, Home is exactly the live one.
+  const phase2 = isEnabled("phase2_roles");
+  const role = effectiveEarningType(earningType);
+  const isEmployee = phase2 && role === "employee";
+  // C2: an employer sees their company, or their personal profile (the
+  // self-employed Home) after switching to it.
+  const isEmployer = phase2 && role === "employer";
+  const company = useActiveCompany();
+  const companies = useCompanyStore((s) => s.companies);
+  const companiesLoaded = useCompanyStore((s) => s.loadedFor != null);
+  const switchWorkspace = useCompanyStore((s) => s.switchTo);
+  const isCompany = isEmployer && !!company;
+  const workspaceKey = isCompany ? company!.id : "personal";
+  const [switcherOpen, setSwitcherOpen] = useState(false);
+  const [companyFig, setCompanyFig] = useState<{ deductions: number; vatOwed: number } | null>(null);
+  const palette = heroPaletteFor(isCompany ? "employer" : role === "employer" ? "self_employed" : earningType);
+  const irp5Entries = useIRP5Store((s) => s.entries);
+  const loadIRP5 = useIRP5Store((s) => s.load);
+  // Salary: IRP5 income saved for this tax year. Tax paid: the PAYE on those
+  // IRP5s (source code 4102).
+  const [salary, setSalary] = useState(0);
+  const payePaid = irp5TotalPAYE(irp5Entries, activeTaxYear);
+  const irp5ThisYear = irp5Entries.filter((e) => e.taxYear === activeTaxYear).length;
+  // B3: the travel card (phase2_employee builds only).
+  const employeeScreens = isEmployee && isEnabled("phase2_employee");
+  const travelAnswers = useTravelCheckStore((s) => s.answers);
+  const loadTravelAnswers = useTravelCheckStore((s) => s.load);
+  const [travelClaimFig, setTravelClaimFig] = useState<TravelClaim | null>(null);
+  const travelCard = !employeeScreens
+    ? null
+    : !answeredFor(travelAnswers, activeTaxYear)
+      ? ({ kind: "check" } as const)
+      : canClaimTravel(travelAnswers, activeTaxYear)
+        ? ({ kind: "claim", amount: travelClaimFig?.claim ?? null, workKm: travelClaimFig?.workKm ?? 0 } as const)
+        : null;
+  // B10: side income for an employee. Add income asks what kind it is while
+  // side income is off; choosing side income switches it on.
+  const sideIncomeOn = employeeScreens && hasSideIncome;
+  const [sideIncome, setSideIncomeFig] = useState<{ income: number; expenses: number } | null>(null);
+  const [askIncomeKind, setAskIncomeKind] = useState(false);
+  const onAddIncome = () => {
+    if (employeeScreens && !hasSideIncome) setAskIncomeKind(true);
+    else router.push("/add-income" as any);
+  };
+  const chooseSideIncome = async () => {
+    setAskIncomeKind(false);
+    try {
+      await setSideIncome(true);
+    } catch {
+      showNotice({ title: "Couldn't switch on side income", message: "Please check your internet connection and try again." });
+      return;
+    }
+    router.push("/add-income" as any);
+    showNotice({
+      title: "Side income is on",
+      message: "Your SARS dates now include provisional tax.",
+      tone: "success",
+    });
+  };
+  // F14: the next SARS date, while "Remind me 7 days before" is on.
+  const [sarsDates, setSarsDates] = useState<SarsDate[]>([]);
 
   const [firstName, setFirstName] = useState("");
   const [totalExpenses, setTotalExpenses] = useState(0);
@@ -187,6 +368,8 @@ export default function HomeScreen() {
   const [incomeVatCheckCount, setIncomeVatCheckCount] = useState(0);
   const [updateInfo, setUpdateInfo] = useState<AppReleaseInfo | null>(null);
   const isFetching = useRef(false);
+  const reloadAfter = useRef(false);
+  const loadDataRef = useRef<(silent?: boolean) => Promise<void>>(async () => {});
   // Which user + tax year the figures on screen belong to.
   const loadedFor = useRef<string | null>(null);
   const appStateRef = useRef(AppState.currentState);
@@ -198,7 +381,9 @@ export default function HomeScreen() {
 
   const loadData = useCallback(async (silent = false) => {
     if (!user) { setLoading(false); setRefreshing(false); return; }
-    if (isFetching.current) return;
+    // A load for an older role or year is still running: run again when it
+    // ends, or the figures for the new one never load until Home refocuses.
+    if (isFetching.current) { reloadAfter.current = true; return; }
     isFetching.current = true;
     if (!silent) setLoading(true);
     // Cleared in finally — otherwise it fires after every successful load and
@@ -211,19 +396,22 @@ export default function HomeScreen() {
       const [profile, totals, incomeTotals, recent, recentInc, liabilityEstimate, trips] = await Promise.race([
         Promise.all([
           profileService.getProfile(user.id),
-          expenseService.getTotals(user.id, activeTaxYear),
+          expenseService.getTotals(user.id, activeTaxYear, isCompany ? !!company?.vat_number : false),
           incomeService.getTotals(user.id, activeTaxYear),
           expenseService.getRecentExpenses(user.id, 5),
           incomeService.getRecentIncome(user.id, 5, activeTaxYear),
           // Recalculated against current deductions rather than read as
           // stored, so "SARS owes you" always includes every saving: vehicle
           // costs, wear & tear and everything else logged since it was saved.
-          taxLiabilityService.refreshEstimate(user.id, activeTaxYear)
-            .then((r) => r?.estimate ?? null)
-            .catch(() => taxLiabilityService.getEstimate(user.id, activeTaxYear).catch(() => null)),
+          // A company's tax is worked out below, never the personal estimate.
+          isCompany
+            ? Promise.resolve(null)
+            : taxLiabilityService.refreshEstimate(user.id, activeTaxYear)
+                .then((r) => r?.estimate ?? null)
+                .catch(() => taxLiabilityService.getEstimate(user.id, activeTaxYear).catch(() => null)),
           // For the weekly summary reminder. null = couldn't load, so the
           // reminder keeps its last text.
-          mileageService.getTripSummary(user.id, activeTaxYear).catch(() => null),
+          isCompany ? Promise.resolve(null) : mileageService.getTripSummary(user.id, activeTaxYear).catch(() => null),
         ]),
         timeout,
       ]);
@@ -236,12 +424,45 @@ export default function HomeScreen() {
         });
       }
       if (profile?.full_name) setFirstName(profile.full_name.split(" ")[0]);
+      // Company SARS dates come with part 5 (C15); the personal reminders stay
+      // as they are while a company is open.
+      if (phase2 && !isCompany) {
+        const prefs = await getNotificationPrefs();
+        const dates = prefs.sarsDeadlines ? sarsDatesFor({ earningType: role, hasSideIncome }) : [];
+        setSarsDates(dates);
+        scheduleSarsDateReminders(dates);
+      }
+      if (isEmployee) {
+        loadIRP5();
+        if (employeeScreens) {
+          loadTravelAnswers(true)
+            .then(() => loadTravelClaim(user.id, activeTaxYear))
+            .then(setTravelClaimFig)
+            .catch(() => {});
+          if (sideIncomeOn) {
+            sideIncomeTotals(user.id, activeTaxYear).then(setSideIncomeFig).catch(() => {});
+          } else {
+            setSideIncomeFig(null);
+          }
+        }
+        incomeService
+          .getIncome(user.id, activeTaxYear)
+          .then((rows) => setSalary(rows.filter((r) => r.category === "IRP5").reduce((t, r) => t + Number(r.amount || 0), 0)))
+          .catch(() => {});
+      }
       setTotalExpenses(totals.totalExpenses);
       setTotalIncome(incomeTotals.totalIncome);
       setRecentExpenses(recent);
       setRecentIncome(recentInc);
       setTaxLiability(liabilityEstimate);
-      if (profile?.vat_registered) {
+      if (isCompany) {
+        const rows = await expenseService.getExpenses(user.id, activeTaxYear).catch(() => []);
+        const inputVat = rows.reduce((t, e) => t + claimableInputVat(e), 0);
+        setCompanyFig({ deductions: totals.totalDeductions, vatOwed: incomeTotals.totalVat - inputVat });
+      } else {
+        setCompanyFig(null);
+      }
+      if (profile?.vat_registered && !isCompany) {
         incomeService
           .getIncome(user.id, INCOME_VAT_CHECK_TAX_YEAR)
           .then((rows) => setIncomeVatCheckCount(incomeToCheckForVat(rows).length))
@@ -249,7 +470,7 @@ export default function HomeScreen() {
       } else {
         setIncomeVatCheckCount(0);
       }
-      loadedFor.current = `${user.id}|${activeTaxYear}`;
+      loadedFor.current = `${user.id}|${activeTaxYear}|${workspaceKey}`;
       setShowRefreshHint(false);
     } catch (e) {
       console.warn("HomeScreen load error:", e);
@@ -258,8 +479,13 @@ export default function HomeScreen() {
       setLoading(false);
       setRefreshing(false);
       isFetching.current = false;
+      if (reloadAfter.current) {
+        reloadAfter.current = false;
+        loadDataRef.current(true);
+      }
     }
-  }, [user?.id, activeTaxYear]);
+  }, [user?.id, activeTaxYear, phase2, role, isEmployee, loadIRP5, employeeScreens, loadTravelAnswers, sideIncomeOn, hasSideIncome, isCompany, workspaceKey, company?.vat_number]);
+  useEffect(() => { loadDataRef.current = loadData; }, [loadData]);
 
   // Fire when auth initialises (user changes null → User)
   // Runs on first focus (mount) and again whenever loadData changes while
@@ -268,7 +494,7 @@ export default function HomeScreen() {
   useFocusEffect(
     // Silent only if the figures shown are already for this user and tax year.
     useCallback(() => {
-      loadData(loadedFor.current === `${user?.id}|${activeTaxYear}`);
+      loadData(loadedFor.current === `${user?.id}|${activeTaxYear}|${workspaceKey}`);
     }, [loadData, user?.id, activeTaxYear])
   );
 
@@ -437,6 +663,13 @@ export default function HomeScreen() {
       ? { shadowColor: "#0F0F1E", shadowOffset: { width: 0, height: 1 }, shadowOpacity: 0.05, shadowRadius: 3 }
       : { elevation: 1 };
 
+  // C2 hero: company tax on income less deductible expenses and last year's
+  // assessed loss, on the small business rates when it may qualify.
+  const sbc = isCompany ? sbcResult(company!, totalIncome) : null;
+  const companyTax = isCompany && sbc && companyFig
+    ? companyTaxEstimate(Math.max(totalIncome - companyFig.deductions - (company!.assessed_loss ?? 0), 0), sbc)
+    : 0;
+
   return (
     <SafeAreaView edges={["top"]} style={{ flex: 1, backgroundColor: colour.background }}>
       <StatusBar barStyle="dark-content" />
@@ -458,6 +691,9 @@ export default function HomeScreen() {
           flexDirection: "row", justifyContent: "space-between",
           alignItems: "center", marginBottom: 14, marginTop: 6,
         }}>
+          {isEmployer && companies.length > 0 ? (
+            <WorkspaceButton company={company} onPress={() => setSwitcherOpen(true)} />
+          ) : (
           <View style={{ flexDirection: "row", alignItems: "center", gap: 10, flex: 1, marginRight: space.md }}>
             <View style={{
               width: 38, height: 38, borderRadius: 11,
@@ -473,6 +709,7 @@ export default function HomeScreen() {
               </Text>
             </View>
           </View>
+          )}
 
           {/* Bell button */}
           <TouchableOpacity
@@ -495,6 +732,26 @@ export default function HomeScreen() {
             storeUrl={updateInfo.store_url}
             onDismiss={dismissUpdateBanner}
           />
+        )}
+
+        {/* C2: an employer who hasn't set up a company yet */}
+        {isEmployer && companiesLoaded && companies.length === 0 && (
+          <TouchableOpacity
+            onPress={() => router.push("/company-setup" as any)}
+            activeOpacity={0.85}
+            style={{
+              backgroundColor: colour.white, borderRadius: radius.lg, borderWidth: 1, borderColor: colour.borderLight,
+              padding: 18, marginBottom: 12, flexDirection: "row", alignItems: "center", gap: 12,
+            }}
+          >
+            <View style={{ flex: 1 }}>
+              <Text style={{ fontSize: 16, fontWeight: "800", color: colour.text }}>Set up your company</Text>
+              <Text style={{ fontSize: 13.5, color: colour.textSub, marginTop: 4, lineHeight: 19 }}>
+                Four short steps. Only the company name is needed.
+              </Text>
+            </View>
+            <IconSymbol name="chevron.right" size={14} color={colour.textHint} />
+          </TouchableOpacity>
         )}
 
         {showRefreshHint && !loading && (
@@ -523,44 +780,58 @@ export default function HomeScreen() {
           <>
             {/* ── Noir hero card ── */}
             <View style={{
-              backgroundColor: colour.noir, borderRadius: radius.xl,
+              backgroundColor: phase2 ? palette.bg : colour.noir, borderRadius: radius.xl,
               padding: 24, paddingBottom: 28, marginBottom: 10, overflow: "hidden",
             }}>
-              {/* Periwinkle blob top-right */}
+              {/* Large circle top-right */}
               <View style={{
-                position: "absolute", width: 200, height: 200, borderRadius: 100,
-                backgroundColor: colour.primary, opacity: 0.55, top: -70, right: -50,
+                position: "absolute",
+                width: phase2 ? 220 : 200, height: phase2 ? 220 : 200, borderRadius: phase2 ? 110 : 100,
+                backgroundColor: phase2 ? palette.large : colour.primary, opacity: phase2 ? 0.75 : 0.55,
+                top: phase2 ? -60 : -70, right: phase2 ? -70 : -50,
               }} />
-              {/* Periwinkle blob bottom-left */}
+              {/* Small circle bottom-left */}
               <View style={{
-                position: "absolute", width: 120, height: 120, borderRadius: 60,
-                backgroundColor: colour.primary, opacity: 0.25, bottom: -40, left: -20,
+                position: "absolute",
+                width: phase2 ? 170 : 120, height: phase2 ? 170 : 120, borderRadius: phase2 ? 85 : 60,
+                backgroundColor: phase2 ? palette.small : colour.primary, opacity: phase2 ? 0.9 : 0.25,
+                bottom: phase2 ? -75 : -40, left: phase2 ? -55 : -20,
               }} />
 
               <TouchableOpacity
                 activeOpacity={0.8}
+                disabled={isCompany}
                 onPress={() =>
                   router.push((taxLiability ? "/tax-liability-summary" : "/tax-liability-inputs") as any)
                 }
               >
                 <View style={{ flexDirection: "row", alignItems: "center", gap: 8, marginBottom: 10 }}>
-                  <View style={{ width: 6, height: 6, borderRadius: 3, backgroundColor: colour.primary }} />
+                  <View style={phase2
+                    ? { width: 7, height: 7, borderRadius: 3.5, backgroundColor: palette.dot }
+                    : { width: 6, height: 6, borderRadius: 3, backgroundColor: colour.primary }} />
                   <Text style={{ fontSize: 12, color: colour.onNoir2, fontWeight: "500" }}>
-                    {taxLiability
+                    {isCompany ? "Company tax this year" : taxLiability
                       ? taxLiability.final_liability > 0
-                        ? "You owe SARS"
+                        ? (isEmployee ? "You may owe SARS" : "You owe SARS")
                         : taxLiability.final_liability < 0
-                          ? "SARS owes you"
+                          ? (isEmployee ? "SARS may owe you" : "SARS owes you")
                           : "No amount owing or refund"
                       : "Your tax position"}
                   </Text>
+                  {phase2 && (taxLiability || isCompany) && (
+                    <Text style={{ fontSize: 12, color: colour.onNoir2, fontWeight: "600", marginLeft: 6 }}>Estimate</Text>
+                  )}
                 </View>
 
-                {taxLiability ? (
+                {isCompany ? (
+                  <Text style={{ fontSize: 56, lineHeight: 58, letterSpacing: -2.5, fontWeight: "800", marginBottom: 6, color: colour.onNoir }}>
+                    R {Math.round(companyTax).toLocaleString("en-ZA")}
+                  </Text>
+                ) : taxLiability ? (
                   <Text style={{
                     fontSize: 56, lineHeight: 58, letterSpacing: -2.5, fontWeight: "800", marginBottom: 6,
                     color: taxLiability.final_liability > 0
-                      ? colour.danger
+                      ? (phase2 ? colour.onNoir : colour.danger)
                       : taxLiability.final_liability < 0
                         ? colour.brandTeal
                         : colour.onNoir,
@@ -573,7 +844,19 @@ export default function HomeScreen() {
                   </Text>
                 )}
 
-                {!taxLiability && (
+                {isCompany && sbc && (
+                  <Text style={{ fontSize: 12, color: colour.onNoir2, fontWeight: "500", marginBottom: 14 }}>
+                    {companyTaxBasis(sbc)}
+                  </Text>
+                )}
+
+                {phase2 && taxLiability && !isCompany && (
+                  <Text style={{ fontSize: 12, color: colour.onNoir2, fontWeight: "500", marginBottom: 14 }}>
+                    {`Worked out from your records for ${activeTaxYear}`}
+                  </Text>
+                )}
+
+                {!taxLiability && !isCompany && (
                   <Text style={{ fontSize: 12, color: colour.onNoir2, fontWeight: "400", marginBottom: 20, opacity: 0.7 }}>
                     {`tap to enter your income, rebates & tax paid · ${activeTaxYear}`}
                   </Text>
@@ -590,23 +873,23 @@ export default function HomeScreen() {
                   onPress={() => router.push("/income-history" as any)}
                 >
                   <Text style={{ fontSize: 11, color: colour.onNoir2, fontWeight: "500", marginBottom: 6 }}>
-                    Income
+                    {isEmployee ? "Salary" : "Income"}
                   </Text>
                   <Text style={{ fontSize: 18, fontWeight: "700", color: colour.onNoir, letterSpacing: -0.5 }}>
-                    {formatZAR(totalIncome)}
+                    {formatZAR(isEmployee ? salary : totalIncome)}
                   </Text>
                 </TouchableOpacity>
                 <View style={{ width: 1, backgroundColor: "rgba(255,255,255,0.10)" }} />
                 <TouchableOpacity
                   style={{ flex: 1, paddingLeft: 16 }}
                   activeOpacity={0.75}
-                  onPress={() => router.push("/expense-history" as any)}
+                  onPress={() => router.push((isEmployee ? "/my-irp5s" : "/expense-history") as any)}
                 >
                   <Text style={{ fontSize: 11, color: colour.onNoir2, fontWeight: "500", marginBottom: 6 }}>
-                    Expenses
+                    {isEmployee ? "Tax paid (PAYE)" : "Expenses"}
                   </Text>
                   <Text style={{ fontSize: 18, fontWeight: "700", color: colour.onNoir, letterSpacing: -0.5 }}>
-                    {formatZAR(totalExpenses)}
+                    {formatZAR(isEmployee ? payePaid : totalExpenses)}
                   </Text>
                 </TouchableOpacity>
               </View>
@@ -615,7 +898,7 @@ export default function HomeScreen() {
             {/* ── Shortcut row ── */}
             <View style={{ flexDirection: "row", gap: 10, marginBottom: 10 }}>
               <TouchableOpacity
-                onPress={() => router.push("/add-income" as any)}
+                onPress={onAddIncome}
                 style={{
                   flex: 1, backgroundColor: colour.white, borderRadius: radius.md,
                   padding: 12, paddingHorizontal: 14, borderWidth: 1, borderColor: colour.borderLight,
@@ -703,6 +986,36 @@ export default function HomeScreen() {
                 <Text style={{ color: colour.onNoir, fontSize: 18 }}>›</Text>
               </View>
             </TouchableOpacity>
+
+            {/* ── Next SARS date (Phase 2, F14) ── */}
+            {phase2 && !isCompany && <NextSarsDateCard dates={sarsDates} />}
+
+            {/* ── Employee Home (Phase 2, B3): their own cards in place of
+                 Recent and the business ITR12 card ── */}
+            {isCompany && sbc ? (
+              <CompanyCards
+                sbc={sbc}
+                vatRegistered={!!company?.vat_number}
+                vatOwed={companyFig?.vatOwed ?? null}
+                empty={totalIncome === 0 && totalExpenses === 0}
+                onSbc={() => router.push("/sbc-check" as any)}
+                onVat={() => router.push("/vat-summary" as any)}
+                onDetails={() => router.push("/company-details" as any)}
+                onScan={() => router.push("/scan-receipt-camera" as any)}
+              />
+            ) : isEmployee ? (
+              <EmployeeCards
+                irp5Count={irp5ThisYear}
+                onIRP5s={() => router.push("/my-irp5s" as any)}
+                onAddIRP5={() => router.push("/add-irp5-income" as any)}
+                onDeductions={() => router.push((employeeScreens ? "/deductions" : "/tax-liability-inputs") as any)}
+                travel={travelCard}
+                onTravelCheck={() => router.push("/travel-check" as any)}
+                onTravelClaim={() => router.push("/travel-claim" as any)}
+                sideIncome={sideIncomeOn ? sideIncome : null}
+                onSideIncome={() => router.push("/income-history" as any)}
+              />
+            ) : (<>
 
             {/* ── Recent activity ── */}
             <View style={{
@@ -823,9 +1136,34 @@ export default function HomeScreen() {
                 <IconSymbol name="chevron.right" size={14} color={colour.white} />
               </View>
             </TouchableOpacity>
+            </>)}
           </>
         )}
       </ScrollView>
+
+      <WorkspaceSwitcher
+        visible={switcherOpen}
+        companies={companies}
+        activeId={company?.id ?? null}
+        onPick={(id) => { setSwitcherOpen(false); switchWorkspace(id); }}
+        onAdd={() => { setSwitcherOpen(false); router.push("/company-setup" as any); }}
+        onClose={() => setSwitcherOpen(false)}
+      />
+
+      <ConfirmModal
+        visible={askIncomeKind}
+        icon="arrow.down.left"
+        title="What kind of income is it?"
+        message="Your salary comes on your IRP5. Money you earn outside your job, like freelance work or rent, is side income."
+        confirmLabel="Side income"
+        cancelLabel="Salary on my IRP5"
+        onConfirm={chooseSideIncome}
+        onCancel={() => {
+          setAskIncomeKind(false);
+          router.push("/add-irp5-income" as any);
+        }}
+        onDismiss={() => setAskIncomeKind(false)}
+      />
 
       {duePopup && (() => {
         const content = getPopupContent(duePopup, billingIssueDetectedAt, incomeVatCheckCount);

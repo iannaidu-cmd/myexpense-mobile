@@ -44,7 +44,7 @@ export function DateRow({
         onPress={() => setOpen(true)}
         style={{
           flex: 1,
-          backgroundColor: colour.surface1,
+          backgroundColor: colour.white,
           borderRadius: radius.sm,
           borderWidth: 1,
           borderColor: colour.borderLight,

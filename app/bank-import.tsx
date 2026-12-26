@@ -1059,7 +1059,7 @@ export default function BankImportScreen() {
               onPress={handleImport}
               disabled={importing || selectedCount === 0 || phonePctMissing}
               style={{
-                backgroundColor: selectedCount > 0 && !phonePctMissing ? colour.primary : colour.surface2,
+                backgroundColor: selectedCount > 0 && !phonePctMissing ? colour.primary : colour.border,
                 paddingVertical: 14,
                 alignItems: "center",
                 flexDirection: "row",

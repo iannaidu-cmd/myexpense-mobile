@@ -2,6 +2,10 @@ import { InfoBanner } from "@/components/InfoBanner";
 import { MXHeader } from "@/components/MXHeader";
 import { MXTabBar } from "@/components/MXTabBar";
 import { IconSymbol } from "@/components/ui/icon-symbol";
+import { employeeGuide, employerGuide, type RoleGuideEntry } from "@/lib/deductibilityGuide";
+import { isEnabled } from "@/lib/featureFlags";
+import { useAuthStore } from "@/stores/authStore";
+import { useExpenseStore } from "@/stores/expenseStore";
 import { colour, radius, space, typography } from "@/tokens";
 import React, { useState } from "react";
 import {
@@ -54,7 +58,7 @@ const GUIDE: GuideEntry[] = [
     icon: "building.columns.fill",
     iconBg: "transparent",
     iconColor: colour.primary,
-    category: "Home Office — Bond Interest",
+    category: "Home Office bond interest",
     section: "S11(a)",
     itr12Field: "—",
     deductPct: "Not claimable",
@@ -66,7 +70,7 @@ const GUIDE: GuideEntry[] = [
     icon: "key.fill",
     iconBg: "transparent",
     iconColor: colour.text,
-    category: "Home Office — Rent",
+    category: "Home Office rent",
     section: "S11(a)",
     itr12Field: "Rental Paid",
     deductPct: "Floor ratio",
@@ -186,6 +190,24 @@ const GUIDE: GuideEntry[] = [
   },
 ];
 
+// What a card shows: the self-employed guide above, or a role's guide from
+// lib/deductibilityGuide.ts (Phase 2).
+type CardEntry = RoleGuideEntry & { iconColor: string };
+
+const SELF_EMPLOYED: CardEntry[] = GUIDE.map((e) => ({
+  icon: e.icon,
+  iconColor: e.iconColor,
+  category: e.category,
+  // Plain language: the eFiling field only, no section numbers.
+  sub: e.itr12Field === "—" ? "Can't be claimed" : `eFiling: ${e.itr12Field}`,
+  deductPct: e.deductPct,
+  condition: e.condition,
+  docs: e.docs,
+}));
+
+const withColour = (entries: RoleGuideEntry[]): CardEntry[] =>
+  entries.map((e) => ({ ...e, iconColor: e.deductPct === "0%" ? colour.textSub : colour.text }));
+
 function getDeductBadge(pct: string) {
   if (pct === "0%") return { bg: colour.dangerBg, text: colour.danger };
   if (pct === "100%") return { bg: colour.brandTeal, text: colour.text };
@@ -197,7 +219,7 @@ function GuideCard({
   expanded,
   onToggle,
 }: {
-  entry: GuideEntry;
+  entry: CardEntry;
   expanded: boolean;
   onToggle: () => void;
 }) {
@@ -239,7 +261,7 @@ function GuideCard({
             {entry.category}
           </Text>
           <Text style={{ fontSize: 11, color: colour.textSub, marginTop: 2 }}>
-            {entry.section} · eFiling: {entry.itr12Field}
+            {entry.sub}
           </Text>
         </View>
         <View
@@ -273,7 +295,7 @@ function GuideCard({
           style={{
             paddingHorizontal: space.md,
             paddingBottom: space.md,
-            backgroundColor: colour.surface1,
+            backgroundColor: colour.white,
             borderTopWidth: 1,
             borderTopColor: colour.borderLight,
           }}
@@ -320,14 +342,30 @@ function GuideCard({
 }
 
 export default function DeductibilityGuideScreen() {
+  // Phase 2: each group sees only what applies to them. Live builds keep the
+  // self-employed guide for everyone, as before.
+  const earningType = useAuthStore((s) => s.earningType);
+  const hasSideIncome = useAuthStore((s) => s.hasSideIncome);
+  const { activeTaxYear } = useExpenseStore();
+  const phase2 = isEnabled("phase2_roles");
+  const role = phase2 ? earningType : "self_employed";
+  const entries: CardEntry[] =
+    role === "employee"
+      ? withColour(employeeGuide(activeTaxYear, isEnabled("phase2_employee") && hasSideIncome))
+      : role === "employer"
+        ? withColour(employerGuide())
+        : SELF_EMPLOYED;
+  const audience =
+    role === "employee" ? "For employees" : role === "employer" ? "For employers" : "For the self-employed";
   const [search, setSearch] = useState("");
   const [expanded, setExpanded] = useState<string | null>(null);
   const [filter, setFilter] = useState<"All" | "Deductible" | "Not Deductible">("All");
 
-  const filtered = GUIDE.filter((e) => {
+  const filtered = entries.filter((e) => {
     const matchSearch =
       e.category.toLowerCase().includes(search.toLowerCase()) ||
-      e.section.toLowerCase().includes(search.toLowerCase());
+      e.sub.toLowerCase().includes(search.toLowerCase()) ||
+      e.condition.toLowerCase().includes(search.toLowerCase());
     const matchFilter =
       filter === "All"
         ? true
@@ -341,14 +379,14 @@ export default function DeductibilityGuideScreen() {
     <SafeAreaView edges={["top"]} style={{ flex: 1, backgroundColor: colour.background }}>
       <StatusBar barStyle="dark-content" />
 
-      <MXHeader title="Deductibility guide" showBack />
+      <MXHeader title="Deductibility guide" subtitle={phase2 ? audience : undefined} showBack />
 
       {/* Search bar */}
       <View
         style={{
           flexDirection: "row",
           alignItems: "center",
-          backgroundColor: colour.surface1,
+          backgroundColor: colour.white,
           borderRadius: radius.md,
           borderWidth: 1,
           borderColor: colour.borderLight,
@@ -389,7 +427,7 @@ export default function DeductibilityGuideScreen() {
               paddingHorizontal: space.md,
               paddingVertical: 6,
               borderRadius: radius.pill,
-              backgroundColor: filter === f ? colour.noir : colour.surface1,
+              backgroundColor: filter === f ? colour.noir : colour.white,
               borderWidth: 1,
               borderColor: filter === f ? colour.noir : colour.borderLight,
             }}

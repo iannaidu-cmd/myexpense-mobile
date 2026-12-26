@@ -13,6 +13,7 @@ import { taxLiabilityService } from "@/services/taxLiabilityService";
 import { useAuthStore } from "@/stores/authStore";
 import { useExpenseStore } from "@/stores/expenseStore";
 import { irp5TotalPAYE, useIRP5Store } from "@/stores/irp5Store";
+import { deductionsFor, employeeEstimateAdjustments } from "@/services/travelClaimService";
 import { colour, radius, space, typography } from "@/tokens";
 import { useFocusEffect, useRouter } from "expo-router";
 import React, { useCallback, useEffect, useRef, useState } from "react";
@@ -332,7 +333,14 @@ export default function TaxLiabilityInputsScreen() {
           medical_aid_dependants: medicalAidDependants,
         }),
       ]);
-      const businessTaxableIncome = Math.max(0, incomeTotals.totalIncome - expenseTotals.totalDeductions);
+      // Phase 2 employees: travel claim off, IRP5 PAYE as the floor for tax
+      // already paid. No change for anyone else (services/travelClaimService.ts).
+      const savedRow = await taxLiabilityService.getEstimate(user.id, activeTaxYear);
+      const adj = await employeeEstimateAdjustments(user.id, activeTaxYear, parseFloat(paidNorm), savedRow);
+      const businessTaxableIncome = Math.max(
+        0,
+        incomeTotals.totalIncome - deductionsFor(expenseTotals, adj) - adj.travelClaim - adj.foreignExempt,
+      );
 
       const [primaryLumpSum, ...additionalLumpSumEntries] = normalisedLumpSumEntries;
 
@@ -340,8 +348,9 @@ export default function TaxLiabilityInputsScreen() {
         tax_year: activeTaxYear,
         other_taxable_income: parseFloat(otherIncomeNorm),
         retirement_annuity_contributions: parseFloat(raNorm),
-        tax_already_paid: parseFloat(paidNorm),
-        donations_ytd: null,
+        tax_already_paid: adj.taxAlreadyPaid,
+        // Donations are saved on the Deductions screen (Phase 2); keep them.
+        donations_ytd: savedRow?.donations_ytd ?? null,
         retirement_severance_lump_sum: parseFloat(primaryLumpSum.amountNorm),
         prior_retirement_severance_lump_sums: parseFloat(priorLumpSumsNorm),
         actual_lump_sum_tax: primaryLumpSum.useActualTax ? parseFloat(primaryLumpSum.actualTaxNorm) : null,
@@ -352,6 +361,7 @@ export default function TaxLiabilityInputsScreen() {
             actualTax: entry.useActualTax ? parseFloat(entry.actualTaxNorm) : null,
           })),
         businessTaxableIncome,
+        extraRetirementContributions: adj.retirementFromWork,
         dateOfBirth: dobIso,
         medicalAidDependants,
       });

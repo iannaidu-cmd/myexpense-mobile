@@ -7,6 +7,9 @@ import { INCOME_VAT_CHECK_TAX_YEAR, incomeExVat, incomeVat } from "@/lib/vat";
 import { incomeService } from "@/services/incomeService";
 import { profileService } from "@/services/profileService";
 import { useAuthStore } from "@/stores/authStore";
+import { useActiveCompany } from "@/stores/companyStore";
+import { useExpenseStore } from "@/stores/expenseStore";
+import { localISODate } from "@/lib/dateInput";
 import { colour, radius, space, typography } from "@/tokens";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { useFocusEffect, useLocalSearchParams, useRouter } from "expo-router";
@@ -36,7 +39,7 @@ const formatDate = (dateStr: string) => {
   });
 };
 
-type SourceFilter = "all" | "salary" | "freelance" | "imported";
+type SourceFilter = "all" | "salary" | "freelance" | "imported" | "year" | "month";
 
 const FILTERS: { key: SourceFilter; label: string }[] = [
   { key: "all", label: "All" },
@@ -45,8 +48,17 @@ const FILTERS: { key: SourceFilter; label: string }[] = [
   { key: "imported", label: "Imported" },
 ];
 
-const matchesSourceFilter = (item: any, filter: SourceFilter): boolean => {
+// C13: a company has no salary or freelance income, so its filters are by time.
+const COMPANY_FILTERS: { key: SourceFilter; label: string }[] = [
+  { key: "all", label: "All" },
+  { key: "year", label: "This year" },
+  { key: "month", label: "This month" },
+];
+
+const matchesSourceFilter = (item: any, filter: SourceFilter, taxYearNow: string): boolean => {
   if (filter === "all") return true;
+  if (filter === "year") return item.tax_year === taxYearNow;
+  if (filter === "month") return String(item.date ?? "").slice(0, 7) === localISODate(new Date()).slice(0, 7);
   const s = (item.source ?? "").toLowerCase();
   const desc = (item.description ?? "").toLowerCase();
   if (filter === "imported") return desc.includes("imported from bank");
@@ -96,6 +108,11 @@ export default function IncomeHistoryScreen() {
   const [income, setIncome] = useState<any[]>([]);
   const [search, setSearch] = useState("");
   const [activeFilter, setActiveFilter] = useState<SourceFilter>("all");
+  // C13: the company's income when a company is open (incomeService already
+  // reads the open workspace); the year is the one the company Home shows.
+  const company = useActiveCompany();
+  const { activeTaxYear } = useExpenseStore();
+  const filters = company ? COMPANY_FILTERS : FILTERS;
 
   const loadData = useCallback(async () => {
     if (!user) { setLoading(false); return; }
@@ -147,9 +164,9 @@ export default function IncomeHistoryScreen() {
       const matchSearch =
         (e.source ?? "").toLowerCase().includes(q) ||
         (e.description ?? "").toLowerCase().includes(q);
-      return matchSearch && matchesSourceFilter(e, activeFilter) && (!taxYear || e.tax_year === taxYear);
+      return matchSearch && matchesSourceFilter(e, activeFilter, activeTaxYear) && (!taxYear || e.tax_year === taxYear);
     });
-  }, [income, search, activeFilter, taxYear]);
+  }, [income, search, activeFilter, taxYear, activeTaxYear]);
 
   // Without VAT, so it matches the income on every tax screen.
   const totalIncome = useMemo(
@@ -164,7 +181,8 @@ export default function IncomeHistoryScreen() {
     () => incomeToCheckForVat(income.filter((e) => e.tax_year === INCOME_VAT_CHECK_TAX_YEAR)),
     [income],
   );
-  const showVatCheck = vatRegistered && !vatCheckDone && toCheck.length > 0;
+  // The 2025/26 check is for a person's own income from before company workspaces.
+  const showVatCheck = !company && vatRegistered && !vatCheckDone && toCheck.length > 0;
 
   const markVatCheckDone = () => {
     setVatCheckDone(true);
@@ -179,7 +197,7 @@ export default function IncomeHistoryScreen() {
       <StatusBar barStyle="dark-content" />
 
       <MXHeader
-        title="Income history"
+        title={company ? "Company income" : "Income history"}
         showBack
         right={
           <TouchableOpacity
@@ -235,7 +253,7 @@ export default function IncomeHistoryScreen() {
           </View>
         </View>
 
-        {filtered.length > 0 && (
+        {filtered.length > 0 && !company && (
           <View
             style={{
               flexDirection: "row",
@@ -279,7 +297,7 @@ export default function IncomeHistoryScreen() {
             margin: space.lg,
             flexDirection: "row",
             alignItems: "center",
-            backgroundColor: colour.bgPage,
+            backgroundColor: colour.white, borderWidth: 1, borderColor: colour.borderLight,
             borderRadius: radius.pill,
             paddingHorizontal: space.md,
             height: 44,
@@ -347,7 +365,7 @@ export default function IncomeHistoryScreen() {
             marginBottom: space.sm,
           }}
         >
-          {FILTERS.map((f) => (
+          {filters.map((f) => (
             <TouchableOpacity
               key={f.key}
               onPress={() => setActiveFilter(f.key)}
@@ -355,7 +373,7 @@ export default function IncomeHistoryScreen() {
                 borderRadius: radius.full,
                 paddingVertical: space.xs,
                 paddingHorizontal: space.md,
-                backgroundColor: activeFilter === f.key ? colour.primary : colour.bgPage,
+                backgroundColor: activeFilter === f.key ? colour.primary : colour.white,
                 borderWidth: 1,
                 borderColor: activeFilter === f.key ? colour.primary : colour.border,
               }}
@@ -410,7 +428,7 @@ export default function IncomeHistoryScreen() {
               />
             }
             ListFooterComponent={
-              filtered.length > 0 ? (
+              filtered.length > 0 && !company ? (
                 <View
                   style={{
                     flexDirection: "row",
@@ -527,18 +545,25 @@ export default function IncomeHistoryScreen() {
                   >
                     {fmt(item.amount)}
                   </Text>
-                  <View
-                    style={{
-                      backgroundColor: colour.primary + "24",
-                      borderRadius: radius.pill,
-                      paddingHorizontal: space.sm,
-                      paddingVertical: 2,
-                    }}
-                  >
-                    <Text style={{ ...typography.chipText, color: colour.primary }}>
-                      {incomeVat(item) > 0 ? "ITR12 · incl. VAT" : "ITR12"}
+                  {company ? (
+                    // Plain text, no label shape (brief 5.3).
+                    <Text style={{ ...typography.itemSub, color: colour.textSecondary }}>
+                      {incomeVat(item) > 0 ? `VAT ${fmt(incomeVat(item))}` : "No VAT"}
                     </Text>
-                  </View>
+                  ) : (
+                    <View
+                      style={{
+                        backgroundColor: colour.primary + "24",
+                        borderRadius: radius.pill,
+                        paddingHorizontal: space.sm,
+                        paddingVertical: 2,
+                      }}
+                    >
+                      <Text style={{ ...typography.chipText, color: colour.primary }}>
+                        {incomeVat(item) > 0 ? "ITR12 · incl. VAT" : "ITR12"}
+                      </Text>
+                    </View>
+                  )}
                 </View>
               </TouchableOpacity>
             )}

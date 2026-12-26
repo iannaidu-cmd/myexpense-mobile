@@ -9,7 +9,15 @@ import { renderRouter, act, fireEvent, screen } from "expo-router/testing-librar
 import { safeBack } from "@/lib/navigation";
 import { MXTabBar } from "@/components/MXTabBar";
 
+jest.mock("@/stores/travelCheckStore", () => ({ useKeepsLogbook: () => true, useMayTrackTrips: () => true }));
 jest.mock("@/components/ui/icon-symbol", () => ({ IconSymbol: () => null }));
+// The tab bars read how the person earns (lib/roles.ts) from the auth store.
+jest.mock("@/stores/authStore", () => ({
+  useAuthStore: (sel?: (s: { earningType: string }) => unknown) => {
+    const state = { earningType: "self_employed" };
+    return sel ? sel(state) : state;
+  },
+}));
 const TabsLayout = require("@/app/(tabs)/_layout").default;
 const S = (name: string) => () => <Text testID="screen">{name}</Text>;
 const WithBar = (name: string) => () => (<><Text testID="screen">{name}</Text><MXTabBar /></>);

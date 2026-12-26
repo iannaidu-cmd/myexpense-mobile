@@ -8,6 +8,7 @@ import { displayDateToISO, formatDateInputDDMMYYYY, isoToDisplayDate } from "@/l
 import { validateDateOfBirth } from "@/lib/validation";
 import { medicalSchemeFeesCredit } from "@/lib/itr12Summary";
 import { WORK_TYPES } from "@/lib/workType";
+import { isEnabled } from "@/lib/featureFlags";
 import { useVehicleStore } from "@/stores/vehicleStore";
 import { profileService } from "@/services/profileService";
 import { useAuthStore } from "@/stores/authStore";
@@ -35,7 +36,14 @@ import { safeBack } from "@/lib/navigation";
 
 export default function ProfileScreen() {
   const router = useRouter();
-  const { user } = useAuthStore();
+  const { user, earningType, hasSideIncome } = useAuthStore();
+  // Phase 2: each role sees only its own fields. Employees have no trading
+  // name or VAT unless they earn on the side; "How do you work?" is for the
+  // self-employed only (How you earn on the Me tab sets the role).
+  const phase2 = isEnabled("phase2_roles");
+  const showBusiness = !(phase2 && earningType === "employee") || (isEnabled("phase2_employee") && hasSideIncome);
+  const showWorkType = !phase2 || earningType === "self_employed";
+  const workTypeChoices = phase2 ? WORK_TYPES.filter((w) => w.id !== "employed") : WORK_TYPES;
   const { activeTaxYear, expenses, loadExpenses } = useExpenseStore();
   const [loading, setLoading] = useState(true);
   // Taken once per visit; the age preview only needs day-level accuracy.
@@ -291,7 +299,7 @@ export default function ProfileScreen() {
                     placeholder: "e.g. 1234567890",
                     editable: true,
                   },
-                ].map((field, idx, arr) => (
+                ].filter((f) => showBusiness || f.label !== "Business / Trading Name").map((field, idx, arr) => (
                   <View
                     key={field.label}
                     style={{
@@ -360,6 +368,7 @@ export default function ProfileScreen() {
                 }}
               >
                 {/* Work type */}
+                {showWorkType && (
                 <View
                   style={{
                     padding: space.md,
@@ -371,7 +380,7 @@ export default function ProfileScreen() {
                     How do you work?
                   </Text>
                   <View style={{ flexDirection: "row", flexWrap: "wrap", gap: space.sm }}>
-                    {WORK_TYPES.map((wt) => (
+                    {workTypeChoices.map((wt) => (
                       <TouchableOpacity
                         key={wt.id}
                         onPress={() => setWorkType(wt.id)}
@@ -399,6 +408,7 @@ export default function ProfileScreen() {
                     Decides whether you can claim your vehicle costs
                   </Text>
                 </View>
+                )}
 
                 {/* Date of birth */}
                 <View
@@ -532,7 +542,8 @@ export default function ProfileScreen() {
                   </Text>
                 </View>
 
-                {/* VAT registration — moved to its own VAT area */}
+                {/* VAT registration, moved to its own VAT area */}
+                {showBusiness && (
                 <TouchableOpacity
                   onPress={() => router.push("/vat-summary" as any)}
                   style={{
@@ -551,6 +562,7 @@ export default function ProfileScreen() {
                   </View>
                   <IconSymbol name="chevron.right" size={16} color={colour.textHint} />
                 </TouchableOpacity>
+                )}
               </View>
 
               {/* Live credit preview */}
@@ -570,7 +582,7 @@ export default function ProfileScreen() {
                     }}
                   >
                     <Text style={{ fontSize: 11, color: colour.onNoir2, marginBottom: space.sm }}>
-                      ESTIMATED MEDICAL TAX CREDIT (S6A) · {activeTaxYear}
+                      ESTIMATED MEDICAL TAX CREDIT · {activeTaxYear}
                     </Text>
                     <Text style={{ fontSize: 26, fontWeight: "800", color: colour.onNoir, letterSpacing: -0.5, marginBottom: 2 }}>
                       {`R ${credit.toLocaleString("en-ZA")}`}

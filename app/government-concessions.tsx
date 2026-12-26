@@ -1,7 +1,15 @@
 import { MXHeader } from "@/components/MXHeader";
 import { MXTabBar } from "@/components/MXTabBar";
 import { IconSymbol } from "@/components/ui/icon-symbol";
-import { FOREIGN_INCOME_EXEMPTION, SBC_BRACKETS, TFSA_ANNUAL_CAP } from "@/lib/taxRules";
+import { isEnabled } from "@/lib/featureFlags";
+import {
+  FOREIGN_EMPLOYMENT_MIN_DAYS,
+  FOREIGN_EMPLOYMENT_MIN_STRETCH,
+  FOREIGN_INCOME_EXEMPTION,
+  SBC_BRACKETS,
+  TFSA_ANNUAL_CAP,
+} from "@/lib/taxRules";
+import { useAuthStore } from "@/stores/authStore";
 import { colour, radius, space } from "@/tokens";
 import React from "react";
 import { ScrollView, StatusBar, Text, View } from "react-native";
@@ -97,7 +105,114 @@ function Note({ text }: { text: string }) {
   );
 }
 
+// ─── Phase 2: Tax breaks by role ──────────────────────────────────────────────
+// Each group sees only the breaks that are theirs, in plain language with no
+// section numbers. Live builds keep the screen below unchanged.
+const P = ({ children }: { children: string }) => (
+  <Text style={{ fontSize: 13, color: colour.text, lineHeight: 20 }}>{children}</Text>
+);
+
+function EquipmentCard({ forCompany }: { forCompany: boolean }) {
+  return (
+    <Card icon="laptopcomputer" title="Write off big equipment faster" subtitle="New machinery for manufacturing" appliesToMe={false}>
+      <P>
+        {`If ${forCompany ? "the company buys" : "you buy"} new machinery for a manufacturing process, SARS lets ${forCompany ? "it" : "you"} deduct most of the cost in the first year, instead of spreading it over many years.`}
+      </P>
+      <Fact label="Year 1 deduction" value="40% of cost" />
+      <Note text={forCompany
+        ? "Only for machinery used in manufacturing, not office computers or furniture. Those are claimed as wear and tear."
+        : "Only for factory and industrial machinery, not laptops, desks or office gear. Most freelancers won't qualify."} />
+    </Card>
+  );
+}
+
+function SavingsCard() {
+  return (
+    <Card icon="dollarsign.circle.fill" title="Tax-free savings account" subtitle="Save and grow money without tax" appliesToMe>
+      <P>Everything a tax-free savings account earns, like interest, dividends and growth, is free of tax.</P>
+      <Fact label="Most you can put in per year" value={fmtR(TFSA_ANNUAL_CAP)} />
+      <View style={{ marginTop: space.sm, gap: space.xs }}>
+        <Note text={`Putting in more than ${fmtR(TFSA_ANNUAL_CAP)} in a tax year costs a 40% penalty on the extra.`} />
+        <Note text="Unlike a retirement annuity, what you put in doesn't lower your tax. The benefit is that what it earns is tax-free." />
+      </View>
+    </Card>
+  );
+}
+
+function RoleTaxBreaks({ role }: { role: "employee" | "employer" | "self_employed" }) {
+  const intro =
+    role === "employee"
+      ? "SARS offers a few special tax breaks. These are the ones that can apply to you as an employee."
+      : role === "employer"
+        ? "SARS offers a few special tax breaks for companies. These are the ones that can apply to your business."
+        : "SARS offers a few special tax breaks. These are the ones that can apply to you as a self-employed person.";
+  return (
+    <>
+      <Text style={{ fontSize: 13, color: colour.textSub, lineHeight: 20, marginBottom: space.lg }}>{intro}</Text>
+      {role === "employee" && (
+        <>
+          <Card icon="globe" title="Working abroad tax break" subtitle="Pay for work done outside South Africa" appliesToMe>
+            <P>
+              {`If you work outside South Africa for more than ${FOREIGN_EMPLOYMENT_MIN_DAYS} full days in any 12 months, with more than ${FOREIGN_EMPLOYMENT_MIN_STRETCH} of them in a row, the pay for that work can be tax-free here.`}
+            </P>
+            <Fact label="Tax-free up to" value={fmtR(FOREIGN_INCOME_EXEMPTION)} />
+            <Note text="Check if you qualify under Deductions, then Working abroad." />
+          </Card>
+          <SavingsCard />
+        </>
+      )}
+      {role === "self_employed" && (
+        <>
+          <EquipmentCard forCompany={false} />
+          <SavingsCard />
+        </>
+      )}
+      {role === "employer" && (
+        <>
+          <Card icon="building.2.fill" title="Lower tax rates for small companies" subtitle="Small business corporation" appliesToMe>
+            <P>Small companies (Pty Ltd or CC) with income under R20 million can pay less tax on their profit, starting at 0% on the first part.</P>
+            <Fact label={`First ${fmtR(SBC_BRACKETS[0].limit)} of profit`} value="0% tax" />
+            <Note text="Every shareholder must be a person, not another company, and the company mustn't hold shares in other companies, with a few exceptions." />
+          </Card>
+          <EquipmentCard forCompany />
+        </>
+      )}
+      <View style={{
+        backgroundColor: colour.noir, borderRadius: radius.md,
+        padding: space.md, flexDirection: "row", gap: space.sm, alignItems: "flex-start",
+      }}>
+        <IconSymbol name="person.fill" size={16} color={colour.primary} style={{ marginTop: 1 } as any} />
+        <Text style={{ flex: 1, fontSize: 12, color: colour.onNoir2, lineHeight: 18 }}>
+          Not sure if any of these apply to you? A registered tax practitioner can check your situation.
+        </Text>
+      </View>
+    </>
+  );
+}
+
 export default function GovernmentConcessionsScreen() {
+  const earningType = useAuthStore((s) => s.earningType);
+  if (isEnabled("phase2_roles")) {
+    const role = earningType === "employee" || earningType === "employer" ? earningType : "self_employed";
+    return (
+      <SafeAreaView edges={["top"]} style={{ flex: 1, backgroundColor: colour.background }}>
+        <StatusBar barStyle="dark-content" />
+        <MXHeader
+          title="Tax breaks"
+          subtitle={role === "employee" ? "For employees" : role === "employer" ? "For employers" : "For the self-employed"}
+          showBack
+        />
+        <ScrollView
+          style={{ flex: 1 }}
+          contentContainerStyle={{ padding: space.lg, paddingBottom: space["5xl"] }}
+          showsVerticalScrollIndicator={false}
+        >
+          <RoleTaxBreaks role={role} />
+        </ScrollView>
+        <MXTabBar />
+      </SafeAreaView>
+    );
+  }
   return (
     <SafeAreaView edges={["top"]} style={{ flex: 1, backgroundColor: colour.background }}>
       <StatusBar barStyle="dark-content" />

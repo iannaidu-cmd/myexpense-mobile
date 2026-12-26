@@ -16,6 +16,7 @@ import {
     syncScheduledReminders,
 } from "@/services/notificationService";
 import { isWorkTypeId, PENDING_WORK_TYPE_KEY } from "@/lib/workType";
+import { isEarningType, PENDING_EARNING_TYPE_KEY } from "@/lib/roles";
 import { profileService } from "@/services/profileService";
 import { useAuthStore } from "@/stores/authStore";
 import { useExpenseStore } from "@/stores/expenseStore";
@@ -123,6 +124,22 @@ function ProfileSetupPrompt() {
     const key = `profileSetupPrompted:${user.id}`;
     (async () => {
       const profile = await profileService.getProfile(user.id);
+      // Phase 2: the welcome screen choice (A0). Saved once, for an account
+      // that hasn't picked yet; kept on the device to retry if the save fails.
+      const pendingEarning = await AsyncStorage.getItem(PENDING_EARNING_TYPE_KEY).catch(() => null);
+      if (isEarningType(pendingEarning)) {
+        if (!profile?.earning_type) {
+          try {
+            await useAuthStore.getState().setEarningType(pendingEarning);
+            await AsyncStorage.removeItem(PENDING_EARNING_TYPE_KEY).catch(() => {});
+            useVehicleStore.getState().syncWearAndTear(user.id, useExpenseStore.getState().activeTaxYear);
+          } catch {
+            checkedFor.current = null;
+          }
+        } else {
+          await AsyncStorage.removeItem(PENDING_EARNING_TYPE_KEY).catch(() => {});
+        }
+      }
       // Kept on the device if the save fails, so Profile setup (or the next
       // launch) can still use it.
       const pending = await AsyncStorage.getItem(PENDING_WORK_TYPE_KEY).catch(() => null);
@@ -423,7 +440,10 @@ function RootLayout() {
       <FunnelTracker />
       <NotificationSetup />
       <FacebookOAuthModal />
-      <Stack>
+      {/* Every screen draws its own header (MXHeader). The default here stops a
+          screen that isn't listed below from showing its route name as a
+          header (company-setup, company-plans, company-details, sbc-check did). */}
+      <Stack screenOptions={{ headerShown: false }}>
         {/* ── Entry ── */}
         <Stack.Screen
           name="onboarding-step-1"
@@ -523,6 +543,17 @@ function RootLayout() {
         <Stack.Screen name="bank-accounts" options={{ headerShown: false }} />
         <Stack.Screen name="bank-import" options={{ headerShown: false }} />
         <Stack.Screen name="profile" options={{ headerShown: false }} />
+        {/* ── Phase 2 ── */}
+        <Stack.Screen name="role-change" options={{ headerShown: false }} />
+        <Stack.Screen name="sars-dates" options={{ headerShown: false }} />
+        <Stack.Screen name="my-irp5s" options={{ headerShown: false }} />
+          <Stack.Screen name="travel-check" options={{ headerShown: false }} />
+          <Stack.Screen name="travel-claim" options={{ headerShown: false }} />
+          <Stack.Screen name="deductions" options={{ headerShown: false }} />
+          <Stack.Screen name="retirement-medical" options={{ headerShown: false }} />
+          <Stack.Screen name="home-office-check" options={{ headerShown: false }} />
+          <Stack.Screen name="donations" options={{ headerShown: false }} />
+          <Stack.Screen name="working-abroad" options={{ headerShown: false }} />
         <Stack.Screen
           name="notifications-settings"
           options={{ headerShown: false }}

@@ -1,3 +1,5 @@
+import { lastBusinessDayOnOrBefore } from "@/lib/publicHolidays";
+
 // SARS filing-season dates — the ONE place these live. Screens, popups and
 // notifications all read from here; never write 13 Jul / 23 Oct / 22 Jan
 // inline anywhere else.
@@ -101,4 +103,187 @@ export function fmtDayMonth(d: Date): string {
 /** "23 Oct 2026" */
 export function fmtShortDate(d: Date): string {
   return d.toLocaleDateString("en-ZA", { day: "numeric", month: "short", year: "numeric" });
+}
+
+// ─── SARS dates list (Phase 2, F14 and B9) ───────────────────────────────────
+// The dates that apply to one person, worked out from how they earn. Only
+// dates that apply are listed. A due date on a weekend or public holiday
+// moves to the last business day before it (lib/publicHolidays.ts). Filing
+// season dates are shown as announced, and as "to be confirmed" until SARS
+// announces them (add them to FILING_SEASONS above).
+//
+// Individuals who are provisional taxpayers (the self-employed, and employees
+// with side income), from the SARS provisional tax page:
+//   1st payment (IRP6)  31 August, halfway through the tax year
+//   2nd payment (IRP6)  last day of February, the end of the tax year
+//   top-up (optional)   30 September after the year ends (Feb year end)
+//   ITR12               the provisional deadline of the filing season
+// Employees: the tax year end, the employer's IRP5s (EMP501 due 31 May), then
+// auto-assessments and the filing deadline once SARS announces them.
+// ─────────────────────────────────────────────────────────────────────────────
+
+
+/** When the dates and rules above were last checked against SARS. */
+export const SARS_DATES_CHECKED = "10 Dec 2026";
+export const SARS_DATES_SOURCE =
+  "SARS tax calendar, provisional tax and filing season pages";
+
+/** payment = purple, return = gold, top-up = gold, year end = teal. */
+export type SarsDateKind = "payment" | "return" | "topup" | "year_end";
+
+export type SarsDate = {
+  /** Stable id, also used for its reminder. */
+  id: string;
+  kind: SarsDateKind;
+  /** null = to be confirmed (SARS hasn't announced it yet). */
+  date: Date | null;
+  title: string;
+  detail: string;
+};
+
+export type SarsDatesInput = {
+  earningType: "self_employed" | "employee" | "employer";
+  /** Employees with side income are provisional taxpayers too. */
+  hasSideIncome?: boolean;
+  today?: Date;
+};
+
+const midnight = (d: Date) => new Date(d.getFullYear(), d.getMonth(), d.getDate());
+const taxYearLabel = (startYear: number) => `${startYear}/${String(startYear + 1).slice(-2)}`;
+
+export function isSeasonAnnounced(seasonYear: number): boolean {
+  return !!FILING_SEASONS[seasonYear];
+}
+
+function provisionalDates(startYear: number): SarsDate[] {
+  const ty = taxYearLabel(startYear);
+  const out: SarsDate[] = [
+    {
+      id: `irp6-1-${startYear}`,
+      kind: "payment",
+      date: lastBusinessDayOnOrBefore(new Date(startYear, 7, 31)),
+      title: "1st provisional tax payment",
+      detail: `IRP6 for the ${ty} tax year`,
+    },
+    {
+      id: `irp6-2-${startYear}`,
+      kind: "payment",
+      date: lastBusinessDayOnOrBefore(lastDayOfFeb(startYear + 1)),
+      title: "2nd provisional tax payment",
+      detail: `IRP6 for the ${ty} tax year`,
+    },
+    {
+      id: `irp6-3-${startYear}`,
+      kind: "topup",
+      date: lastBusinessDayOnOrBefore(new Date(startYear + 1, 8, 30)),
+      title: "Top-up payment, if you owe more",
+      detail: `Optional 3rd provisional payment for ${ty}`,
+    },
+  ];
+  // The return for this tax year is filed in the season that opens in
+  // startYear + 1, by the provisional deadline in the January after.
+  const season = startYear + 1;
+  if (isSeasonAnnounced(season)) {
+    const due = filingSeason(season).provisionalDeadline;
+    out.push({
+      id: `itr12-prov-${season}`,
+      kind: "return",
+      date: due,
+      title: `Your ${season} tax return (ITR12)`,
+      detail: `Provisional taxpayers file by ${fmtShortDate(due)}`,
+    });
+  }
+  return out;
+}
+
+function yearEnd(startYear: number): SarsDate {
+  return {
+    id: `year-end-${startYear}`,
+    kind: "year_end",
+    date: lastDayOfFeb(startYear + 1),
+    title: "Your tax year ends",
+    detail: `Expenses up to this date count for ${taxYearLabel(startYear)}`,
+  };
+}
+
+function employeeDates(startYear: number): SarsDate[] {
+  const season = startYear + 1;
+  const out: SarsDate[] = [
+    {
+      id: `emp501-${season}`,
+      kind: "return",
+      date: lastBusinessDayOnOrBefore(new Date(season, 4, 31)),
+      title: "Your IRP5 from your employer",
+      detail: "Employers send SARS their payroll year-end return (EMP501) by this date",
+    },
+  ];
+  if (isSeasonAnnounced(season)) {
+    const s = filingSeason(season);
+    out.push(
+      {
+        id: `auto-assess-${season}`,
+        kind: "return",
+        date: s.autoAssessmentStarts,
+        title: "Auto-assessments start",
+        detail: `SARS may fill in your ${season} tax return for you`,
+      },
+      {
+        id: `itr12-${season}`,
+        kind: "return",
+        date: s.nonProvisionalDeadline,
+        title: `Last day to file your ${season} tax return`,
+        detail: "For employees who aren't provisional taxpayers",
+      },
+    );
+  } else {
+    out.push(
+      {
+        id: `auto-assess-${season}`,
+        kind: "return",
+        date: null,
+        title: "Auto-assessments start",
+        detail: "To be confirmed. SARS announces the filing season, usually in June.",
+      },
+      {
+        id: `itr12-${season}`,
+        kind: "return",
+        date: null,
+        title: `Last day to file your ${season} tax return`,
+        detail: "To be confirmed. SARS announces the filing season, usually in June.",
+      },
+    );
+  }
+  return out;
+}
+
+/**
+ * Upcoming SARS dates for one person over the next 12 months, soonest first.
+ * Dates still to be confirmed come last.
+ */
+export function sarsDatesFor({ earningType, hasSideIncome = false, today = new Date() }: SarsDatesInput): SarsDate[] {
+  const from = midnight(today);
+  const until = new Date(from.getFullYear() + 1, from.getMonth(), from.getDate());
+  // Tax year running now starts 1 March.
+  const start = from.getMonth() >= 2 ? from.getFullYear() : from.getFullYear() - 1;
+  const provisional = earningType !== "employee" || hasSideIncome;
+
+  const all: SarsDate[] = [];
+  for (const y of [start - 1, start, start + 1]) {
+    all.push(yearEnd(y));
+    if (provisional) all.push(...provisionalDates(y));
+    if (earningType === "employee") all.push(...employeeDates(y));
+  }
+
+  const seen = new Set<string>();
+  const dated = all
+    .filter((d) => d.date && d.date >= from && d.date < until)
+    .sort((a, b) => a.date!.getTime() - b.date!.getTime());
+  // Only the next unconfirmed season matters.
+  const tbc = all.filter((d) => !d.date && d.id.endsWith(`-${start + 1}`));
+  return [...dated, ...tbc].filter((d) => (seen.has(d.id) ? false : (seen.add(d.id), true)));
+}
+
+/** Whole days from today until `date` (0 = today). */
+export function daysUntil(date: Date, today: Date = new Date()): number {
+  return Math.round((midnight(date).getTime() - midnight(today).getTime()) / 86_400_000);
 }

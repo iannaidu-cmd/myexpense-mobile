@@ -10,6 +10,7 @@ import { withLogbookShare } from "@/lib/vehicleClaim";
 import { loadVehicleLogbook } from "@/services/vehicleLogbookService";
 import { homeOfficeService, type HomeOfficeSetting } from "@/services/homeOfficeService";
 import type { Expense, NewExpense, UpdateExpense } from "@/types/database";
+import { workspaceCompanyId, workspaceOp, workspaceValue } from "@/lib/workspace";
 
 // Income-tax-deductible base of one expense row. A registered VAT vendor
 // claims input VAT back separately (VAT201), so only the VAT they can
@@ -51,6 +52,10 @@ export interface ExpenseTotals {
   totalExpenses: number;
   totalDeductions: number;
   receiptCount: number;
+  /** The home office part of totalDeductions (logged home office costs plus
+   *  the setup claim). Phase 2 employees without side income may claim only
+   *  this, as SARS allows employees few other deductions. */
+  homeOfficeDeductions?: number;
 }
 
 export const expenseService = {
@@ -63,7 +68,7 @@ export const expenseService = {
     const { data, error } = await allRows(supabase
       .from("expenses")
       .select("*")
-      .eq("user_id", userId)
+      .eq("user_id", userId).filter("company_id", workspaceOp(), workspaceValue())
       .eq("tax_year", taxYear)
       .order("expense_date", { ascending: false }));
 
@@ -82,7 +87,7 @@ export const expenseService = {
     const { data, error } = await allRows(supabase
       .from("expenses")
       .select("*")
-      .eq("user_id", userId)
+      .eq("user_id", userId).filter("company_id", workspaceOp(), workspaceValue())
       .order("expense_date", { ascending: false }));
 
     if (error) throw new Error(error.message);
@@ -100,7 +105,7 @@ export const expenseService = {
     const { data, error } = await supabase
       .from("expenses")
       .select("*")
-      .eq("user_id", userId)
+      .eq("user_id", userId).filter("company_id", workspaceOp(), workspaceValue())
       .order("created_at", { ascending: false })
       .limit(limit);
 
@@ -121,7 +126,7 @@ export const expenseService = {
     const { data, error } = await allRows(supabase
       .from("expenses")
       .select("*")
-      .eq("user_id", userId)
+      .eq("user_id", userId).filter("company_id", workspaceOp(), workspaceValue())
       .gte("expense_date", startDate)
       .lte("expense_date", endDate)
       .order("expense_date", { ascending: false }));
@@ -141,7 +146,7 @@ export const expenseService = {
     const { data, error } = await allRows(supabase
       .from("expenses")
       .select("*")
-      .eq("user_id", userId)
+      .eq("user_id", userId).filter("company_id", workspaceOp(), workspaceValue())
       .not("storage_path", "is", null)
       .gte("expense_date", startDate)
       .lte("expense_date", endDate)
@@ -183,7 +188,7 @@ export const expenseService = {
       allRows(supabase
         .from("expenses")
         .select("amount, is_deductible, category, vat_amount, business_use_pct, gross_amount, vehicle_id, wear_and_tear_vehicle_id")
-        .eq("user_id", userId)
+        .eq("user_id", userId).filter("company_id", workspaceOp(), workspaceValue())
         .eq("tax_year", taxYear)),
       loadHomeOfficeSetting(userId),
       loadVehicleLogbook(userId, taxYear),
@@ -208,6 +213,10 @@ export const expenseService = {
             return sum + deductibleBase(withLogbookShare(e, logbook), vatRegistered) * cap;
           }, 0) + setupClaim,
       receiptCount: expenses.length,
+      homeOfficeDeductions:
+        expenses
+          .filter(isLoggedHomeOffice)
+          .reduce((sum, e) => sum + deductibleBase(e, vatRegistered) * (CATEGORY_PARTIAL_CAPS[e.category] ?? 1), 0) + setupClaim,
     };
     setCached(key, result);
     return result;
@@ -236,6 +245,7 @@ export const expenseService = {
         business_use_pct: expense.business_use_pct ?? null,
         vehicle_id: expense.vehicle_id ?? null,
         sars_field: expense.sars_field ?? null,
+        company_id: workspaceCompanyId(),
       })
       .select()
       .single();
@@ -280,7 +290,7 @@ export const expenseService = {
     const { data, error } = await allRows(supabase
       .from("expenses")
       .select("id, vendor, amount, gross_amount, expense_date, created_at")
-      .eq("user_id", userId)
+      .eq("user_id", userId).filter("company_id", workspaceOp(), workspaceValue())
       .eq("tax_year", taxYear)
       .order("created_at", { ascending: true }));
 
@@ -330,7 +340,7 @@ export const expenseService = {
       allRows(supabase
         .from("expenses")
         .select("category, amount, vat_amount, business_use_pct, is_deductible, gross_amount, vehicle_id, wear_and_tear_vehicle_id")
-        .eq("user_id", userId)
+        .eq("user_id", userId).filter("company_id", workspaceOp(), workspaceValue())
         .eq("tax_year", taxYear)
         .eq("is_deductible", true)),
       loadHomeOfficeSetting(userId),
@@ -362,7 +372,7 @@ export const expenseService = {
       supabase
         .from("expenses")
         .select("id", { count: "exact", head: true })
-        .eq("user_id", userId)
+        .eq("user_id", userId).filter("company_id", workspaceOp(), workspaceValue())
         .eq("tax_year", taxYear)
         .eq("is_deductible", true)
         .eq("category", HOME_OFFICE_CATEGORY),

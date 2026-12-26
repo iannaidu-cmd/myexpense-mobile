@@ -37,6 +37,7 @@ import { withLogbookShare, type VehicleLogbook } from "@/lib/vehicleClaim";
 import { incomeService } from "@/services/incomeService";
 import { profileService } from "@/services/profileService";
 import { useAuthStore } from "@/stores/authStore";
+import { useActiveCompany, useCompanyStore } from "@/stores/companyStore";
 import { useExpenseStore } from "@/stores/expenseStore";
 import { colour, radius, space, typography } from "@/tokens";
 import { useFocusEffect, useRouter } from "expo-router";
@@ -97,6 +98,10 @@ export default function VATSummaryScreen() {
   const { notice, showNotice } = useNotice();
   const [vatSaved, setVatSaved] = useState(false);
   const { activeTaxYear } = useExpenseStore();
+  // C12: in a company workspace the VAT status is the company's, not the
+  // owner's own (income and expenses already come from the open workspace).
+  const company = useActiveCompany();
+  const updateCompany = useCompanyStore((s) => s.update);
   const [loading, setLoading] = useState(true);
   const [expenses, setExpenses] = useState<any[]>([]);
   const [expensesLoading, setExpensesLoading] = useState(true);
@@ -149,9 +154,16 @@ export default function VATSummaryScreen() {
         profileService.getProfile(user.id),
       ]);
       setVatIncome(allIncome.filter((i) => incomeVat(i) > 0));
-      setVatRegistered(profile?.vat_registered ?? false);
-      setVatNumber(profile?.vat_number ?? "");
-      setVatCategory(profile?.vat_category ?? null);
+      if (company) {
+        // A company counts as VAT registered when it has a VAT number.
+        setVatRegistered(!!company.vat_number);
+        setVatNumber(company.vat_number ?? "");
+        setVatCategory(company.vat_category ?? null);
+      } else {
+        setVatRegistered(profile?.vat_registered ?? false);
+        setVatNumber(profile?.vat_number ?? "");
+        setVatCategory(profile?.vat_category ?? null);
+      }
 
       // Rolling 12-month business turnover for the VAT threshold. Salary and
       // other employment income aren't business turnover (VAT 404), and nor
@@ -168,7 +180,7 @@ export default function VATSummaryScreen() {
     } finally {
       setLoading(false);
     }
-  }, [user]);
+  }, [user, company]);
 
   const loadExpenses = useCallback(async () => {
     if (!user || !rangeStart || !rangeEnd) {
@@ -214,7 +226,8 @@ export default function VATSummaryScreen() {
     setVatPeriodOffset(0);
     if (!user) return;
     try {
-      await profileService.updateProfile(user.id, { vat_category: category });
+      if (company) await updateCompany(company.id, { vat_category: category });
+      else await profileService.updateProfile(user.id, { vat_category: category });
     } catch {
       showNotice({
         title: "Couldn't save your VAT months",
@@ -234,11 +247,18 @@ export default function VATSummaryScreen() {
     }
     setSavingVat(true);
     try {
-      await profileService.updateProfile(user.id, {
-        vat_registered: vatRegistered,
-        vat_number: vatRegistered ? vatNumber.trim() : null,
-        vat_category: vatRegistered ? vatCategory : null,
-      });
+      if (company) {
+        await updateCompany(company.id, {
+          vat_number: vatRegistered ? vatNumber.trim() : null,
+          vat_category: vatRegistered ? vatCategory : null,
+        });
+      } else {
+        await profileService.updateProfile(user.id, {
+          vat_registered: vatRegistered,
+          vat_number: vatRegistered ? vatNumber.trim() : null,
+          vat_category: vatRegistered ? vatCategory : null,
+        });
+      }
       setVatSaved(true);
     } catch {
       showNotice({
@@ -262,7 +282,9 @@ export default function VATSummaryScreen() {
   // Vehicle running costs: only the logbook share of the VAT (lib/vehicleClaim.ts).
   const entryClaimable = (e: any) => {
     if (!vatRegistered) return 0;
-    const logbook = logbooks[e.tax_year ?? taxYearForDate(e.expense_date)];
+    // The owner's own logbook never applies to the company's costs (as on
+    // the company Home's VAT card).
+    const logbook = company ? null : logbooks[e.tax_year ?? taxYearForDate(e.expense_date)];
     return claimableInputVat(logbook ? withLogbookShare(e, logbook) : e);
   };
   const claimableVAT = filtered.reduce((s, e) => s + entryClaimable(e), 0);
@@ -371,14 +393,14 @@ export default function VATSummaryScreen() {
     >
       <StatusBar barStyle="dark-content" />
       <MXHeader
-        title="VAT summary"
+        title={company ? "VAT position" : "VAT summary"}
         subtitle={
           vatRegistered
             ? `VAT at ${(VAT_RATE * 100).toFixed(0)}% · Registered vendor${vatNumber ? ` · ${vatNumber}` : ""}`
             : `VAT at ${(VAT_RATE * 100).toFixed(0)}% · Not registered`
         }
         showBack
-        backLabel="Reports"
+        backLabel={company ? "Home" : "Reports"}
       />
 
       <ScrollView
@@ -803,7 +825,9 @@ export default function VATSummaryScreen() {
                   <GroupRow label="VAT you can claim back" value={fmt(claimableVAT)} last />
                 </View>
                 <GroupTotal
-                  label={netVAT >= 0 ? "VAT to pay SARS" : "SARS owes you"}
+                  label={company
+                    ? netVAT >= 0 ? "VAT you owe SARS" : "SARS owes you VAT"
+                    : netVAT >= 0 ? "VAT to pay SARS" : "SARS owes you"}
                   value={fmt(Math.abs(netVAT))}
                   accent={netVAT < 0}
                 />
@@ -819,14 +843,14 @@ export default function VATSummaryScreen() {
               <InfoBanner
                 icon="checkmark.seal.fill"
                 title="Registered VAT vendor"
-                body={`You can claim back the VAT on your work costs. For costs that are partly personal (like your phone or car), you can only claim the work part. You can never claim VAT on entertainment or on buying a car.${vatNumber ? ` VAT number: ${vatNumber}.` : ""}`}
+                body={company ? `The company can claim back the VAT on its business costs. It can never claim VAT on entertainment or on buying a car.${vatNumber ? ` VAT number: ${vatNumber}.` : ""}` : `You can claim back the VAT on your work costs. For costs that are partly personal (like your phone or car), you can only claim the work part. You can never claim VAT on entertainment or on buying a car.${vatNumber ? ` VAT number: ${vatNumber}.` : ""}`}
                 style={{ marginBottom: space.xl }}
               />
             ) : (
               <InfoBanner
                 icon="percent"
                 title="Not VAT registered"
-                body={`You can't claim back any of this VAT until you're registered. It's shown as a cost, not a refund. You can choose to register once your business income is over ${fmtRand(VAT_VOLUNTARY_THRESHOLD)} a year, and you must register once it's over ${fmtRand(VAT_COMPULSORY_THRESHOLD)}. Change your status above once you're registered.`}
+                body={company ? `The company can't claim back any of this VAT until it's registered. It's shown as a cost, not a refund. A company can choose to register once its income is over ${fmtRand(VAT_VOLUNTARY_THRESHOLD)} a year, and must register once it's over ${fmtRand(VAT_COMPULSORY_THRESHOLD)}. Change the status above once it's registered.` : `You can't claim back any of this VAT until you're registered. It's shown as a cost, not a refund. You can choose to register once your business income is over ${fmtRand(VAT_VOLUNTARY_THRESHOLD)} a year, and you must register once it's over ${fmtRand(VAT_COMPULSORY_THRESHOLD)}. Change your status above once you're registered.`}
                 style={{ marginBottom: space.xl }}
               />
             )}

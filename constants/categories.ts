@@ -52,3 +52,29 @@ export const CATEGORY_PARTIAL_CAPS: Record<string, number> = Object.fromEntries(
 );
 
 export const NON_DEDUCTIBLE_LABEL = "Personal / Other";
+
+// ─── Company categories (Phase 2, C11) ────────────────────────────────────────
+// The picker while a company is open (lib/workspace.ts). A company has no
+// home office, medical or retirement annuity of its own, so those are left
+// out; five company costs join. All are s11(a) running costs except trading
+// stock (s11(a) with s22 at year end) and bad debts (s11(i)).
+export const COMPANY_ONLY_CATEGORIES: Category[] = [
+  { label: "Salaries and wages",          icon: "person.badge.fill",    code: "S11(a)",       deductible: true, examples: "Pay for staff, including directors on the payroll" },
+  { label: "UIF and SDL",                 icon: "building.columns.fill", code: "S11(a)",      deductible: true, examples: "The company's own UIF and skills development levy" },
+  { label: "Staff training",              icon: "graduationcap.fill",          code: "S11(a)",       deductible: true, examples: "Courses and training for staff" },
+  { label: "Trading stock and materials", icon: "briefcase.fill",       code: "S11(a)/S22",   deductible: true, examples: "Stock to sell, and materials used to make it" },
+  { label: "Bad debts",                   icon: "exclamationmark.circle",code: "S11(i)",       deductible: true, examples: "Money a client owes that you won't get, already counted as income" },
+];
+
+const NOT_FOR_COMPANIES = new Set(["Home Office", "Medical", "Retirement Annuity"]);
+
+export const COMPANY_CATEGORIES: Category[] = [
+  ...CATEGORIES.filter((c) => !NOT_FOR_COMPANIES.has(c.label) && c.label !== NON_DEDUCTIBLE_LABEL),
+  ...COMPANY_ONLY_CATEGORIES,
+  ...CATEGORIES.filter((c) => c.label === NON_DEDUCTIBLE_LABEL),
+];
+
+/** The picker list for the open workspace. */
+export function categoriesForWorkspace(companyOpen: boolean): Category[] {
+  return companyOpen ? COMPANY_CATEGORIES : CATEGORIES;
+}

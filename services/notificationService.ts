@@ -10,7 +10,8 @@ import {
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import * as Notifications from "expo-notifications";
 import { Platform } from "react-native";
-import { filingSeason, fmtDayMonth, nextProvisionalDeadline } from "@/lib/sarsDates";
+import { isEnabled } from "@/lib/featureFlags";
+import { filingSeason, fmtDayMonth, fmtShortDate, nextProvisionalDeadline, type SarsDate } from "@/lib/sarsDates";
 
 Notifications.setNotificationHandler({
   handleNotification: async () => ({
@@ -260,6 +261,10 @@ export async function scheduleSARSDeadlineReminders(): Promise<void> {
     },
   ];
 
+  // Phase 2: deadline reminders come from the person's own SARS dates list
+  // instead (scheduleSarsDateReminders), so these two would double up.
+  if (isEnabled("phase2_roles")) return;
+
   for (const { id, date, body } of deadlines) {
     const reminderDate = new Date(date.getTime() - 7 * 24 * 60 * 60 * 1000);
     if (reminderDate > now && !(await isAlreadyScheduled(id))) {
@@ -300,6 +305,48 @@ export async function cancelSARSDeadlineReminders(): Promise<void> {
     Notifications.cancelScheduledNotificationAsync("sars-nonprovisional-deadline"),
     Notifications.cancelScheduledNotificationAsync("sars-provisional-deadline"),
   ]).catch(() => {});
+  await scheduleSarsDateReminders([]);
+}
+
+// ─── SARS dates reminders (Phase 2, F14 "Remind me 7 days before") ───────────
+// One reminder per date in the person's SARS dates list (lib/sarsDates.ts),
+// 7 days before it at 08:00. Called with the list Home or the SARS dates
+// screen just worked out; reminders for dates no longer on it are cancelled.
+// Pass [] to cancel them all.
+const SARS_DATE_PREFIX = "sars-date-";
+
+export async function scheduleSarsDateReminders(dates: SarsDate[]): Promise<void> {
+  try {
+    const now = Date.now();
+    const wanted = new Map<string, SarsDate>();
+    for (const d of dates) {
+      if (!d.date) continue;
+      const at = new Date(d.date.getFullYear(), d.date.getMonth(), d.date.getDate() - 7, 8, 0, 0);
+      if (at.getTime() > now) wanted.set(SARS_DATE_PREFIX + d.id, d);
+    }
+    const scheduled = await Notifications.getAllScheduledNotificationsAsync();
+    const have = new Set(scheduled.map((n) => n.identifier).filter((id) => id.startsWith(SARS_DATE_PREFIX)));
+    await Promise.all(
+      [...have].filter((id) => !wanted.has(id)).map((id) => Notifications.cancelScheduledNotificationAsync(id).catch(() => {})),
+    );
+    for (const [identifier, d] of wanted) {
+      if (have.has(identifier)) continue;
+      await Notifications.scheduleNotificationAsync({
+        identifier,
+        content: {
+          title: "SARS date in one week",
+          body: `${d.title}: ${fmtShortDate(d.date!)}.`,
+          data: { route: "/sars-dates" },
+        },
+        trigger: {
+          type: Notifications.SchedulableTriggerInputTypes.DATE,
+          date: new Date(d.date!.getFullYear(), d.date!.getMonth(), d.date!.getDate() - 7, 8, 0, 0),
+        },
+      });
+    }
+  } catch (e) {
+    console.warn("SARS date reminders not scheduled:", e);
+  }
 }
 
 // ─── Receipt reminders ───────────────────────────────────────────────────────

@@ -12,3 +12,14 @@ export const TRIP_PURPOSES = [
 ];
 
 export type TripPurpose = (typeof TRIP_PURPOSES)[number];
+
+// Phase 2 (phase2_roles builds): plain names that fit employees and the
+// self-employed alike, each with a short line and an icon
+// (components/ui/BrandIcon.tsx). Live builds keep TRIP_PURPOSES above.
+export const WORK_TRIP_PURPOSES = [
+  { key: "client_visit", label: "Visit a client", sub: "Or a customer", icon: "people", itr12: "S11(a)" },
+  { key: "work_site", label: "Work site", sub: "A branch or site", icon: "pin", itr12: "S11(a)" },
+  { key: "work_errand", label: "Work errand", sub: "Collect or deliver", icon: "box", itr12: "S11(a)" },
+  { key: "training", label: "Training", sub: "Or a conference", icon: "cap", itr12: "S11(a)" },
+  { key: "other_work", label: "Other work travel", sub: "Say why below", icon: "globe", itr12: "S11(a)" },
+];

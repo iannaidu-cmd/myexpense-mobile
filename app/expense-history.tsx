@@ -7,6 +7,7 @@ import { loadVehicleLogbook } from "@/services/vehicleLogbookService";
 import { withLogbookShare, type VehicleLogbook } from "@/lib/vehicleClaim";
 import { cancelReceiptReminders } from "@/services/notificationService";
 import { useAuthStore } from "@/stores/authStore";
+import { useActiveCompany } from "@/stores/companyStore";
 import { useExpenseFilterStore } from "@/stores/expenseFilterStore";
 import {
   activeFilterCount,
@@ -58,6 +59,7 @@ const FILTERS: { key: "all" | "deductible" | "non"; label: string }[] = [
 export default function ExpenseHistoryScreen() {
   const router = useRouter();
   const { user } = useAuthStore();
+  const company = useActiveCompany();
 
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
@@ -144,12 +146,13 @@ export default function ExpenseHistoryScreen() {
   };
 
   const loadLogbooks = useCallback((rows: { tax_year: string }[]) => {
-    if (!user) return;
+    // The owner's own car logbook never applies to a company's costs.
+    if (!user || company) { setLogbooks({}); return; }
     const years = [...new Set(rows.map((r) => r.tax_year))];
     Promise.all(years.map(async (y) => [y, await loadVehicleLogbook(user.id, y)] as const))
       .then((pairs) => setLogbooks(Object.fromEntries(pairs)))
       .catch(() => {});
-  }, [user]);
+  }, [user, company]);
 
   const loadData = useCallback(async (silent = false) => {
     if (!user) { setLoading(false); return; }
@@ -233,7 +236,7 @@ export default function ExpenseHistoryScreen() {
       <StatusBar barStyle="dark-content" />
 
       <MXHeader
-        title="Expense history"
+        title={company ? "Company expenses" : "Expense history"}
         showBack
         right={
           editMode ? (
@@ -330,7 +333,7 @@ export default function ExpenseHistoryScreen() {
             marginBottom: space.sm,
             flexDirection: "row",
             alignItems: "center",
-            backgroundColor: colour.bgPage,
+            backgroundColor: colour.white, borderWidth: 1, borderColor: colour.borderLight,
             borderRadius: radius.pill,
             paddingHorizontal: space.md,
             height: 44,
@@ -374,7 +377,7 @@ export default function ExpenseHistoryScreen() {
                 borderRadius: radius.full,
                 paddingVertical: space.xs,
                 paddingHorizontal: space.md,
-                backgroundColor: activeFilter === f.key ? colour.primary : colour.bgPage,
+                backgroundColor: activeFilter === f.key ? colour.primary : colour.white,
                 borderWidth: 1,
                 borderColor: activeFilter === f.key ? colour.primary : colour.border,
               }}
@@ -395,7 +398,7 @@ export default function ExpenseHistoryScreen() {
               borderRadius: radius.full,
               paddingVertical: space.xs,
               paddingHorizontal: space.md,
-              backgroundColor: filters.category ? colour.primary : colour.bgPage,
+              backgroundColor: filters.category ? colour.primary : colour.white,
               borderWidth: 1,
               borderColor: filters.category ? colour.primary : colour.border,
             }}
@@ -420,7 +423,7 @@ export default function ExpenseHistoryScreen() {
                 paddingVertical: space.xs,
                 paddingHorizontal: space.sm,
                 borderRadius: radius.full,
-                backgroundColor: colour.bgPage,
+                backgroundColor: colour.white,
                 borderWidth: 1,
                 borderColor: colour.border,
               }}

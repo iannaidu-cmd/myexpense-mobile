@@ -40,7 +40,7 @@ const NAV_ICONS = { Home: "⊞", Scan: "⊡", Reports: "◈", Settings: "⚙" };
 
 function PhoneShell({ children }: { children: React.ReactNode }) {
   return (
-    <ThemedView style={{ flex: 1, backgroundColor: colour.surface1 }}>
+    <ThemedView style={{ flex: 1, backgroundColor: colour.background }}>
       <View style={{ flex: 1 }}>{children}</View>
     </ThemedView>
   );
@@ -119,7 +119,7 @@ function TechnicalDetail({ errorCode }: { errorCode: string }) {
     <ThemedView
       style={{
         width: "100%",
-        backgroundColor: colour.surface2,
+        backgroundColor: colour.white,
         borderRadius: space.md,
         overflow: "hidden",
         marginTop: space.md,
@@ -265,7 +265,7 @@ export default function ErrorGenericScreen({
       <ScrollView
         contentContainerStyle={{
           flexGrow: 1,
-          backgroundColor: colour.surface1,
+          backgroundColor: colour.background,
           borderTopLeftRadius: space.xl,
           borderTopRightRadius: space.xl,
           marginTop: -16,

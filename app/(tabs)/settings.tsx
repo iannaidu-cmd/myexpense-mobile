@@ -1,6 +1,8 @@
 import { BiometricToggle } from "@/components/BiometricToggle";
 import { ConfirmModal } from "@/components/ConfirmModal";
 import { IconSymbol } from "@/components/ui/icon-symbol";
+import { isEnabled } from "@/lib/featureFlags";
+import { EARNING_CHOICES, effectiveEarningType } from "@/lib/roles";
 import { getCurrentTaxYear } from "@/lib/taxRules";
 import { profileService } from "@/services/profileService";
 import { useAuthStore } from "@/stores/authStore";
@@ -12,15 +14,19 @@ import React, { useCallback, useEffect, useState } from "react";
 import {
   ScrollView,
   StatusBar,
+  Switch,
   Text,
   TouchableOpacity,
   View,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
+import { useActiveCompany } from "@/stores/companyStore";
+
+type MeItem = { icon: string; label: string; sub: string; route: string; value?: string; toggle?: "side_income" };
 
 const BASE_SECTIONS: {
   title: string;
-  items: { icon: string; label: string; sub: string; route: string }[];
+  items: MeItem[];
 }[] = [
   {
     title: "Account",
@@ -69,7 +75,19 @@ const BASE_SECTIONS: {
 
 export default function SettingsTabScreen() {
   const router = useRouter();
-  const { user, signOut, isDevUser, hasPaidSubscription, isPromo, refreshPremiumStatus } = useAuthStore();
+  const { user, signOut, isDevUser, hasPaidSubscription, hasCompanyPro, isPromo, refreshPremiumStatus, earningType, hasSideIncome, setSideIncome } = useAuthStore();
+  const [savingSideIncome, setSavingSideIncome] = useState(false);
+  const toggleSideIncome = async (on: boolean) => {
+    setSavingSideIncome(true);
+    try {
+      await setSideIncome(on);
+    } catch {
+      // Not saved (offline): the switch stays where it was.
+    } finally {
+      setSavingSideIncome(false);
+    }
+  };
+  const phase2 = isEnabled("phase2_roles");
   const { setting: homeOfficeSetting, load: loadHomeOffice } = useHomeOfficeStore();
   const [fullName, setFullName] = useState("");
   // "business" has no matching RevenueCat product/entitlement yet, intentional
@@ -106,7 +124,74 @@ export default function SettingsTabScreen() {
     subscription === "pro" ? "Pro plan · Active" :
     subscription === "business" ? "Business plan · Active" : "Free plan";
 
-  const SECTIONS = BASE_SECTIONS.map((section) => ({
+  // Phase 2 (A3): everyone gets "How you earn" under My profile, Notifications
+  // opens their SARS dates, and Government concessions is called Tax breaks.
+  // Employees don't get the business rows (VAT, bank accounts, statement
+  // import, home office setup), as in the prototype's employee Me tab. Their
+  // records stay; switching back to Self-employed brings the rows back.
+  const isEmployee = phase2 && effectiveEarningType(earningType) === "employee";
+  // C7, C9: an employer with a company open gets its details and plans.
+  const company = useActiveCompany();
+  const companyRows: MeItem[] = company && effectiveEarningType(earningType) === "employer"
+    ? [
+        { icon: "building.2.fill", label: "Company details", sub: company.name, route: "/company-details" },
+        { icon: "crown.fill", label: "Business plans", sub: "Starter, Growth and Plus", route: "/company-plans" },
+      ]
+    : [];
+  const BUSINESS_ROUTES = ["/vat-summary", "/bank-accounts", "/bank-import", "/home-office-setup"];
+  // With a company open, rows that only apply to the person's own tax are
+  // left out: home office, the personal deductibility guide, bank details for
+  // the ITR12, and statement import (it applies personal home office and phone
+  // shares). They come back on the personal profile. VAT stays: it opens the
+  // company's VAT position.
+  const companyOpen = companyRows.length > 0;
+  const PERSONAL_ONLY_ROUTES = ["/bank-accounts", "/bank-import", "/home-office-setup", "/deductibility-guide"];
+  const sections = phase2
+    ? BASE_SECTIONS.map((section) => ({
+        ...section,
+        items: section.items.flatMap((item) => {
+          if (isEmployee && BUSINESS_ROUTES.includes(item.route)) return [];
+          if (companyOpen && PERSONAL_ONLY_ROUTES.includes(item.route)) return [];
+          if (companyOpen && item.route === "/vat-summary") return [{ ...item, sub: "The company's VAT position" }];
+          if (item.route === "/profile")
+            return [
+              isEmployee ? { ...item, sub: "Name, email, tax number, medical aid" } : item,
+              {
+                icon: "arrow.left.arrow.right",
+                label: "How you earn",
+                sub: "",
+                value: EARNING_CHOICES[effectiveEarningType(earningType)].label,
+                route: "/role-change",
+              },
+              ...companyRows,
+              // B10: employees can add side income (phase2_employee builds).
+              ...(isEmployee && isEnabled("phase2_employee")
+                ? [{
+                    icon: "plus.circle.fill",
+                    label: "I also earn on the side",
+                    sub: "Adds a place for side income and expenses",
+                    route: "",
+                    toggle: "side_income" as const,
+                  }]
+                : []),
+            ];
+          if (item.route === "/notifications-settings") return [{ ...item, route: "/sars-dates" }];
+          if (item.route === "/government-concessions")
+            return [{
+              ...item,
+              label: "Tax breaks",
+              sub: isEmployee
+                ? "Working abroad and tax-free savings"
+                : earningType === "employer"
+                  ? "Small companies and new machinery"
+                  : "New machinery and tax-free savings",
+            }];
+          return [item];
+        }),
+      })).filter((section) => section.items.length > 0)
+    : BASE_SECTIONS;
+
+  const SECTIONS = sections.map((section) => ({
     ...section,
     items: section.items.map((item) => {
       if (item.route === "/paywall-upgrade") {
@@ -118,10 +203,12 @@ export default function SettingsTabScreen() {
             ? "Developer access · All features unlocked"
             : hasPaidSubscription
             ? "Pro plan · Active"
+            : hasCompanyPro
+            ? "Pro · Included with your company plan"
             : isPromo
             ? "Free trial · Upgrade to Pro"
             : "Free plan · Upgrade to Pro",
-          route: hasPaidSubscription || isDevUser ? "/subscription-manage" : "/paywall-upgrade?from=settings",
+          route: hasPaidSubscription || isDevUser || hasCompanyPro ? "/subscription-manage" : "/paywall-upgrade?from=settings",
         };
       }
       if (item.route === "/home-office-setup") {
@@ -216,9 +303,12 @@ export default function SettingsTabScreen() {
               {section.items.map((item, i) => (
                 <TouchableOpacity
                   key={item.label}
-                  disabled={!item.route}
-                  activeOpacity={item.route ? 0.7 : 1}
-                  onPress={() => item.route ? router.push(item.route as any) : undefined}
+                  disabled={!item.route && !item.toggle}
+                  activeOpacity={item.route || item.toggle ? 0.7 : 1}
+                  onPress={() =>
+                    item.toggle === "side_income"
+                      ? !savingSideIncome && toggleSideIncome(!hasSideIncome)
+                      : item.route ? router.push(item.route as any) : undefined}
                   style={{
                     flexDirection: "row", alignItems: "center",
                     padding: 12, paddingHorizontal: 14,
@@ -237,11 +327,28 @@ export default function SettingsTabScreen() {
                     <Text style={{ fontSize: 13, fontWeight: "600", color: colour.text }}>
                       {item.label}
                     </Text>
-                    <Text style={{ fontSize: 11, color: colour.textSub, marginTop: 2, fontWeight: "500" }}>
-                      {item.sub}
-                    </Text>
+                    {!!item.sub && (
+                      <Text style={{ fontSize: 11, color: colour.textSub, marginTop: 2, fontWeight: "500" }}>
+                        {item.sub}
+                      </Text>
+                    )}
                   </View>
-                  {item.route && (
+                  {!!item.value && (
+                    <Text style={{ fontSize: 12, color: colour.textSub, fontWeight: "500", marginRight: 8 }}>
+                      {item.value}
+                    </Text>
+                  )}
+                  {item.toggle === "side_income" && (
+                    <Switch
+                      value={hasSideIncome}
+                      disabled={savingSideIncome}
+                      onValueChange={toggleSideIncome}
+                      trackColor={{ false: colour.border, true: colour.primary }}
+                      thumbColor={colour.white}
+                      accessibilityLabel="I also earn on the side"
+                    />
+                  )}
+                  {!!item.route && (
                     <Text style={{ color: colour.textSub, fontSize: 16 }}>›</Text>
                   )}
                 </TouchableOpacity>

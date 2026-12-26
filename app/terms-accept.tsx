@@ -145,7 +145,7 @@ export default function TermsAcceptScreen() {
           disabled={!agreed || saving}
           activeOpacity={0.85}
           style={{
-            backgroundColor: agreed ? colour.primary : colour.surface2,
+            backgroundColor: agreed ? colour.primary : colour.border,
             borderRadius: radius.pill,
             height: 54,
             alignItems: "center",

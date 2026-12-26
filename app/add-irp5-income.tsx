@@ -24,6 +24,17 @@ import {
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { safeBack } from "@/lib/navigation";
+import { isEnabled } from "@/lib/featureFlags";
+import { effectiveEarningType } from "@/lib/roles";
+import { isTaxableAllowanceCode, type TravelAllowanceCode } from "@/lib/travelCheck";
+
+// Phase 2 employee builds: the travel allowance on the IRP5 (B1 reads it).
+const ALLOWANCE_CHOICES: { code: TravelAllowanceCode | null; label: string }[] = [
+  { code: null, label: "None" },
+  { code: "3701", label: "3701" },
+  { code: "3702", label: "3702" },
+  { code: "3703", label: "3703" },
+];
 
 // Last day of February of a SA tax year's end year (e.g. "2026/27" -> 2027-02-28),
 // computed via Date instead of a static lookup so it never goes stale and
@@ -94,7 +105,8 @@ function AmountField({
 
 export default function AddIRP5IncomeScreen() {
   const router = useRouter();
-  const { user } = useAuthStore();
+  const { user, earningType } = useAuthStore();
+  const employeeScreens = isEnabled("phase2_employee") && effectiveEarningType(earningType) === "employee";
   const { entries, load, add } = useIRP5Store();
 
   const [employerName, setEmployerName] = useState("");
@@ -104,6 +116,8 @@ export default function AddIRP5IncomeScreen() {
   const [payeDeducted, setPayeDeducted] = useState("");
   const [uifDeducted, setUifDeducted] = useState("");
   const [pensionContrib, setPensionContrib] = useState("");
+  const [allowanceCode, setAllowanceCode] = useState<TravelAllowanceCode | null>(null);
+  const [allowanceAmount, setAllowanceAmount] = useState("");
   const [saving, setSaving] = useState(false);
 
   useEffect(() => { load(); }, []);
@@ -112,7 +126,10 @@ export default function AddIRP5IncomeScreen() {
   const paye = parseFloat(payeDeducted) || 0;
   const uif = parseFloat(uifDeducted) || 0;
   const pension = parseFloat(pensionContrib) || 0;
-  const netOfPAYE = gross - paye;
+  const allowance = employeeScreens && allowanceCode ? parseFloat(allowanceAmount) || 0 : 0;
+  // 3701 and 3702 are taxable pay; 3703 (kilometres paid back without tax) is not.
+  const taxableAllowance = allowanceCode && isTaxableAllowanceCode(allowanceCode) ? allowance : 0;
+  const netOfPAYE = gross + taxableAllowance - paye;
 
   const canSave = !!employerName.trim() && gross > 0 && paye >= 0;
 
@@ -124,7 +141,7 @@ export default function AddIRP5IncomeScreen() {
 
       // Save gross income to income table so it appears in totals
       const incomeRecord = await incomeService.addIncome(user.id, {
-        amount: gross,
+        amount: gross + taxableAllowance,
         source: "IRP5 / Employment Income",
         description: `${employerName.trim()}${certificateRef ? ` · Ref: ${certificateRef}` : ""}`,
         category: "IRP5",
@@ -143,14 +160,18 @@ export default function AddIRP5IncomeScreen() {
         uifDeducted: uif,
         pensionContributions: pension,
         incomeRecordId: incomeRecord.id,
+        ...(employeeScreens
+          ? { travelAllowanceCode: allowance > 0 ? allowanceCode : null, travelAllowance: allowance > 0 ? allowance : 0 }
+          : {}),
       });
 
       showNotice({
         title: "IRP5 saved",
-        message: `We've added ${fmt(gross)} of income from ${employerName}, and the ${fmt(paye)} tax (PAYE) already taken off.`,
+        message: `We've added ${fmt(gross + taxableAllowance)} of income from ${employerName}, and the ${fmt(paye)} tax (PAYE) already taken off.`,
         tone: "success",
-        confirmLabel: "Done",
-        onConfirm: () => safeBack(router),
+        // A new IRP5 asks the travel check again (B1), with its allowance filled in.
+        confirmLabel: employeeScreens ? "Next" : "Done",
+        onConfirm: () => (employeeScreens ? router.replace("/travel-check" as any) : safeBack(router)),
       });
     } catch {
       showNotice({ title: "Couldn't save your IRP5", message: "Please check your internet connection and try again." });
@@ -331,6 +352,59 @@ export default function AddIRP5IncomeScreen() {
             />
           </View>
 
+          {employeeScreens && (
+            <>
+              <Text style={{ ...typography.labelM, color: colour.textSub, marginBottom: space.sm, marginTop: space.md }}>
+                TRAVEL ALLOWANCE
+              </Text>
+              <View
+                style={{
+                  backgroundColor: colour.white,
+                  borderRadius: radius.md,
+                  borderWidth: 1,
+                  borderColor: colour.borderLight,
+                  padding: space.md,
+                  marginBottom: space.md,
+                }}
+              >
+                <Text style={{ fontSize: 12, color: colour.textSub, marginBottom: space.sm }}>
+                  Is there a travel allowance on your IRP5? Look for code 3701, 3702 or 3703.
+                </Text>
+                <View style={{ flexDirection: "row", gap: space.sm, marginBottom: allowanceCode ? space.md : 0 }}>
+                  {ALLOWANCE_CHOICES.map((c) => {
+                    const on = allowanceCode === c.code;
+                    return (
+                      <TouchableOpacity
+                        key={c.label}
+                        onPress={() => setAllowanceCode(c.code)}
+                        style={{
+                          paddingHorizontal: space.md,
+                          paddingVertical: 8,
+                          borderRadius: radius.pill,
+                          backgroundColor: on ? colour.primary : colour.white,
+                          borderWidth: 1.5,
+                          borderColor: on ? colour.primary : colour.border,
+                        }}
+                      >
+                        <Text style={{ fontSize: 13, fontWeight: "600", color: on ? colour.onPrimary : colour.text }}>
+                          {c.label}
+                        </Text>
+                      </TouchableOpacity>
+                    );
+                  })}
+                </View>
+                {allowanceCode && (
+                  <AmountField
+                    label={allowanceCode === "3703" ? "Kilometres paid back, no tax" : "Travel allowance"}
+                    code={allowanceCode}
+                    value={allowanceAmount}
+                    onChange={setAllowanceAmount}
+                  />
+                )}
+              </View>
+            </>
+          )}
+
           {/* ── Live summary ──────────────────────────────────────────── */}
           {gross > 0 && (
             <View
@@ -348,6 +422,7 @@ export default function AddIRP5IncomeScreen() {
               </Text>
               {[
                 { label: "Gross income (3601)", value: fmt(gross), colour: colour.onNoir },
+                ...(taxableAllowance > 0 ? [{ label: `Travel allowance (${allowanceCode})`, value: fmt(taxableAllowance), colour: colour.onNoir }] : []),
                 { label: "PAYE deducted (4102)", value: paye > 0 ? `−${fmt(paye)}` : "—", colour: paye > 0 ? colour.danger : colour.onNoir2 },
                 ...(uif > 0 ? [{ label: "UIF (4141)", value: `−${fmt(uif)}`, colour: colour.onNoir2 }] : []),
                 ...(pension > 0 ? [{ label: "Pension (4001)", value: `−${fmt(pension)}`, colour: colour.brandTeal }] : []),

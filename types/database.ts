@@ -10,6 +10,15 @@ export interface Profile {
   phone: string | null;
   tax_number: string | null;
   work_type: string | null;
+  /** How they earn (lib/roles.ts). NULL = never picked; derived from work_type. */
+  earning_type: "self_employed" | "employee" | "employer" | null;
+  /** Phase 2 travel check (lib/travelCheck.ts). NULL until answered. */
+  travel_allowance_type?: "fixed" | "reimbursive" | "km_only" | "none" | null;
+  commission_over_half?: boolean | null;
+  has_company_car?: boolean | null;
+  /** Tax year the travel check was answered for; asked again each year. */
+  travel_check_tax_year?: string | null;
+  has_side_income?: boolean | null;
   /** "YYYY-MM-DD" — drives age-based rebate selection in lib/taxLiability.ts. */
   date_of_birth: string | null;
   medical_aid_monthly: number | null;
@@ -112,6 +121,10 @@ export interface TaxLiabilityEstimate {
   retirement_annuity_contributions: number;
   tax_already_paid: number;
   donations_ytd: number | null;
+  /** Phase 2 working abroad (B7b), NULL until answered. */
+  days_abroad?: number | null;
+  longest_stretch_abroad?: number | null;
+  foreign_employment_income?: number | null;
   retirement_severance_lump_sum: number;
   prior_retirement_severance_lump_sums: number;
   /** Real tax from an issued SARS directive for retirement_severance_lump_sum, if known — overrides the estimate. */

@@ -1,6 +1,7 @@
 // Fallback for using MaterialIcons on Android and web.
 
 import MaterialIcons from "@expo/vector-icons/MaterialIcons";
+import { BrandIcon } from "@/components/ui/BrandIcon";
 import { SymbolViewProps, SymbolWeight } from "expo-symbols";
 import { ComponentProps } from "react";
 import { OpaqueColorValue, type StyleProp, type TextStyle } from "react-native";
@@ -9,7 +10,7 @@ type IconMapping = Record<
   Extract<SymbolViewProps["name"], string>,
   ComponentProps<typeof MaterialIcons>["name"]
 >;
-type IconSymbolName = keyof typeof MAPPING;
+export type IconSymbolName = keyof typeof MAPPING;
 
 /**
  * Add your SF Symbols to Material Icons mappings here.
@@ -82,6 +83,7 @@ const MAPPING = {
   "tray.and.arrow.up.fill": "upload",
   "flashlight.on.fill": "flash-on",
   "person.badge.fill": "badge",
+  "person.text.rectangle.fill": "badge",
   "phone.fill": "phone",
   "map.fill": "map",
   "building.2.fill": "business",
@@ -121,6 +123,10 @@ export function IconSymbol({
   style?: StyleProp<TextStyle>;
   weight?: SymbolWeight;
 }) {
+  // Our own drawn icons ("custom.<name>", components/ui/BrandIcon.tsx).
+  if ((name as string).startsWith("custom.")) {
+    return <BrandIcon name={(name as string).slice(7) + ".tab"} size={size} color={color as string} />;
+  }
   return (
     <MaterialIcons
       color={color}

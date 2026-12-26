@@ -162,13 +162,18 @@ describe("calculateTaxLiability", () => {
     expect(taxDataForYear("2030/31")).toEqual(taxDataForYear("2026/27"));
   });
 
-  it("ignores donationsYtd in v1 — donationsDeductible is always 0", () => {
-    const withDonations = calculateTaxLiability(
-      baseInput({ businessTaxableIncome: 500000, donationsYtd: 100000 }),
-    );
+  it("allows section 18A donations up to 10% of taxable income before them", () => {
+    const capped = calculateTaxLiability(baseInput({ businessTaxableIncome: 500000, donationsYtd: 100000 }));
     const withoutDonations = calculateTaxLiability(baseInput({ businessTaxableIncome: 500000 }));
-    expect(withDonations.donationsDeductible).toBe(0);
-    expect(withDonations.taxableIncome).toBe(withoutDonations.taxableIncome);
+    expect(capped.donationsDeductible).toBe(50000);
+    expect(capped.taxableIncome).toBe(withoutDonations.taxableIncome - 50000);
+    const small = calculateTaxLiability(baseInput({ businessTaxableIncome: 500000, donationsYtd: 1500 }));
+    expect(small.donationsDeductible).toBe(1500);
+  });
+
+  it("no donations means no change (every live user)", () => {
+    const zero = calculateTaxLiability(baseInput({ businessTaxableIncome: 500000, donationsYtd: 0 }));
+    expect(zero.donationsDeductible).toBe(0);
   });
 });
 

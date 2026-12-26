@@ -9,7 +9,8 @@ import { MXHeader } from "@/components/MXHeader";
 import { MXTabBar } from "@/components/MXTabBar";
 import { SuccessModal } from "@/components/SuccessModal";
 import { IconSymbol } from "@/components/ui/icon-symbol";
-import { CATEGORIES } from "@/constants/categories";
+import { CATEGORIES , categoriesForWorkspace } from "@/constants/categories";
+import { getActiveCompanyId } from "@/lib/workspace";
 import { FREE_USE_LIMIT, FREE_USES_DONE_MESSAGE, FREE_USES_DONE_TITLE } from "@/constants/freeTier";
 import { countFreeUses } from "@/services/freeUsageService";
 import { expenseService } from "@/services/expenseService";
@@ -50,7 +51,7 @@ const NAV = { Home: "⊞", Scan: "⊡", Reports: "◈", Settings: "⚙" };
 
 function PhoneShell({ children }: { children: React.ReactNode }) {
   return (
-    <View style={{ flex: 1, backgroundColor: colour.surface1 }}>
+    <View style={{ flex: 1, backgroundColor: colour.background }}>
       <KeyboardAvoidingView
         style={{ flex: 1 }}
         behavior={Platform.OS === "ios" ? "padding" : "height"}
@@ -121,7 +122,7 @@ function UnderlineInput({
 }
 
 // Derived from shared canonical list — names must match category-breakdown and receipt-review.
-const ITR12_CATEGORIES = CATEGORIES.map((c) => ({
+const ITR12_CATEGORIES_FOR = (companyOpen: boolean) => categoriesForWorkspace(companyOpen).map((c) => ({
   label: c.label,
   icon: c.icon,
   code: c.code,
@@ -129,6 +130,8 @@ const ITR12_CATEGORIES = CATEGORIES.map((c) => ({
 }));
 
 export default function AddExpenseScreen() {
+  // C11: the company list while a company is open.
+  const ITR12_CATEGORIES = ITR12_CATEGORIES_FOR(!!getActiveCompanyId());
   const router = useRouter();
   const { user, isPremium } = useAuthStore();
   const { activeTaxYear } = useExpenseStore();
@@ -306,14 +309,14 @@ export default function AddExpenseScreen() {
   };
 
   return (
-    <SafeAreaView edges={["top"]} style={{ flex: 1, backgroundColor: colour.surface1 }}>
+    <SafeAreaView edges={["top"]} style={{ flex: 1, backgroundColor: colour.background }}>
       <StatusBar barStyle="dark-content" />
       <MXHeader title="Add expense" showBack />
       <PhoneShell>
 
       <View
         style={{
-          backgroundColor: colour.surface1,
+          backgroundColor: colour.background,
           borderTopLeftRadius: 24,
           borderTopRightRadius: 24,
           marginTop: -16,
@@ -361,7 +364,7 @@ export default function AddExpenseScreen() {
               flexDirection: "row",
               alignItems: "center",
               justifyContent: "center",
-              backgroundColor: colour.surface2,
+              backgroundColor: colour.white,
               borderRadius: 12,
               padding: 12,
               gap: 8,
@@ -381,11 +384,11 @@ export default function AddExpenseScreen() {
         <View
           style={{
             marginHorizontal: 16,
-            backgroundColor: colour.surface2,
+            backgroundColor: colour.white,
             borderRadius: 14,
             padding: 20,
             borderWidth: 1,
-            borderColor: colour.border,
+            borderColor: colour.borderLight,
             marginBottom: 12,
           }}
         >
@@ -753,11 +756,11 @@ export default function AddExpenseScreen() {
         <View
           style={{
             marginHorizontal: 16,
-            backgroundColor: colour.surface2,
+            backgroundColor: colour.white,
             borderRadius: 14,
             padding: 20,
             borderWidth: 1,
-            borderColor: colour.border,
+            borderColor: colour.borderLight,
             marginBottom: 12,
           }}
         >
@@ -791,11 +794,11 @@ export default function AddExpenseScreen() {
         <View
           style={{
             marginHorizontal: 16,
-            backgroundColor: colour.background,
+            backgroundColor: colour.white,
             borderRadius: 14,
             padding: 20,
             borderWidth: 1,
-            borderColor: colour.border,
+            borderColor: colour.borderLight,
             marginBottom: 20,
           }}
         >
@@ -825,7 +828,7 @@ export default function AddExpenseScreen() {
           style={{
             marginHorizontal: 16,
             backgroundColor:
-              canSave && !saving ? colour.accent : colour.surface2,
+              canSave && !saving ? colour.accent : colour.border,
             borderRadius: 14,
             padding: 16,
             alignItems: "center",

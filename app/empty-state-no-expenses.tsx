@@ -31,7 +31,7 @@ function PhoneShell({
   activeTab?: string;
 }) {
   return (
-    <ThemedView style={{ flex: 1, backgroundColor: colour.surface1 }}>
+    <ThemedView style={{ flex: 1, backgroundColor: colour.background }}>
       <View style={{ flex: 1 }}>{children}</View>
       <MXTabBar />
     </ThemedView>
@@ -287,7 +287,7 @@ export default function EmptyStateNoExpensesScreen({
       <ThemedView
         style={{
           flex: 1,
-          backgroundColor: colour.surface1,
+          backgroundColor: colour.background,
           borderTopLeftRadius: space.xl,
           borderTopRightRadius: space.xl,
           marginTop: -16,
@@ -408,7 +408,7 @@ export default function EmptyStateNoExpensesScreen({
             style={{
               position: "absolute",
               bottom: space.lg,
-              backgroundColor: colour.surface2,
+              backgroundColor: colour.white,
               borderRadius: space.md,
               padding: space.md,
               flexDirection: "row",

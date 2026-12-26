@@ -105,6 +105,7 @@ interface BuildOpts {
     full_name: string | null;
     tax_number: string | null;
     work_type: string | null;
+    earning_type?: string | null;
     vat_registered: boolean;
     vat_number: string | null;
     medical_aid_monthly?: number | null;
@@ -429,7 +430,7 @@ export function buildITR12HTML(opts: BuildOpts): string {
     <div><div class="taxpayer-label">Taxpayer</div><div class="taxpayer-value">${esc(profile.full_name || "—")}</div></div>
     <div><div class="taxpayer-label">Taxpayer Ref</div><div class="taxpayer-value">${esc(profile.tax_number || "Not added yet")}</div></div>
     <div><div class="taxpayer-label">Return</div><div class="taxpayer-value">ITR12</div></div>
-    <div><div class="taxpayer-label">Work type</div><div class="taxpayer-value">${esc(workTypeLabel(profile.work_type))}</div></div>
+    <div><div class="taxpayer-label">Work type</div><div class="taxpayer-value">${esc(workTypeLabel(profile.work_type, profile.earning_type))}</div></div>
     <div><div class="taxpayer-label">VAT</div><div class="taxpayer-value">${vatStatus}</div></div>
   </div>
 
@@ -489,6 +490,7 @@ export async function generateITR12PDF(opts: PDFExportOptions): Promise<void> {
       full_name: profile?.full_name ?? null,
       tax_number: profile?.tax_number ?? null,
       work_type: profile?.work_type ?? null,
+      earning_type: profile?.earning_type ?? null,
       vat_registered: profile?.vat_registered ?? false,
       vat_number: profile?.vat_number ?? null,
       medical_aid_monthly: profile?.medical_aid_monthly ?? null,

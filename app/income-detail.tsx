@@ -8,7 +8,9 @@ import { expenseService } from "@/services/expenseService";
 import { incomeService } from "@/services/incomeService";
 import { useAuthStore } from "@/stores/authStore";
 import { colour, radius, space, typography } from "@/tokens";
-import { taxYearForDate } from "@/lib/taxRules";
+import { SBC_TURNOVER_LIMIT, taxYearForDate } from "@/lib/taxRules";
+import { vatPeriodContaining, vatPeriodLabel } from "@/lib/vatPeriod";
+import { useActiveCompany } from "@/stores/companyStore";
 import { incomeExVat, incomeVat } from "@/lib/vat";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import React, { useEffect, useState } from "react";
@@ -21,6 +23,12 @@ import {
   View,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
+
+/** "YYYY-MM-DD" as a local date (no time-zone shift). */
+const isoToLocalDate = (iso: string) => {
+  const [y, m, d] = iso.split("-").map(Number);
+  return new Date(y, m - 1, d);
+};
 
 const fmt = (n: number) =>
   `R ${Number(n).toLocaleString("en-ZA", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
@@ -73,6 +81,11 @@ export default function IncomeDetailScreen() {
   const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
   const [showConvertConfirm, setShowConvertConfirm] = useState(false);
 
+  // C13: in a company workspace, the company's income for this payment's year
+  // (without VAT), for "What this counts towards".
+  const company = useActiveCompany();
+  const [yearIncome, setYearIncome] = useState<number | null>(null);
+
   useEffect(() => {
     if (!id) return;
     incomeService
@@ -80,12 +93,19 @@ export default function IncomeDetailScreen() {
       .then((data) => {
         setIncome(data);
         setLoading(false);
+        if (company && user && data) {
+          const year = data.tax_year ?? taxYearForDate(data.date);
+          incomeService
+            .getIncome(user.id, year)
+            .then((rows) => setYearIncome(rows.reduce((t: number, r: any) => t + incomeExVat(r), 0)))
+            .catch(() => {});
+        }
       })
       .catch((e) => {
         console.error("IncomeDetail load error:", e);
         setLoading(false);
       });
-  }, [id]);
+  }, [id, company, user]);
 
   const confirmDelete = async () => {
     if (!income) return;
@@ -230,7 +250,42 @@ export default function IncomeDetailScreen() {
               ) : null}
             </View>
 
-            {/* ITR12 note */}
+            {company ? (
+              // C13 detail: what this payment counts towards for the company.
+              <View
+                style={{
+                  backgroundColor: colour.white,
+                  borderWidth: 1,
+                  borderColor: colour.border,
+                  borderRadius: radius.lg,
+                  paddingHorizontal: space.lg,
+                }}
+              >
+                <Text style={{ ...typography.labelM, color: colour.text, paddingTop: space.md }}>
+                  What this counts towards
+                </Text>
+                <Row
+                  label={`Company income for ${income.tax_year ?? taxYearForDate(income.date)}`}
+                  value={yearIncome == null ? "…" : fmt(yearIncome)}
+                />
+                {company.vat_number ? (
+                  <Row
+                    label="VAT period"
+                    value={company.vat_category
+                      ? vatPeriodLabel(vatPeriodContaining(company.vat_category, isoToLocalDate(income.date)))
+                      : "Pick the VAT months on the VAT screen"}
+                  />
+                ) : null}
+                <View style={{ paddingVertical: space.md }}>
+                  <Text style={{ ...typography.caption, color: colour.textSecondary }}>
+                    Small business corporation limit
+                  </Text>
+                  <Text style={{ ...typography.labelM, color: colour.textPrimary, marginTop: 4 }}>
+                    {yearIncome == null ? "…" : `${fmt(yearIncome)} of ${fmt(SBC_TURNOVER_LIMIT)}`}
+                  </Text>
+                </View>
+              </View>
+            ) : (
             <View
               style={{
                 backgroundColor: colour.white,
@@ -248,6 +303,7 @@ export default function IncomeDetailScreen() {
                 This income entry is included in your ITR12 tax calculations for the active tax year.
               </Text>
             </View>
+            )}
 
             {isRecoupment && (
               <TouchableOpacity

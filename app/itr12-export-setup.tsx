@@ -463,7 +463,7 @@ export default function ITR12ExportSetupScreen() {
             <View
               style={{
                 marginHorizontal: space.md,
-                backgroundColor: colour.surface1,
+                backgroundColor: colour.white,
                 borderRadius: radius.md,
                 padding: space.md,
                 marginBottom: space.lg,
