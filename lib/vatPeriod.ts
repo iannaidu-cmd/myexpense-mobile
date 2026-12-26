@@ -10,6 +10,7 @@
 
 import { localISODate } from "@/lib/dateInput";
 import { taxYearForDate } from "@/lib/taxRules";
+import { lastBusinessDayOnOrBefore } from "@/lib/publicHolidays";
 
 export type VatCategory = "A" | "B";
 
@@ -100,4 +101,29 @@ export function rangeLabel(range: DateRange): string {
   const f = (iso: string) =>
     parse(iso).toLocaleDateString("en-ZA", { day: "numeric", month: "short", year: "numeric" });
   return `${f(range.start)} to ${f(range.end)}`;
+}
+
+// ─── VAT201 due dates ────────────────────────────────────────────────────────
+// SARS: a VAT201 filed and paid on eFiling is due by the last business day
+// of the month after the VAT period ends (e.g. Nov–Dec is due by the last
+// business day of January).
+// ─────────────────────────────────────────────────────────────────────────────
+
+/** Last business day of the month after the period ends. */
+export function vatReturnDue(period: DateRange): Date {
+  const end = parse(period.end);
+  return lastBusinessDayOnOrBefore(new Date(end.getFullYear(), end.getMonth() + 2, 0));
+}
+
+/**
+ * The VAT period whose return is due next: the period that just ended until
+ * its return date has passed, then the period running now.
+ */
+export function nextVatReturn(category: VatCategory, today: Date = new Date()): { period: DateRange; due: Date } {
+  const day = new Date(today.getFullYear(), today.getMonth(), today.getDate());
+  const finished = lastFinishedVatPeriod(category, day);
+  const due = vatReturnDue(finished);
+  if (day <= due) return { period: finished, due };
+  const current = vatPeriodContaining(category, day);
+  return { period: current, due: vatReturnDue(current) };
 }

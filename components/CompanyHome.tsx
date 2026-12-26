@@ -105,7 +105,7 @@ export function WorkspaceSwitcher({
   );
 }
 
-const SBC_LINE: Record<SbcResult["status"], string> = {
+export const SBC_LINE: Record<SbcResult["status"], string> = {
   may_qualify: "May qualify",
   does_not_qualify: "Does not qualify",
   not_answered: "Answer 3 questions",

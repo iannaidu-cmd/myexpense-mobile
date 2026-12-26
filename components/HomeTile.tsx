@@ -1,12 +1,23 @@
 // Phase 2 Home tile (prototype ".tile"): white card, solid coloured icon
 // square, title and subtitle, an optional value on the right and a chevron.
-// Used on the employee Home (B3) and the My IRP5s list (B6).
+// Used on the employee Home (B3), the My IRP5s list (B6) and Reports.
 import { IconSymbol, type IconSymbolName } from "@/components/ui/icon-symbol";
 import { colour, radius } from "@/tokens";
 import React from "react";
 import { Text, TouchableOpacity, View } from "react-native";
 
 export type TileTone = "primary" | "teal" | "gold";
+/** Small status text on the right (Reports): good = ready or qualifies,
+ *  due = money or a return due, muted = not yet, plain = a figure. */
+export type AsideTone = "good" | "due" | "muted" | "plain" | "link";
+
+const ASIDE: Record<AsideTone, string> = {
+  good: colour.statusGood,
+  due: colour.statusDue,
+  muted: colour.textSub,
+  plain: colour.text,
+  link: colour.primary,
+};
 
 const TONES: Record<TileTone, { bg: string; fg: string }> = {
   primary: { bg: colour.primary, fg: colour.white },
@@ -20,6 +31,8 @@ export function HomeTile({
   title,
   subtitle,
   value,
+  aside,
+  asideTone = "plain",
   onPress,
 }: {
   icon: IconSymbolName;
@@ -27,6 +40,9 @@ export function HomeTile({
   title: string;
   subtitle?: string;
   value?: string;
+  /** One or two lines ("R 8 450\ndue 29 Jan"), shown instead of value. */
+  aside?: string;
+  asideTone?: AsideTone;
   onPress?: () => void;
 }) {
   const t = TONES[tone];
@@ -68,7 +84,12 @@ export function HomeTile({
           </Text>
         )}
       </View>
-      {!!value && (
+      {!!aside && (
+        <Text style={{ fontSize: 13, fontWeight: "700", lineHeight: 17, color: ASIDE[asideTone], textAlign: "right" }}>
+          {aside}
+        </Text>
+      )}
+      {!!value && !aside && (
         <Text style={{ fontSize: 19, fontWeight: "800", letterSpacing: -0.5, color: colour.text }}>
           {value}
         </Text>

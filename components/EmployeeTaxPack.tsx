@@ -1,12 +1,16 @@
 // Phase 2, B8: Your tax pack. The Reports tab for an employee
-// (phase2_employee builds): the estimate, then income and tax from the IRP5s,
-// travel, deductions and side income, each opening its screen. "Download"
-// shares it as a PDF (with the travel logbook) or a CSV.
-import { Card, PrimaryButton, Row, rand } from "@/components/EmployeeUi";
-import { MXHeader } from "@/components/MXHeader";
+// (phase2_employee builds), laid out as the prototype: the Home hero in the
+// employee colours (estimate, salary, PAYE), then the tax return, what lowers
+// the tax and the records, each opening its screen. "Tax return pack" shares
+// it as a PDF (with the travel logbook) or a CSV.
+import { Card, PrimaryButton, rand } from "@/components/EmployeeUi";
+import { HomeTile } from "@/components/HomeTile";
+import { ReportsHeader, ReportsHero, ReportsSection } from "@/components/ReportsUi";
 import { showNotice } from "@/components/NoticeHost";
 import { IconSymbol } from "@/components/ui/icon-symbol";
-import { estimateLabel, packIsEmpty, percent, type EmployeeTaxPack as Pack } from "@/lib/employeeTaxPack";
+import { estimateLabel, packIsEmpty, type EmployeeTaxPack as Pack } from "@/lib/employeeTaxPack";
+import { heroPaletteFor } from "@/lib/roles";
+import { daysUntil, sarsDatesFor } from "@/lib/sarsDates";
 import {
   loadEmployeeTaxPack,
   shareEmployeeTaxPackCSV,
@@ -30,30 +34,12 @@ import {
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 
-const ALLOWANCE_ROW: Record<"3701" | "3702" | "3703", string> = {
-  "3701": "Travel allowance, code 3701",
-  "3702": "Travel reimbursement, code 3702",
-  "3703": "Travel reimbursement, code 3703",
-};
-
-function SectionHead({ title, link, onLink }: { title: string; link?: string; onLink?: () => void }) {
-  return (
-    <View style={{ flexDirection: "row", alignItems: "baseline", justifyContent: "space-between", marginBottom: 4 }}>
-      <Text style={{ fontSize: 16, fontWeight: "700", color: colour.text }}>{title}</Text>
-      {link && onLink && (
-        <TouchableOpacity onPress={onLink} hitSlop={8}>
-          <Text style={{ fontSize: 13.5, fontWeight: "600", color: colour.primary }}>{link}</Text>
-        </TouchableOpacity>
-      )}
-    </View>
-  );
-}
-
 type Format = "pdf" | "csv";
 
 export function EmployeeTaxPack() {
   const router = useRouter();
   const user = useAuthStore((s) => s.user);
+  const hasSideIncome = useAuthStore((s) => s.hasSideIncome);
   const { activeTaxYear } = useExpenseStore();
   const [pack, setPack] = useState<Pack | null>(null);
   const [loading, setLoading] = useState(true);
@@ -99,13 +85,20 @@ export function EmployeeTaxPack() {
   const d = pack?.deductions;
   const retirement = d ? d.retirementFromWork + d.ownRA : 0;
   const t = pack?.travel ?? null;
+  // The next date on the SARS dates screen, for the same person.
+  const nextDate = sarsDatesFor({ earningType: "employee", hasSideIncome })[0] ?? null;
+  const daysLabel = (n: number) => (n === 0 ? "Today" : n === 1 ? "1 day" : `${n} days`);
 
   return (
     <SafeAreaView edges={["top"]} style={{ flex: 1, backgroundColor: colour.background }}>
       <StatusBar barStyle="dark-content" />
-      <MXHeader title="Reports" subtitle={`Tax year ${activeTaxYear} · for your ITR12`} />
+      <ReportsHeader
+        subtitle={pack?.name ? `${pack.name} · Employee` : "Employee"}
+        taxYear={activeTaxYear}
+        onYear={() => router.push("/tax-year-selector" as any)}
+      />
       <ScrollView
-        contentContainerStyle={{ padding: space.lg, paddingBottom: 120 }}
+        contentContainerStyle={{ paddingHorizontal: space.lg, paddingBottom: 120 }}
         refreshControl={
           <RefreshControl
             refreshing={refreshing}
@@ -134,98 +127,90 @@ export function EmployeeTaxPack() {
           </Card>
         ) : (
           <>
-            {/* Estimate */}
-            {pack.estimate != null ? (
-              <View style={{ backgroundColor: colour.noir, borderRadius: radius.xl, padding: 20, marginBottom: 12 }}>
-                <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between" }}>
-                  <Text style={{ fontSize: 15, fontWeight: "600", color: colour.onNoir2 }}>{estimateLabel(pack.estimate)}</Text>
-                  <View style={{ borderRadius: radius.pill, borderWidth: 1, borderColor: colour.onNoir2, paddingHorizontal: 9, paddingVertical: 2 }}>
-                    <Text style={{ fontSize: 11.5, fontWeight: "700", color: colour.onNoir2 }}>Estimate</Text>
-                  </View>
-                </View>
-                <Text style={{ fontSize: 40, fontWeight: "800", letterSpacing: -1.5, color: colour.onNoir, marginTop: 4 }}>
-                  {rand(Math.abs(pack.estimate))}
-                </Text>
-                <Text style={{ fontSize: 13.5, color: colour.onNoir2, marginTop: 6 }}>Worked out from everything below.</Text>
-              </View>
-            ) : (
-              <Card>
-                <Text style={{ fontSize: 16, fontWeight: "700", color: colour.text }}>See your estimate</Text>
-                <Text style={{ fontSize: 13.5, color: colour.textSub, marginTop: 4, marginBottom: 12 }}>
-                  Fill in your tax details to see what SARS may owe you, or what you may owe.
-                </Text>
-                <PrimaryButton label="Fill in my tax details" onPress={() => router.push("/tax-liability-inputs" as any)} />
-              </Card>
+            <ReportsHero
+              palette={heroPaletteFor("employee")}
+              label={pack.estimate != null ? estimateLabel(pack.estimate) : "Your tax position"}
+              estimate={pack.estimate != null}
+              amount={pack.estimate != null ? rand(Math.abs(pack.estimate)) : undefined}
+              amountColour={pack.estimate != null && pack.estimate < 0 ? colour.brandTeal : colour.onNoir}
+              prompt="Fill in your tax details to see your estimate"
+              note={pack.estimate != null ? "Worked out from everything below" : undefined}
+              onPress={() => router.push((pack.estimate != null ? "/tax-liability-summary" : "/tax-liability-inputs") as any)}
+              stats={[
+                { label: "Salary", value: rand(pack.totalPay), onPress: () => router.push("/my-irp5s" as any) },
+                { label: "Tax paid (PAYE)", value: rand(pack.totalPaye), onPress: () => router.push("/my-irp5s" as any) },
+              ]}
+            />
+
+            <ReportsSection>Your tax return</ReportsSection>
+            <HomeTile
+              icon="doc.text.fill"
+              tone="primary"
+              title="Tax return pack"
+              subtitle="ITR12 worksheet, PDF or spreadsheet"
+              // The pack is built around the IRP5, so it downloads once there is one.
+              aside={pack.irp5s.length > 0 ? "Ready" : "Add IRP5"}
+              asideTone={pack.irp5s.length > 0 ? "good" : "link"}
+              onPress={() => (pack.irp5s.length > 0 ? setSheet(true) : router.push("/add-irp5-income" as any))}
+            />
+            {nextDate && (
+              <HomeTile
+                icon="calendar"
+                tone="teal"
+                title="SARS dates"
+                subtitle={nextDate.title}
+                aside={nextDate.date ? daysLabel(daysUntil(nextDate.date)) : "To be confirmed"}
+                asideTone="muted"
+                onPress={() => router.push("/sars-dates" as any)}
+              />
             )}
 
-            {/* Income and tax */}
-            <Card>
-              {pack.irp5s.length === 0 ? (
-                <>
-                  <Text style={{ fontSize: 16, fontWeight: "700", color: colour.text }}>Income and tax</Text>
-                  <Text style={{ fontSize: 13.5, color: colour.textSub, marginTop: 4, marginBottom: 12, lineHeight: 19 }}>
-                    Add your IRP5 for this tax year. Your pay and the tax already taken off come from it.
-                  </Text>
-                  <PrimaryButton label="Add my IRP5" onPress={() => router.push("/add-irp5-income" as any)} />
-                </>
-              ) : (
-                <>
-                  <SectionHead
-                    title="Income and tax"
-                    link={`${pack.irp5s.length} IRP5${pack.irp5s.length === 1 ? "" : "s"}`}
-                    onLink={() => router.push("/my-irp5s" as any)}
-                  />
-                  <Row label="Total pay" value={rand(pack.totalPay)} />
-                  <Row label="Tax already taken off" value={rand(pack.totalPaye)} />
-                  {pack.allowances.map((a) => (
-                    <Row key={a.code} label={ALLOWANCE_ROW[a.code]} value={rand(a.amount)} />
-                  ))}
-                </>
-              )}
-            </Card>
-
-            {/* Travel (only when they may claim) */}
+            <ReportsSection>What lowers your tax</ReportsSection>
             {t && (
-              <Card>
-                <SectionHead title="Travel" link="Logbook" onLink={() => router.push("/mileage-history" as any)} />
-                <Row
-                  label="Work km"
-                  value={`${Math.round(t.workKm).toLocaleString("en-ZA")} of ${Math.round(t.totalKm).toLocaleString("en-ZA")}`}
-                />
-                <Row label="Work share" value={t.workShare != null ? percent(t.workShare) : "Add odometer"} />
-                <Row label="Way you claim" value="Actual costs" />
-                <TouchableOpacity onPress={() => router.push("/travel-claim" as any)} activeOpacity={0.8}>
-                  <Row label="Travel claim" value={rand(t.claim)} strong />
-                </TouchableOpacity>
-              </Card>
+              <HomeTile
+                icon="dollarsign.circle.fill"
+                tone="primary"
+                title="Travel claim"
+                subtitle={`${Math.round(t.workKm).toLocaleString("en-ZA")} work km · actual costs`}
+                aside={rand(t.claim)}
+                onPress={() => router.push("/travel-claim" as any)}
+              />
             )}
-
-            {/* Deductions */}
             {d && (
-              <Card>
-                <SectionHead title="Deductions" link="See all" onLink={() => router.push("/deductions" as any)} />
-                <Row label="Retirement fund contributions" value={rand(retirement)} />
-                <Row label="Medical scheme credits" value={rand(d.medicalCredit)} />
-                {d.homeOffice > 0 && <Row label="Home office" value={rand(d.homeOffice)} />}
-                {d.donations > 0 && <Row label="Donations" value={rand(d.donations)} />}
-                {d.foreignExempt > 0 && <Row label="Working abroad, may be tax-free" value={rand(d.foreignExempt)} />}
-              </Card>
+              <>
+                <HomeTile icon="building.columns.fill" tone="primary" title="Retirement funds" subtitle="Pension, provident, RA" aside={rand(retirement)} onPress={() => router.push("/deductions" as any)} />
+                <HomeTile icon="cross.case.fill" tone="teal" title="Medical credits" subtitle="Medical scheme credits" aside={rand(d.medicalCredit)} onPress={() => router.push("/deductions" as any)} />
+                {d.homeOffice > 0 && <HomeTile icon="house.fill" tone="gold" title="Home office" subtitle="Working from home" aside={rand(d.homeOffice)} onPress={() => router.push("/deductions" as any)} />}
+                {d.donations > 0 && <HomeTile icon="dollarsign.circle" tone="teal" title="Donations" subtitle="With a section 18A receipt" aside={rand(d.donations)} onPress={() => router.push("/deductions" as any)} />}
+                {d.foreignExempt > 0 && <HomeTile icon="globe" tone="primary" title="Working abroad" subtitle="May be tax-free" aside={rand(d.foreignExempt)} onPress={() => router.push("/deductions" as any)} />}
+              </>
             )}
 
-            {/* Side income (B10) */}
+            <ReportsSection>Records</ReportsSection>
+            <HomeTile
+              icon="doc.fill"
+              tone="gold"
+              title="IRP5s"
+              subtitle={pack.irp5s.length > 0 ? `From ${[...new Set(pack.irp5s.map((r) => r.employer))].join(", ")}` : "Add the one from your employer"}
+              aside={pack.irp5s.length > 0 ? String(pack.irp5s.length) : undefined}
+              onPress={() => router.push((pack.irp5s.length > 0 ? "/my-irp5s" : "/add-irp5-income") as any)}
+            />
+            {t && <HomeTile icon="car.fill" tone="primary" title="Travel logbook" subtitle="Your work trips" onPress={() => router.push("/mileage-history" as any)} />}
             {pack.sideIncome && (
-              <Card>
-                <SectionHead title="Side income" link="See all" onLink={() => router.push("/income-history" as any)} />
-                <Row label="Income" value={rand(pack.sideIncome.income)} />
-                <Row label="Expenses" value={rand(pack.sideIncome.expenses)} />
-              </Card>
+              <HomeTile
+                icon="briefcase.fill"
+                tone="teal"
+                title="Side income"
+                subtitle={`Expenses ${rand(pack.sideIncome.expenses)}`}
+                aside={rand(pack.sideIncome.income)}
+                onPress={() => router.push("/income-history" as any)}
+              />
             )}
+            <HomeTile icon="doc.zipper" tone="primary" title="Receipt photos" subtitle="Download them all" onPress={() => router.push("/export-receipts" as any)} />
 
-            <Text style={{ fontSize: 13, color: colour.textSub, marginBottom: 14, lineHeight: 19 }}>
+            <Text style={{ fontSize: 13, color: colour.textSub, marginTop: 6, lineHeight: 19 }}>
               Keep your logbook and proof of costs for five years.
             </Text>
-            {/* The pack is built around the IRP5, so it downloads once there is one. */}
-            {pack.irp5s.length > 0 && <PrimaryButton label="Download" onPress={() => setSheet(true)} />}
           </>
         )}
       </ScrollView>

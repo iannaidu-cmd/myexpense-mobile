@@ -83,6 +83,9 @@ export const colour = {
   midNavy2: "#8A89E8", // mid periwinkle accent
   navyDark: "#4E4DB8", // deep periwinkle
   gold: "#E8B16A", // warm amber / gold accent
+  // Phase 2 status text on white tiles (Reports): ready or qualifies, and due.
+  statusGood: "#1F8F86",
+  statusDue: "#B87A1E",
 
   // ── Phase 2: Home hero per earning type (brief 5.2) ───────────────────────
   // Card, large circle (75%) and small circle (90%) behind each Home's hero.

@@ -7,13 +7,13 @@ import { incomeService } from "@/services/incomeService";
 import { mileageService, missingLogbookFields } from "@/services/mileageService";
 import { logbookBusinessUse, useVehicleStore } from "@/stores/vehicleStore";
 import { claimsVehicleCostsAsBusiness } from "@/lib/workType";
-import { claimableInputVat, incomeExVat } from "@/lib/vat";
+import { claimableInputVat, incomeExVat, incomeVat } from "@/lib/vat";
 import { profileService } from "@/services/profileService";
 import { taxLiabilityService } from "@/services/taxLiabilityService";
 import { useAuthStore } from "@/stores/authStore";
 import { EmployeeTaxPack } from "@/components/EmployeeTaxPack";
 import { isEnabled } from "@/lib/featureFlags";
-import { effectiveEarningType } from "@/lib/roles";
+import { effectiveEarningType, heroPaletteFor } from "@/lib/roles";
 import { useExpenseStore } from "@/stores/expenseStore";
 import type { TaxLiabilityEstimate } from "@/types/database";
 import { colour, radius, space } from "@/tokens";
@@ -33,6 +33,11 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import Svg, { G, Rect, Text as SvgText } from "react-native-svg";
 import { nextNonProvisionalDeadline } from "@/lib/sarsDates";
 import { companyTaxBasis, companyTaxEstimate, sbcResult } from "@/lib/companyTax";
+import { HomeTile } from "@/components/HomeTile";
+import { ReportsHeader, ReportsHero, ReportsSection } from "@/components/ReportsUi";
+import { SBC_LINE } from "@/components/CompanyHome";
+import { rands } from "@/lib/employeeTaxPack";
+import { isInRange, nextVatReturn, vatPeriodLabel } from "@/lib/vatPeriod";
 import type { Company } from "@/services/companyService";
 import { useActiveCompany } from "@/stores/companyStore";
 
@@ -246,87 +251,121 @@ export default function ReportsTab() {
   return <ReportsTabScreen />;
 }
 
-// Phase 2, company Reports. Only what applies to a company: no ITR12, personal
-// provisional tax, refund estimate or car logbook. The company tax pack (C8,
-// ITR14) takes this tab over in Phase 5.
-const COMPANY_TAX_LINKS = [
-  { icon: "building.2.fill", label: "Small business corporation", sub: "Check if the lower tax rates apply", route: "/sbc-check" },
-  { icon: "percent", label: "VAT position", sub: "VAT you owe SARS, or SARS owes you", route: "/vat-summary" },
-];
-const COMPANY_RECORD_LINKS = [
-  { icon: "list.bullet", label: "Expense history", sub: "The company's expenses", route: "/expense-history" },
-  { icon: "dollarsign.circle.fill", label: "Company income", sub: "The company's income, with VAT", route: "/income-history" },
-  { icon: "square.and.arrow.up", label: "Receipts", sub: "Download the company's receipt photos", route: "/export-receipts" },
-];
-
-function SummaryRow({ label, value, last }: { label: string; value: string; last?: boolean }) {
-  return (
-    <View style={{ flexDirection: "row", justifyContent: "space-between", paddingVertical: 12, borderBottomWidth: last ? 0 : 1, borderBottomColor: colour.borderLight }}>
-      <Text style={{ fontSize: 13.5, color: colour.textSub }}>{label}</Text>
-      <Text style={{ fontSize: 14, fontWeight: "700", color: colour.text }}>{value}</Text>
-    </View>
-  );
-}
-
+// Phase 2, company Reports, as the prototype: the Home hero in the employer
+// colours, then returns and payments, company tax and records. Only what
+// applies to a company and only screens that exist: no ITR12, personal
+// provisional tax, refund estimate or car logbook. Payroll, provisional tax,
+// dividends tax and the year-end packs join as they're built (Phases 4 and 5).
 function CompanyReports({ company }: { company: Company }) {
   const router = useRouter();
   const { user } = useAuthStore();
   const { activeTaxYear } = useExpenseStore();
   const [fig, setFig] = useState<{ income: number; deductions: number } | null>(null);
+  const [vat, setVat] = useState<{ label: string; owed: number; due: Date } | null>(null);
+  const [refreshing, setRefreshing] = useState(false);
+  const vatRegistered = !!company.vat_number;
+  const vatCategory = company.vat_category;
 
-  const load = useCallback(() => {
+  const load = useCallback(async () => {
     if (!user) return;
-    Promise.all([
-      incomeService.getTotals(user.id, activeTaxYear),
-      expenseService.getTotals(user.id, activeTaxYear, !!company.vat_number),
-    ])
-      .then(([inc, exp]) => setFig({ income: inc.totalIncome, deductions: exp.totalDeductions }))
-      .catch(() => {});
-  }, [user, activeTaxYear, company.vat_number]);
-  useFocusEffect(load);
+    try {
+      const vatLoad = async () => {
+        if (!vatRegistered || !vatCategory) return null;
+        // Same sums as the VAT screen (C12): VAT on income less the VAT the
+        // company can claim back, for the period whose return is due next.
+        const next = nextVatReturn(vatCategory);
+        const [income, expenses] = await Promise.all([
+          incomeService.getIncome(user.id),
+          expenseService.getExpensesInRange(user.id, next.period.start, next.period.end),
+        ]);
+        const output = income.filter((i) => isInRange(i.date, next.period)).reduce((s, i) => s + incomeVat(i), 0);
+        const input = expenses.reduce((s, e) => s + claimableInputVat(e), 0);
+        return { label: vatPeriodLabel(next.period), owed: output - input, due: next.due };
+      };
+      const [inc, exp, v] = await Promise.all([
+        incomeService.getTotals(user.id, activeTaxYear),
+        expenseService.getTotals(user.id, activeTaxYear, vatRegistered),
+        vatLoad(),
+      ]);
+      setFig({ income: inc.totalIncome, deductions: exp.totalDeductions });
+      setVat(v);
+    } catch {
+      // Keep what's on screen; pull down to try again.
+    } finally {
+      setRefreshing(false);
+    }
+  }, [user, activeTaxYear, vatRegistered, vatCategory]);
+  useFocusEffect(useCallback(() => { load(); }, [load]));
 
   // Same sums as the company Home (C2).
   const sbc = fig ? sbcResult(company, fig.income) : null;
-  const tax = fig && sbc
-    ? companyTaxEstimate(Math.max(fig.income - fig.deductions - (company.assessed_loss ?? 0), 0), sbc)
-    : null;
+  const loss = company.assessed_loss ?? 0;
+  const tax = fig && sbc ? companyTaxEstimate(Math.max(fig.income - fig.deductions - loss, 0), sbc) : null;
+  const dueDay = (d: Date) => d.toLocaleDateString("en-ZA", { day: "numeric", month: "short" });
 
   return (
     <SafeAreaView edges={["top"]} style={{ flex: 1, backgroundColor: colour.background }}>
       <StatusBar barStyle="dark-content" />
-      <MXHeader
-        title="Reports"
-        subtitle={company.name}
-        right={
-          <TouchableOpacity
-            onPress={() => router.push("/tax-year-selector" as any)}
-            style={{
-              flexDirection: "row", alignItems: "center", gap: 6,
-              paddingHorizontal: 10, paddingVertical: 5,
-              borderRadius: 100, backgroundColor: colour.white, borderWidth: 1, borderColor: colour.border,
-            }}
-          >
-            <Text style={{ fontSize: 11, fontWeight: "600", color: colour.accentDeep }}>FY {activeTaxYear}</Text>
-            <IconSymbol name="chevron.right" size={10} color={colour.accentDeep} />
-          </TouchableOpacity>
+      <ReportsHeader subtitle={company.name} taxYear={activeTaxYear} onYear={() => router.push("/tax-year-selector" as any)} />
+      <ScrollView
+        contentContainerStyle={{ paddingHorizontal: space.lg, paddingBottom: 120 }}
+        showsVerticalScrollIndicator={false}
+        refreshControl={
+          <RefreshControl refreshing={refreshing} onRefresh={() => { setRefreshing(true); load(); }} tintColor={colour.primary} colors={[colour.primary]} />
         }
-      />
-      <ScrollView contentContainerStyle={{ paddingHorizontal: 16, paddingBottom: 100 }} showsVerticalScrollIndicator={false}>
-        <View style={{ backgroundColor: colour.white, borderRadius: radius.md, borderWidth: 1, borderColor: colour.borderLight, paddingHorizontal: 14, marginBottom: 18, marginTop: 4 }}>
-          <SummaryRow label="Income, without VAT" value={fig ? fmtAmount(fig.income) : "…"} />
-          <SummaryRow label="Expenses the company can claim" value={fig ? fmtAmount(fig.deductions) : "…"} />
-          {company.assessed_loss ? <SummaryRow label="Loss from last year" value={fmtAmount(company.assessed_loss)} /> : null}
-          <SummaryRow label="Company tax, estimate" value={tax == null ? "…" : fmtAmount(tax)} last />
-          {sbc && (
-            <Text style={{ fontSize: 11.5, color: colour.textSub, paddingBottom: 12 }}>{companyTaxBasis(sbc)}</Text>
-          )}
-        </View>
+      >
+        {!fig || !sbc || tax == null ? (
+          <ActivityIndicator color={colour.primary} size="large" style={{ marginTop: 60 }} />
+        ) : (
+          <>
+            <ReportsHero
+              palette={heroPaletteFor("employer")}
+              label="Company tax this year"
+              estimate
+              amount={rands(tax)}
+              note={loss > 0 ? `${companyTaxBasis(sbc)}, less last year's loss of ${rands(loss)}` : companyTaxBasis(sbc)}
+              stats={[
+                { label: "Income, before VAT", value: rands(fig.income), onPress: () => router.push("/income-history" as any) },
+                { label: "Expenses it can claim", value: rands(fig.deductions), onPress: () => router.push("/expense-history" as any) },
+              ]}
+            />
 
-        <SectionLabel>Company tax</SectionLabel>
-        <LinkGroup links={COMPANY_TAX_LINKS} onPress={(route) => router.push(route as any)} />
+            {vatRegistered && (
+              <>
+                <ReportsSection>Returns and payments</ReportsSection>
+                <HomeTile
+                  icon="percent"
+                  tone="gold"
+                  title="VAT (VAT201)"
+                  subtitle={vat ? vat.label : "Pick your VAT months"}
+                  aside={vat
+                    ? vat.owed >= 0
+                      ? `${rands(vat.owed)}\ndue ${dueDay(vat.due)}`
+                      : `SARS owes ${rands(-vat.owed)}\nfile by ${dueDay(vat.due)}`
+                    : undefined}
+                  asideTone={vat && vat.owed < 0 ? "good" : "due"}
+                  onPress={() => router.push("/vat-summary" as any)}
+                />
+              </>
+            )}
 
-        <SectionLabel>Records</SectionLabel>
-        <LinkGroup links={COMPANY_RECORD_LINKS} onPress={(route) => router.push(route as any)} />
+            <ReportsSection>Company tax</ReportsSection>
+            <HomeTile
+              icon="building.2.fill"
+              tone="primary"
+              title="Small business corporation"
+              subtitle="Lower tax rates"
+              aside={SBC_LINE[sbc.status]}
+              asideTone={sbc.status === "may_qualify" ? "good" : sbc.status === "not_answered" ? "link" : "muted"}
+              onPress={() => router.push("/sbc-check" as any)}
+            />
+
+            <ReportsSection>Records</ReportsSection>
+            <HomeTile icon="dollarsign.circle.fill" tone="teal" title="Income" subtitle="Money the company earned" onPress={() => router.push("/income-history" as any)} />
+            <HomeTile icon="list.bullet" tone="primary" title="Expenses" subtitle="Every expense, with its category" onPress={() => router.push("/expense-history" as any)} />
+            <HomeTile icon="doc.zipper" tone="primary" title="Receipt photos" subtitle="Download them all" onPress={() => router.push("/export-receipts" as any)} />
+          </>
+        )}
       </ScrollView>
     </SafeAreaView>
   );
