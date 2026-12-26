@@ -37,9 +37,17 @@ Deno.serve(
         apiKey: Deno.env.get("ANTHROPIC_API_KEY"),
       });
 
-      const response = await client.messages.create({
-        model: "claude-opus-4-5",
-        max_tokens: 1000,
+      // claude-opus-4-5 retires on 22 Jan 2027. Claude Opus 5.5 always
+      // thinks, so max_tokens must leave room for thinking as well as the JSON,
+      // and low effort keeps a scan quick. Refusals are rare on receipts, but
+      // "default" fallbacks retry a declined request on another model inside
+      // the same call instead of failing the scan.
+      const response = await client.beta.messages.create({
+        model: "claude-opus-5-5",
+        max_tokens: 16000,
+        output_config: { effort: "low" },
+        betas: ["server-side-fallback-2026-07-01"],
+        fallbacks: "default",
         messages: [
           {
             role: "user",
@@ -79,8 +87,17 @@ If you cannot determine a value, use null.`,
         ],
       });
 
-      const text =
-        response.content[0].type === "text" ? response.content[0].text : "{}";
+      if (response.stop_reason === "refusal") {
+        return new Response(JSON.stringify({ error: "Receipt could not be read" }), {
+          status: 422,
+          headers: { ...corsHeaders, "Content-Type": "application/json" },
+        });
+      }
+
+      // Thinking blocks come before the answer, so find the text block
+      // rather than assuming it is first.
+      const textBlock = response.content.find((b) => b.type === "text");
+      const text = textBlock && textBlock.type === "text" ? textBlock.text : "{}";
       const clean = text.replace(/```json|```/g, "").trim();
       const extracted = JSON.parse(clean);
 
