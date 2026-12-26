@@ -32,6 +32,9 @@ import {
 import { SafeAreaView } from "react-native-safe-area-context";
 import Svg, { G, Rect, Text as SvgText } from "react-native-svg";
 import { nextNonProvisionalDeadline } from "@/lib/sarsDates";
+import { companyTaxBasis, companyTaxEstimate, sbcResult } from "@/lib/companyTax";
+import type { Company } from "@/services/companyService";
+import { useActiveCompany } from "@/stores/companyStore";
 
 type Period = "1M" | "3M" | "6M" | "YTD" | "FY";
 const PERIODS: Period[] = ["1M", "3M", "6M", "YTD", "FY"];
@@ -233,9 +236,100 @@ type MonthRow = { label: string; monthStr: string; income: number; expense: numb
 // and every build without phase2_employee, gets the report below unchanged.
 export default function ReportsTab() {
   const earningType = useAuthStore((s) => s.earningType);
+  const company = useActiveCompany();
   const employeePack =
     isEnabled("phase2_employee") && effectiveEarningType(earningType) === "employee";
-  return employeePack ? <EmployeeTaxPack /> : <ReportsTabScreen />;
+  if (employeePack) return <EmployeeTaxPack />;
+  // An employer with a company open sees only the company's reports; their
+  // personal profile (switched to on Home) keeps the report below.
+  if (company && effectiveEarningType(earningType) === "employer") return <CompanyReports company={company} />;
+  return <ReportsTabScreen />;
+}
+
+// Phase 2, company Reports. Only what applies to a company: no ITR12, personal
+// provisional tax, refund estimate or car logbook. The company tax pack (C8,
+// ITR14) takes this tab over in Phase 5.
+const COMPANY_TAX_LINKS = [
+  { icon: "building.2.fill", label: "Small business corporation", sub: "Check if the lower tax rates apply", route: "/sbc-check" },
+  { icon: "percent", label: "VAT position", sub: "VAT you owe SARS, or SARS owes you", route: "/vat-summary" },
+];
+const COMPANY_RECORD_LINKS = [
+  { icon: "list.bullet", label: "Expense history", sub: "The company's expenses", route: "/expense-history" },
+  { icon: "dollarsign.circle.fill", label: "Company income", sub: "The company's income, with VAT", route: "/income-history" },
+  { icon: "square.and.arrow.up", label: "Receipts", sub: "Download the company's receipt photos", route: "/export-receipts" },
+];
+
+function SummaryRow({ label, value, last }: { label: string; value: string; last?: boolean }) {
+  return (
+    <View style={{ flexDirection: "row", justifyContent: "space-between", paddingVertical: 12, borderBottomWidth: last ? 0 : 1, borderBottomColor: colour.borderLight }}>
+      <Text style={{ fontSize: 13.5, color: colour.textSub }}>{label}</Text>
+      <Text style={{ fontSize: 14, fontWeight: "700", color: colour.text }}>{value}</Text>
+    </View>
+  );
+}
+
+function CompanyReports({ company }: { company: Company }) {
+  const router = useRouter();
+  const { user } = useAuthStore();
+  const { activeTaxYear } = useExpenseStore();
+  const [fig, setFig] = useState<{ income: number; deductions: number } | null>(null);
+
+  const load = useCallback(() => {
+    if (!user) return;
+    Promise.all([
+      incomeService.getTotals(user.id, activeTaxYear),
+      expenseService.getTotals(user.id, activeTaxYear, !!company.vat_number),
+    ])
+      .then(([inc, exp]) => setFig({ income: inc.totalIncome, deductions: exp.totalDeductions }))
+      .catch(() => {});
+  }, [user, activeTaxYear, company.vat_number]);
+  useFocusEffect(load);
+
+  // Same sums as the company Home (C2).
+  const sbc = fig ? sbcResult(company, fig.income) : null;
+  const tax = fig && sbc
+    ? companyTaxEstimate(Math.max(fig.income - fig.deductions - (company.assessed_loss ?? 0), 0), sbc)
+    : null;
+
+  return (
+    <SafeAreaView edges={["top"]} style={{ flex: 1, backgroundColor: colour.background }}>
+      <StatusBar barStyle="dark-content" />
+      <MXHeader
+        title="Reports"
+        subtitle={company.name}
+        right={
+          <TouchableOpacity
+            onPress={() => router.push("/tax-year-selector" as any)}
+            style={{
+              flexDirection: "row", alignItems: "center", gap: 6,
+              paddingHorizontal: 10, paddingVertical: 5,
+              borderRadius: 100, backgroundColor: colour.white, borderWidth: 1, borderColor: colour.border,
+            }}
+          >
+            <Text style={{ fontSize: 11, fontWeight: "600", color: colour.accentDeep }}>FY {activeTaxYear}</Text>
+            <IconSymbol name="chevron.right" size={10} color={colour.accentDeep} />
+          </TouchableOpacity>
+        }
+      />
+      <ScrollView contentContainerStyle={{ paddingHorizontal: 16, paddingBottom: 100 }} showsVerticalScrollIndicator={false}>
+        <View style={{ backgroundColor: colour.white, borderRadius: radius.md, borderWidth: 1, borderColor: colour.borderLight, paddingHorizontal: 14, marginBottom: 18, marginTop: 4 }}>
+          <SummaryRow label="Income, without VAT" value={fig ? fmtAmount(fig.income) : "…"} />
+          <SummaryRow label="Expenses the company can claim" value={fig ? fmtAmount(fig.deductions) : "…"} />
+          {company.assessed_loss ? <SummaryRow label="Loss from last year" value={fmtAmount(company.assessed_loss)} /> : null}
+          <SummaryRow label="Company tax, estimate" value={tax == null ? "…" : fmtAmount(tax)} last />
+          {sbc && (
+            <Text style={{ fontSize: 11.5, color: colour.textSub, paddingBottom: 12 }}>{companyTaxBasis(sbc)}</Text>
+          )}
+        </View>
+
+        <SectionLabel>Company tax</SectionLabel>
+        <LinkGroup links={COMPANY_TAX_LINKS} onPress={(route) => router.push(route as any)} />
+
+        <SectionLabel>Records</SectionLabel>
+        <LinkGroup links={COMPANY_RECORD_LINKS} onPress={(route) => router.push(route as any)} />
+      </ScrollView>
+    </SafeAreaView>
+  );
 }
 
 function ReportsTabScreen() {

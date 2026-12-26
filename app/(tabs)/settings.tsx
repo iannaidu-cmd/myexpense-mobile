@@ -139,11 +139,20 @@ export default function SettingsTabScreen() {
       ]
     : [];
   const BUSINESS_ROUTES = ["/vat-summary", "/bank-accounts", "/bank-import", "/home-office-setup"];
+  // With a company open, rows that only apply to the person's own tax are
+  // left out: home office, the personal deductibility guide, bank details for
+  // the ITR12, and statement import (it applies personal home office and phone
+  // shares). They come back on the personal profile. VAT stays: it opens the
+  // company's VAT position.
+  const companyOpen = companyRows.length > 0;
+  const PERSONAL_ONLY_ROUTES = ["/bank-accounts", "/bank-import", "/home-office-setup", "/deductibility-guide"];
   const sections = phase2
     ? BASE_SECTIONS.map((section) => ({
         ...section,
         items: section.items.flatMap((item) => {
           if (isEmployee && BUSINESS_ROUTES.includes(item.route)) return [];
+          if (companyOpen && PERSONAL_ONLY_ROUTES.includes(item.route)) return [];
+          if (companyOpen && item.route === "/vat-summary") return [{ ...item, sub: "The company's VAT position" }];
           if (item.route === "/profile")
             return [
               isEmployee ? { ...item, sub: "Name, email, tax number, medical aid" } : item,
