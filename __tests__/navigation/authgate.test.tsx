@@ -20,6 +20,7 @@ const mockStore = create<S>(() => ({
   isAccessBlocked: false, isPendingDeletion: false,
 }));
 jest.mock("@/stores/travelCheckStore", () => ({ useKeepsLogbook: () => true, useMayTrackTrips: () => true }));
+jest.mock("@/stores/companyStore", () => ({ useActiveCompany: () => null }));
 jest.mock("@/stores/authStore", () => ({ useAuthStore: (...a: any[]) => (mockStore as any)(...a) }));
 jest.mock("@/components/ui/icon-symbol", () => ({ IconSymbol: () => null }));
 

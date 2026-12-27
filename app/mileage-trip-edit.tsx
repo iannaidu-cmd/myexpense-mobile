@@ -1,4 +1,5 @@
 import { trackFunnel, trackFirstAction } from "@/services/funnelService";
+import { ClaimFromCompany } from "@/components/ClaimSheet";
 import { ConfirmModal } from "@/components/ConfirmModal";
 import { MXButton } from "@/components/MXButton";
 import { MXHeader } from "@/components/MXHeader";
@@ -459,6 +460,18 @@ export default function MileageTripEditScreen() {
               </View>
             </SectionCard>
 
+            {/* Phase 2, D4: staff send a saved trip to their company. */}
+            {!isNew && trip && (
+              <ClaimFromCompany
+                record={{
+                  kind: "trip",
+                  tripId: trip.id,
+                  description: trip.notes?.trim() || trip.purpose || "Work trip",
+                  date: trip.trip_date,
+                  km: Number(trip.distance_km) || 0,
+                }}
+              />
+            )}
             <MXButton
               label={saving ? "Saving…" : isNew ? "Add trip to logbook" : "Save trip"}
               variant="primary"

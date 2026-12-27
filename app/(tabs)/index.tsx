@@ -27,6 +27,7 @@ import { seasonalPopup, SeasonalPopupKind } from "@/lib/seasonalPopups";
 import { incomeToCheckForVat, incomeVatCheckDoneKey, incomeVatCheckPopupKey } from "@/lib/itr12Summary";
 import { INCOME_VAT_CHECK_TAX_YEAR, claimableInputVat } from "@/lib/vat";
 import { CompanyCards, WorkspaceButton, WorkspaceSwitcher } from "@/components/CompanyHome";
+import { CompanyTeamTiles, MemberHome } from "@/components/TeamHome";
 import { companyTaxBasis, companyTaxEstimate, sbcResult } from "@/lib/companyTax";
 import { useActiveCompany, useCompanyStore } from "@/stores/companyStore";
 import { colour, radius, space, typography } from "@/tokens";
@@ -990,9 +991,12 @@ export default function HomeScreen() {
             {/* ── Next SARS date (Phase 2, F14) ── */}
             {phase2 && !isCompany && <NextSarsDateCard dates={sarsDates} />}
 
+            {/* ── Phase 2, part 4: invites and company claims for staff ── */}
+            {phase2 && !isCompany && <MemberHome />}
+
             {/* ── Employee Home (Phase 2, B3): their own cards in place of
                  Recent and the business ITR12 card ── */}
-            {isCompany && sbc ? (
+            {isCompany && sbc ? (<>
               <CompanyCards
                 sbc={sbc}
                 vatRegistered={!!company?.vat_number}
@@ -1003,7 +1007,8 @@ export default function HomeScreen() {
                 onDetails={() => router.push("/company-details" as any)}
                 onScan={() => router.push("/scan-receipt-camera" as any)}
               />
-            ) : isEmployee ? (
+              <CompanyTeamTiles company={company!} />
+            </>) : isEmployee ? (
               <EmployeeCards
                 irp5Count={irp5ThisYear}
                 onIRP5s={() => router.push("/my-irp5s" as any)}

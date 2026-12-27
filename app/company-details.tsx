@@ -11,7 +11,7 @@ import { profileService } from "@/services/profileService";
 import { useAuthStore } from "@/stores/authStore";
 import { useActiveCompany, useCompanyStore } from "@/stores/companyStore";
 import { colour, radius, space } from "@/tokens";
-import { useRouter } from "expo-router";
+import { useLocalSearchParams, useRouter } from "expo-router";
 import React, { useEffect, useState } from "react";
 import { KeyboardAvoidingView, Platform, ScrollView, StatusBar, Switch, Text, TouchableOpacity, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
@@ -40,6 +40,8 @@ export default function CompanyDetailsScreen() {
   const company = useActiveCompany();
   const update = useCompanyStore((s) => s.update);
   const userId = useAuthStore((s) => s.user?.id);
+  // Team (D1) opens this straight on the edit form for the trip rate.
+  const { edit } = useLocalSearchParams<{ edit?: string }>();
   const [ownerName, setOwnerName] = useState<string | null>(null);
 
   const [editing, setEditing] = useState(false);
@@ -53,6 +55,7 @@ export default function CompanyDetailsScreen() {
   const [turnoverTax, setTurnoverTax] = useState(false);
   const [checks, setChecks] = useState(false);
   const [saving, setSaving] = useState(false);
+  const [tripRate, setTripRate] = useState("");
 
   useEffect(() => {
     if (userId) profileService.getProfile(userId).then((p) => setOwnerName(p?.full_name ?? null)).catch(() => {});
@@ -68,9 +71,20 @@ export default function CompanyDetailsScreen() {
     setYearEnd(company.year_end_month);
     setLoss(company.assessed_loss ? String(company.assessed_loss) : "");
     setTurnoverTax(company.turnover_tax_registered);
+    setTripRate(company.trip_rate_per_km ? String(Number(company.trip_rate_per_km)) : "");
     setChecks(false);
     setEditing(true);
   };
+
+  // Adjusted during render rather than in an effect, so there's no extra render.
+  const [openedEdit, setOpenedEdit] = useState(false);
+  if (edit && company && !openedEdit) {
+    setOpenedEdit(true);
+    startEdit();
+  }
+
+  const rateValue = parseFloat(tripRate.replace(/[^0-9.]/g, ""));
+  const rateError = checks && tripRate.trim() && !(rateValue > 0 && rateValue <= 1000) ? "Add a rate between R0.01 and R1,000 a km." : null;
 
   const regError = checks && regNumber.trim() && !isCompanyRegNumber(regNumber) ? "This should look like 2024/123456/07." : null;
   const taxError = checks && taxNumber.trim() && !isCompanyTaxNumber(taxNumber) ? "A company tax number has 10 digits and starts with 9." : null;
@@ -81,6 +95,7 @@ export default function CompanyDetailsScreen() {
     setChecks(true);
     if (!name.trim()) return;
     if ((regNumber.trim() && !isCompanyRegNumber(regNumber)) || (taxNumber.trim() && !isCompanyTaxNumber(taxNumber)) || (vatNumber.trim() && !isVatNumber(vatNumber))) return;
+    if (tripRate.trim() && !(rateValue > 0 && rateValue <= 1000)) return;
     setSaving(true);
     try {
       const lossValue = parseFloat(loss.replace(/[^0-9.]/g, ""));
@@ -92,6 +107,7 @@ export default function CompanyDetailsScreen() {
         vat_number: vatNumber.replace(/\s/g, ""),
         year_end_month: yearEnd,
         assessed_loss: lossValue > 0 ? lossValue : null,
+        trip_rate_per_km: rateValue > 0 ? Math.round(rateValue * 100) / 100 : null,
         turnover_tax_registered: turnoverTax,
         turnover_tax_since: turnoverTax ? company.turnover_tax_since ?? new Date().toISOString().slice(0, 10) : null,
       });
@@ -134,6 +150,16 @@ export default function CompanyDetailsScreen() {
               autoCapitalize="none"
               placeholder="R 0"
               hint="Find it on last year's SARS assessment for the company, shown as the assessed loss carried forward."
+            />
+            <TextField
+              label="Rate for work trips (R per km)"
+              value={tripRate}
+              onChange={(t) => setTripRate(t.replace(/[^0-9.]/g, ""))}
+              keyboardType="decimal-pad"
+              autoCapitalize="none"
+              placeholder="R 0.00"
+              hint="What the company pays staff back for each km of a work trip. Your own choice. Staff never type an amount: we work it out from their km."
+              error={rateError}
             />
             {TURNOVER_TAX_READY && (
             <View style={{ flexDirection: "row", alignItems: "center", backgroundColor: colour.white, borderRadius: radius.lg, borderWidth: 1, borderColor: colour.borderLight, padding: 16 }}>
@@ -180,6 +206,13 @@ export default function CompanyDetailsScreen() {
         <Card style={{ paddingVertical: 4 }}>
           <Fact label="Loss from last year you can still use" value={company.assessed_loss ? rand(company.assessed_loss) : "None"} last={!TURNOVER_TAX_READY} />
           {TURNOVER_TAX_READY && <Fact label="Registered for turnover tax" value={company.turnover_tax_registered ? "Yes" : "No"} last />}
+        </Card>
+        <Card style={{ paddingVertical: 4 }}>
+          <Fact
+            label="Rate for work trips"
+            value={company.trip_rate_per_km ? `R ${Number(company.trip_rate_per_km).toFixed(2)} a km` : "Not set"}
+            last
+          />
         </Card>
         <Text style={{ fontSize: 13, fontWeight: "700", color: colour.textSub, marginTop: space.md, marginBottom: 8 }}>Who runs it</Text>
         <Card style={{ flexDirection: "row", alignItems: "center", gap: 12 }}>

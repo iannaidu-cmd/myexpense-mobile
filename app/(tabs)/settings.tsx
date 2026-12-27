@@ -21,8 +21,17 @@ import {
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useActiveCompany } from "@/stores/companyStore";
+import { ShareTripLogSheet } from "@/components/TeamHome";
+import { showNotice } from "@/components/NoticeHost";
+import { teamService } from "@/services/teamService";
+import { membershipHasClaims, useTeam } from "@/stores/teamStore";
 
-type MeItem = { icon: string; label: string; sub: string; route: string; value?: string; toggle?: "side_income" };
+type MeItem = {
+  icon: string; label: string; sub: string; route: string; value?: string;
+  toggle?: "side_income" | "share_logbook";
+  /** A row that does something on tap instead of opening a screen. */
+  action?: "leave_company";
+};
 
 const BASE_SECTIONS: {
   title: string;
@@ -88,6 +97,42 @@ export default function SettingsTabScreen() {
     }
   };
   const phase2 = isEnabled("phase2_roles");
+  // Phase 2, part 4 (D8): someone on a company's team.
+  const { membership, setSharing, load: loadTeam } = useTeam();
+  const [shareSheet, setShareSheet] = useState(false);
+  const [savingShare, setSavingShare] = useState(false);
+  const toggleShare = async (on: boolean) => {
+    if (!membership) return;
+    if (on) return setShareSheet(true);
+    setSavingShare(true);
+    try {
+      await setSharing(false);
+      showNotice({ title: `Stopped. ${membership.company_name} can no longer see your trip log.` });
+    } catch {
+      showNotice({ title: "Couldn't stop sharing", message: "Please check your internet connection and try again." });
+    } finally {
+      setSavingShare(false);
+    }
+  };
+  const leaveCompany = () => {
+    if (!membership) return;
+    showNotice({
+      title: `Leave ${membership.company_name}?`,
+      message: "You can no longer send them claims, and they no longer see your trip log. Your own records stay yours.",
+      confirmLabel: "Leave",
+      cancelLabel: "Stay",
+      destructive: true,
+      onConfirm: async () => {
+        try {
+          await teamService.leave(membership.company_id);
+          await loadTeam(true);
+          showNotice({ title: `You left ${membership.company_name}.` });
+        } catch {
+          showNotice({ title: "Couldn't leave the company", message: "Please check your internet connection and try again." });
+        }
+      },
+    });
+  };
   const { setting: homeOfficeSetting, load: loadHomeOffice } = useHomeOfficeStore();
   const [fullName, setFullName] = useState("");
   // "business" has no matching RevenueCat product/entitlement yet, intentional
@@ -145,6 +190,24 @@ export default function SettingsTabScreen() {
   // shares). They come back on the personal profile. VAT stays: it opens the
   // company's VAT position.
   const companyOpen = companyRows.length > 0;
+  const memberRows: MeItem[] = membership && !companyOpen
+    ? [
+        ...(membershipHasClaims(membership)
+          ? [{ icon: "building.2.fill", label: "Company claims", sub: membership.company_name, route: "/my-claims" }]
+          : []),
+        ...(membership.role === "admin" && membershipHasClaims(membership)
+          ? [{ icon: "tray.full.fill", label: "Claims to pay back", sub: membership.company_name, route: "/claims-inbox" }]
+          : []),
+        {
+          icon: "car.fill",
+          label: "Share trip log with my company",
+          sub: membership.shares_logbook ? `${membership.company_name} can see it` : "Not shared",
+          route: "",
+          toggle: "share_logbook" as const,
+        },
+        { icon: "arrow.right.square.fill", label: `Leave ${membership.company_name}`, sub: "Your own records stay yours", route: "", action: "leave_company" as const },
+      ]
+    : [];
   const PERSONAL_ONLY_ROUTES = ["/bank-accounts", "/bank-import", "/home-office-setup", "/deductibility-guide"];
   const sections = phase2
     ? BASE_SECTIONS.map((section) => ({
@@ -164,6 +227,7 @@ export default function SettingsTabScreen() {
                 route: "/role-change",
               },
               ...companyRows,
+              ...memberRows,
               // B10: employees can add side income (phase2_employee builds).
               ...(isEmployee && isEnabled("phase2_employee")
                 ? [{
@@ -303,12 +367,16 @@ export default function SettingsTabScreen() {
               {section.items.map((item, i) => (
                 <TouchableOpacity
                   key={item.label}
-                  disabled={!item.route && !item.toggle}
-                  activeOpacity={item.route || item.toggle ? 0.7 : 1}
+                  disabled={!item.route && !item.toggle && !item.action}
+                  activeOpacity={item.route || item.toggle || item.action ? 0.7 : 1}
                   onPress={() =>
                     item.toggle === "side_income"
                       ? !savingSideIncome && toggleSideIncome(!hasSideIncome)
-                      : item.route ? router.push(item.route as any) : undefined}
+                      : item.toggle === "share_logbook"
+                        ? !savingShare && toggleShare(!membership?.shares_logbook)
+                        : item.action === "leave_company"
+                          ? leaveCompany()
+                          : item.route ? router.push(item.route as any) : undefined}
                   style={{
                     flexDirection: "row", alignItems: "center",
                     padding: 12, paddingHorizontal: 14,
@@ -346,6 +414,16 @@ export default function SettingsTabScreen() {
                       trackColor={{ false: colour.border, true: colour.primary }}
                       thumbColor={colour.white}
                       accessibilityLabel="I also earn on the side"
+                    />
+                  )}
+                  {item.toggle === "share_logbook" && (
+                    <Switch
+                      value={!!membership?.shares_logbook}
+                      disabled={savingShare}
+                      onValueChange={toggleShare}
+                      trackColor={{ false: colour.border, true: colour.primary }}
+                      thumbColor={colour.white}
+                      accessibilityLabel="Share trip log with my company"
                     />
                   )}
                   {!!item.route && (
@@ -398,6 +476,9 @@ export default function SettingsTabScreen() {
           MyExpense (PTY) Ltd · Cape Town, South Africa
         </Text>
       </ScrollView>
+      {membership && (
+        <ShareTripLogSheet visible={shareSheet} companyName={membership.company_name} onClose={() => setShareSheet(false)} />
+      )}
       <ConfirmModal
         visible={showSignOutConfirm}
         title="Sign out"

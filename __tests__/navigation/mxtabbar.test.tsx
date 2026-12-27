@@ -10,6 +10,7 @@ import { safeBack } from "@/lib/navigation";
 import { MXTabBar } from "@/components/MXTabBar";
 
 jest.mock("@/stores/travelCheckStore", () => ({ useKeepsLogbook: () => true, useMayTrackTrips: () => true }));
+jest.mock("@/stores/companyStore", () => ({ useActiveCompany: () => null }));
 jest.mock("@/components/ui/icon-symbol", () => ({ IconSymbol: () => null }));
 // The tab bars read how the person earns (lib/roles.ts) from the auth store.
 jest.mock("@/stores/authStore", () => ({

@@ -104,6 +104,9 @@ const MAPPING = {
   "crown.fill": "workspace-premium",
   "book.fill": "menu-book",
   "doc.zipper": "folder-zip",
+  "person.2.fill": "groups",
+  "tray.full.fill": "inbox",
+  "person.badge.plus": "person-add",
 } as unknown as IconMapping;
 
 /**

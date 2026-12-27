@@ -34,6 +34,9 @@ export type BillingPeriod = "monthly" | "annual";
 
 export const COMPANY_PLANS: CompanyPlan[] = ["starter", "growth", "plus"];
 
+export const isCompanyPlan = (p: string | null | undefined): p is CompanyPlan =>
+  p === "starter" || p === "growth" || p === "plus";
+
 export const PLAN_INFO: Record<CompanyPlan, { name: string; people: number; includes: string }> = {
   starter: { name: "Starter", people: 3, includes: "Company tax, tax breaks, slips, trips and assets" },
   growth: { name: "Growth", people: 15, includes: "Everything in Starter, plus staff claims, the young staff incentive and Pro for the owner" },

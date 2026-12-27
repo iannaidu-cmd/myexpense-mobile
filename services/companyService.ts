@@ -29,6 +29,9 @@ export interface Company {
   owners_hold_other_shares: boolean | null;
   investment_or_personal_services_over_20pct: boolean | null;
   sbc_checked_at: string | null;
+  /** What the company pays back for each km of a work trip (D4). The
+   *  company's own choice, never a SARS rate. NULL until the owner sets it. */
+  trip_rate_per_km: number | null;
   created_at: string;
   updated_at: string;
 }

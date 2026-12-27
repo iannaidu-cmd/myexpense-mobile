@@ -159,13 +159,17 @@ export function fabActionsFor(t: EarningType, tracksTrips = true): FabAction[] {
 
 const TRACK_TAB: SecondTab = { label: "Track", icon: "car.fill", route: "/mileage-tracker" };
 const DEDUCTIONS_TAB: SecondTab = { label: "Deductions", icon: "custom.deductions", route: "/deductions" };
+const TEAM_TAB: SecondTab = { label: "Team", icon: "person.2.fill", route: "/team" };
 
 /**
  * Track for everyone, except employees whose travel check (B2) says they keep
  * no logbook: they get Deductions instead. Pass keepsLogbook from
  * lib/travelCheck.ts employeeKeepsLogbook; it is only read with phase2_employee.
+ * An employer with a company open gets Team (D1); in their personal profile
+ * they get Track like everyone else.
  */
-export function secondTabFor(t: EarningType, keepsLogbook = true): SecondTab {
+export function secondTabFor(t: EarningType, keepsLogbook = true, companyOpen = false): SecondTab {
+  if (companyOpen && isEnabled("phase2_company") && effectiveEarningType(t) === "employer") return TEAM_TAB;
   if (!isEnabled("phase2_employee")) return TRACK_TAB;
   if (effectiveEarningType(t) === "employee" && !keepsLogbook) return DEDUCTIONS_TAB;
   return TRACK_TAB;

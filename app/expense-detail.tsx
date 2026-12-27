@@ -1,4 +1,5 @@
 import { showNotice } from "@/components/NoticeHost";
+import { ClaimFromCompany } from "@/components/ClaimSheet";
 import { ConfirmModal } from "@/components/ConfirmModal";
 import { InfoBanner } from "@/components/InfoBanner";
 import { MXHeader } from "@/components/MXHeader";
@@ -605,6 +606,19 @@ export default function ExpenseDetailScreen() {
         )}
 
         {/* Actions */}
+        {/* Phase 2, D4: staff send a personal slip to their company. */}
+        {!isWearAndTear && !expense.company_id && expense.user_id === user?.id && Number(expense.amount) > 0 && (
+          <ClaimFromCompany
+            record={{
+              kind: "expense",
+              expenseId: expense.id,
+              description: expense.vendor || expense.category || "Work cost",
+              date: expense.expense_date,
+              amount: Number(expense.amount),
+              hasSlip: hasReceipt,
+            }}
+          />
+        )}
         {!isWearAndTear && (<>
         <TouchableOpacity
           onPress={() => router.push(`/edit-expense?id=${expense.id}` as any)}

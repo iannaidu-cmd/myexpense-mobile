@@ -6,6 +6,7 @@ import { IconSymbol } from "@/components/ui/icon-symbol";
 import { fabActionsFor, secondTabFor } from "@/lib/roles";
 import { useKeepsLogbook } from "@/stores/travelCheckStore";
 import { useAuthStore } from "@/stores/authStore";
+import { useActiveCompany } from "@/stores/companyStore";
 import { colour } from "@/tokens";
 import { usePathname, useRouter } from "expo-router";
 import React, { useState } from "react";
@@ -31,7 +32,8 @@ export function MXTabBar() {
   const earningType = useAuthStore((s) => s.earningType);
   const fabActions = fabActionsFor(earningType);
   const keepsLogbook = useKeepsLogbook();
-  const secondTab = secondTabFor(earningType, keepsLogbook);
+  const companyOpen = !!useActiveCompany();
+  const secondTab = secondTabFor(earningType, keepsLogbook, companyOpen);
   const tabs = TABS.map((t) =>
     t.name === "Track" ? { ...t, label: secondTab.label, route: secondTab.route, icon: secondTab.icon } : { ...t, label: t.name },
   );

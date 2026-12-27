@@ -2,6 +2,7 @@ import { IconSymbol } from "@/components/ui/icon-symbol";
 import { fabActionsFor, secondTabFor } from "@/lib/roles";
 import { useKeepsLogbook, useMayTrackTrips } from "@/stores/travelCheckStore";
 import { useAuthStore } from "@/stores/authStore";
+import { useActiveCompany } from "@/stores/companyStore";
 import { colour } from "@/tokens";
 import { Tabs, useRouter } from "expo-router";
 import type { BottomTabBarProps } from "expo-router/tabs";
@@ -37,7 +38,8 @@ function CustomTabBar({
   const router = useRouter();
   const earningType = useAuthStore((s) => s.earningType);
   const keepsLogbook = useKeepsLogbook();
-  const secondTab = secondTabFor(earningType, keepsLogbook);
+  const companyOpen = !!useActiveCompany();
+  const secondTab = secondTabFor(earningType, keepsLogbook, companyOpen);
   const bp = Platform.OS === "ios" ? insets.bottom : Math.max(insets.bottom, 8);
 
   const fabShadow =

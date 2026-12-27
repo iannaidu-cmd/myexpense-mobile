@@ -1,4 +1,5 @@
 import { MXHeader } from "@/components/MXHeader";
+import { ClaimFromCompany } from "@/components/ClaimSheet";
 import { MXTabBar } from "@/components/MXTabBar";
 import { IconSymbol } from "@/components/ui/icon-symbol";
 import { claimsVehicleCostsAsBusiness, employeeVehicleNote } from "@/lib/workType";
@@ -315,6 +316,19 @@ export default function MileageTripSummaryScreen() {
             gap: space.sm,
           }}
         >
+          {/* Phase 2, D4: staff send the trip to their company. */}
+          {!!params.tripId && (
+            <ClaimFromCompany
+              record={{
+                kind: "trip",
+                tripId: params.tripId,
+                description: note.trim() || purpose,
+                date: startTime.toISOString(),
+                km: distanceKm,
+              }}
+            />
+          )}
+
           {/* View in history */}
           <TouchableOpacity
             onPress={() => router.replace("/mileage-history")}
