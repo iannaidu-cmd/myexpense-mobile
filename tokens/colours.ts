@@ -70,6 +70,12 @@ export const colour = {
   // ── Brand Teal (logo smile arc) ───────────────────────────────────────────
   brandTeal: "#4DC9C4", // teal/cyan — logo smile arc
 
+  // ── Opening screen (AS, Phase 2) ─────────────────────────────────────────
+  splashCream: "#F1EDE2", // opening screen and native splash background
+  brandNavy: "#29255F", // the two bars of the "e" mark
+  smileTeal: "#35BCB5", // smile gradient start
+  smileBlue: "#2CA9E1", // smile gradient end
+
   // ── Navigation bar ────────────────────────────────────────────────────────
   navBg: "#F2EDE3", // tab bar background (matches page bg)
   navInactive: "#9A97B0", // inactive tab icon/label

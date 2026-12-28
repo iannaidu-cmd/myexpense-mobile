@@ -27,6 +27,12 @@ const facebookPlugin =
       ]
     : [];
 
+// Same test as lib/featureFlags.ts: any Phase 2 flag turns on the roles
+// foundations, which is where the opening screen belongs.
+const PHASE2_BUILD = /phase2_(roles|employee|company)/.test(
+  process.env.EXPO_PUBLIC_PHASE2_FLAGS ?? "",
+);
+
 /** @type {import('expo/config').ExpoConfig} */
 const config = {
   name: "MyExpense",
@@ -127,14 +133,20 @@ const config = {
     // RNFB 26's plugin can't find the SDK 58 scene-based AppDelegate, so this
     // adds FirebaseApp.configure() itself. See the file for details.
     "./plugins/withFirebaseSceneConfigure",
+    // Phase 2 builds (the "phase2" EAS profile sets EXPO_PUBLIC_PHASE2_FLAGS)
+    // hand over to the animated opening screen (AS, components/AnimatedSplash):
+    // the native splash is plain cream with no image so nothing jumps. Store
+    // builds keep today's logo splash.
     [
       "expo-splash-screen",
-      {
-        image: "./assets/images/splash-icon.png",
-        imageWidth: 211,
-        resizeMode: "contain",
-        backgroundColor: "#F2EDE3",
-      },
+      PHASE2_BUILD
+        ? { backgroundColor: "#F1EDE2" }
+        : {
+            image: "./assets/images/splash-icon.png",
+            imageWidth: 211,
+            resizeMode: "contain",
+            backgroundColor: "#F2EDE3",
+          },
     ],
     [
       "expo-location",

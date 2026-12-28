@@ -1,6 +1,8 @@
 import { ErrorBoundary } from "@/components/ErrorBoundary";
 import { NoticeHost } from "@/components/NoticeHost";
 import { AuthGate } from "@/components/AuthGate";
+import { AnimatedSplash } from "@/components/AnimatedSplash";
+import { isEnabled } from "@/lib/featureFlags";
 import { FacebookOAuthModal } from "@/components/auth/FacebookOAuthModal";
 import { useColorScheme } from "@/hooks/use-color-scheme";
 import { configurePurchases } from "@/lib/purchases";
@@ -383,6 +385,9 @@ function NotificationSetup() {
 
 const SPLASH_MIN_MS = 4000;
 const SPLASH_MAX_MS = 15000;
+// Phase 2 builds show the animated opening screen (AS); it runs its own
+// timing and fades out once the session check below has finished.
+const ANIMATED_SPLASH = isEnabled("phase2_roles");
 
 // Overlay opacity is controlled by RootLayout so it can fade out smoothly.
 // InlineSplash only handles the logo entrance animation.
@@ -404,6 +409,7 @@ function RootLayout() {
   const colorScheme = useColorScheme();
   const { initialise } = useAuthStore();
   const [splashDone, setSplashDone] = useState(false);
+  const [sessionReady, setSessionReady] = useState(false);
   const [splashOpacity] = useState(() => new Animated.Value(1));
   useFonts({
     Inter_400Regular,
@@ -418,6 +424,10 @@ function RootLayout() {
     SplashScreen.hideAsync();
     const timeout = new Promise<void>((resolve) => setTimeout(resolve, SPLASH_MAX_MS));
     Promise.race([initialise(), timeout]).then(() => {
+      if (ANIMATED_SPLASH) {
+        setSessionReady(true);
+        return;
+      }
       const elapsed = Date.now() - startMs;
       const remaining = Math.max(0, SPLASH_MIN_MS - elapsed);
       setTimeout(() => {
@@ -612,7 +622,12 @@ function RootLayout() {
       {/* App-wide in-app notices (replaces native Alert.alert) */}
       <NoticeHost />
     </ThemeProvider>
-    {!splashDone && <InlineSplash opacity={splashOpacity} />}
+    {!splashDone &&
+      (ANIMATED_SPLASH ? (
+        <AnimatedSplash ready={sessionReady} onDone={() => setSplashDone(true)} />
+      ) : (
+        <InlineSplash opacity={splashOpacity} />
+      ))}
     </View>
     </ErrorBoundary>
   );
