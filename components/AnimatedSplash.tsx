@@ -1,6 +1,6 @@
 // ─── AS Opening screen (Phase 2) ──────────────────────────────────────────────
 // Replaces the static logo splash in Phase 2 builds. Follows the prototype
-// (v3.2, screen AS-1) frame for frame, at the prototype's own geometry scaled
+// (v3.2, screen AS-1), slowed down (see SLOW below), at the prototype's own geometry scaled
 // so the mark is 39% of the screen wide, the same as the live splash:
 //
 //   0.1s / 0.3s  the two navy bars of the "e" drop in (0.7s ease-in fall),
@@ -13,7 +13,8 @@
 //
 // The fade waits for `ready` (the session check in app/_layout.tsx), so the
 // screen behind is already the right one: intro on a new install, Home when
-// signed in, sign in when the session has expired. Tap anywhere to skip to
+// signed in, sign in when the session has expired. A new install now goes
+// straight to the welcome screen (the intro screen was dropped). Tap anywhere to skip to
 // the end. With reduced motion on, the finished logo shows briefly instead.
 // It's mounted once per launch by the root layout, so it plays on a cold
 // start only.
@@ -57,7 +58,12 @@ const EASE = Easing.bezier(0.16, 1, 0.3, 1);
 const FALL = Easing.bezier(0.55, 0, 1, 0.45);
 const SETTLE = Easing.out(Easing.quad);
 
-const FINISHED_AT_MS = 3400; // when the prototype starts its fade out
+// Ian asked for a slower entrance (28 Dec 2026): every step runs 1.4 times
+// the prototype's timing, in the same order. The final fade is unchanged.
+const SLOW = 1.4;
+const t = (ms: number) => Math.round(ms * SLOW);
+
+const FINISHED_AT_MS = t(3400); // when the prototype starts its fade out
 const FADE_MS = 450;
 const REDUCED_MOTION_HOLD_MS = 600;
 
@@ -109,22 +115,22 @@ export function AnimatedSplash({ ready, onDone }: { ready: boolean; onDone: () =
           return;
         }
         const drop = (y: SharedValue<number>, op: SharedValue<number>, delay: number) => {
-          op.value = withDelay(delay, withTiming(1, { duration: 84 }));
+          op.value = withDelay(delay, withTiming(1, { duration: t(84) }));
           y.value = withDelay(
             delay,
             withSequence(
-              withTiming(0, { duration: 700, easing: FALL }),
-              withTiming(-6 * k, { duration: 144, easing: SETTLE }),
-              withTiming(0, { duration: 176, easing: SETTLE }),
+              withTiming(0, { duration: t(700), easing: FALL }),
+              withTiming(-6 * k, { duration: t(144), easing: SETTLE }),
+              withTiming(0, { duration: t(176), easing: SETTLE }),
             ),
           );
         };
-        drop(bar1Y, bar1Op, 100);
-        drop(bar2Y, bar2Op, 300);
-        smile.value = withDelay(1120, withTiming(0, { duration: 600, easing: EASE }));
-        shrink.value = withDelay(1700, withTiming(1, { duration: 750, easing: EASE }));
-        open.value = withDelay(1850, withTiming(1, { duration: 800, easing: EASE }));
-        tag.value = withDelay(2350, withTiming(1, { duration: 700, easing: EASE }));
+        drop(bar1Y, bar1Op, t(100));
+        drop(bar2Y, bar2Op, t(300));
+        smile.value = withDelay(t(1120), withTiming(0, { duration: t(600), easing: EASE }));
+        shrink.value = withDelay(t(1700), withTiming(1, { duration: t(750), easing: EASE }));
+        open.value = withDelay(t(1850), withTiming(1, { duration: t(800), easing: EASE }));
+        tag.value = withDelay(t(2350), withTiming(1, { duration: t(700), easing: EASE }));
         timer = setTimeout(() => setFinished(true), FINISHED_AT_MS);
       });
     return () => {
