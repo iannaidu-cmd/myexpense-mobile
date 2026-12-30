@@ -7,15 +7,21 @@ import { Card, OptionRow, PrimaryButton, SecondaryButton, YES_NO, rand } from "@
 import { MXHeader } from "@/components/MXHeader";
 import { showNotice } from "@/components/NoticeHost";
 import {
+  APPROVED_SEZ,
   ASSET_CLASSES,
   CLASS_ORDER,
   LOW_VALUE_LIMIT,
+  SEZ_ALLOWANCE_ENDS,
+  UDZ_IN_USE_BY,
+  UDZ_KINDS,
+  udzDeveloperShare,
   allowanceMethod,
   assetYear,
   methodLine,
   needsUsefulLife,
   type AllowanceMethod,
   type AssetClass,
+  type UdzKind,
 } from "@/lib/assets";
 import { sbcResult } from "@/lib/companyTax";
 import { companyYearForLabel } from "@/lib/companyYear";
@@ -33,6 +39,8 @@ import { ScrollView, StatusBar, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 
 const money = (t: string) => t.replace(/[^0-9.]/g, "");
+const fmtDay = (iso: string) =>
+  new Date(`${iso}T00:00:00`).toLocaleDateString("en-ZA", { day: "numeric", month: "long", year: "numeric" });
 
 export default function AssetFormScreen() {
   const router = useRouter();
@@ -49,6 +57,12 @@ export default function AssetFormScreen() {
   const [life, setLife] = useState("");
   const [newAndUnused, setNewAndUnused] = useState<boolean | null>(null);
   const [smallSolar, setSmallSolar] = useState<boolean | null>(null);
+  // Zone buildings (SARS limits, lib/assets.ts).
+  const [sezZone, setSezZone] = useState<string | null>(null);
+  const [sezQualifies, setSezQualifies] = useState<boolean | null>(null);
+  const [udzKind, setUdzKind] = useState<UdzKind | null>(null);
+  const [udzDeveloper, setUdzDeveloper] = useState<boolean | null>(null);
+  const [udzOwnTrade, setUdzOwnTrade] = useState<boolean | null>(null);
   const [isSold, setIsSold] = useState(false);
   const [soldOn, setSoldOn] = useState(localISODate(new Date()));
   const [soldFor, setSoldFor] = useState("");
@@ -68,6 +82,15 @@ export default function AssetFormScreen() {
       setLife(a.useful_life_years ? String(a.useful_life_years) : "");
       setNewAndUnused(a.method === "s12c_used" ? false : a.method === "s12c_new" ? true : null);
       setSmallSolar(a.asset_class === "renewable" ? a.method === "full" : null);
+      if (a.asset_class === "sez_building") {
+        setSezZone(a.sez_zone);
+        setSezQualifies(true);
+      }
+      if (a.asset_class === "udz_building") {
+        setUdzKind(a.udz_kind ?? "new");
+        setUdzDeveloper(a.cost_share < 1);
+        setUdzOwnTrade(true);
+      }
       if (a.sold_on) {
         setIsSold(true);
         setSoldOn(a.sold_on);
@@ -126,27 +149,55 @@ export default function AssetFormScreen() {
     sbc: !!sbc,
     newAndUnused: newAndUnused ?? true,
     smallSolar: !!smallSolar,
+    udzKind: udzKind ?? "new",
   });
   const keepSaved =
     existing &&
     existing.asset_class === cls &&
     (cls !== "manufacturing" || newAndUnused == null || (existing.method === "s12c_used") === !newAndUnused || existing.method === "full") &&
-    (cls !== "renewable" || (existing.method === "full") === !!smallSolar);
+    (cls !== "renewable" || (existing.method === "full") === !!smallSolar) &&
+    (cls !== "udz_building" || existing.udz_kind === udzKind);
   const method: AllowanceMethod = keepSaved ? existing!.method : fresh;
   const lifeValue = Number(life);
+  const costShare = cls === "udz_building" && udzDeveloper && udzKind ? udzDeveloperShare(udzKind) : 1;
   const reason =
     cls === "small_business" || cls === "manufacturing"
       ? sbc
         ? "Because the company may count as a small business (C3)."
         : "Because the company doesn't count as a small business, or the check isn't finished."
-      : null;
+      : cls === "sez_building"
+        ? `Only for qualifying companies in an approved zone. Nothing is claimed for tax years starting on or after ${fmtDay(SEZ_ALLOWANCE_ENDS)}.`
+        : cls === "udz_building"
+          ? `The building must be in use by ${fmtDay(UDZ_IN_USE_BY)}.${costShare < 1 ? ` Bought from a developer, so on ${Math.round(costShare * 100)}% of the price.` : ""}`
+          : null;
 
   const costOk = Number.isFinite(costValue) && costValue > 0 && costValue <= 9_999_999_999.99;
   const lowValueOk = cls !== "low_value" || costValue < LOW_VALUE_LIMIT;
   const lifeOk = !needsUsefulLife(method) || (Number.isInteger(lifeValue) && lifeValue >= 1 && lifeValue <= 50);
   const soldOk = !isSold || (soldFor !== "" && Number(soldFor) >= 0 && soldOn >= inUseOn);
   const answered = (cls !== "manufacturing" || !!sbc || newAndUnused != null) && (cls !== "renewable" || smallSolar != null);
-  const canSave = name.trim().length > 0 && costOk && lowValueOk && lifeOk && soldOk && answered && sbc != null && !saving;
+  // SARS limits on zone buildings: anything that rules the class out blocks Save.
+  const sezBlock =
+    cls !== "sez_building"
+      ? null
+      : sezZone === "other"
+        ? "Only zones the Minister has approved count. Atlantis, Nkomazi, OR Tambo and Musina-Makhado are not approved yet. Add it as a commercial building instead."
+        : sezQualifies === false
+          ? "The building has to be new and unused, owned by the company and more than half used for its trade in the zone. Add it as a commercial building instead."
+          : null;
+  const sezAnswered = cls !== "sez_building" || (!!sezZone && sezZone !== "other" && sezQualifies === true);
+  const udzBlock =
+    cls !== "udz_building"
+      ? null
+      : udzOwnTrade === false
+        ? "The company has to own the building and use it only for its trade."
+        : inUseOn > UDZ_IN_USE_BY
+          ? "The building has to be in use by 31 March 2030."
+          : null;
+  const udzAnswered = cls !== "udz_building" || (!!udzKind && udzDeveloper != null && udzOwnTrade === true);
+  const canSave =
+    name.trim().length > 0 && costOk && lowValueOk && lifeOk && soldOk && answered && sbc != null && !saving &&
+    sezAnswered && !sezBlock && udzAnswered && !udzBlock;
 
   const save = async () => {
     setSaving(true);
@@ -159,6 +210,9 @@ export default function AssetFormScreen() {
       useful_life_years: needsUsefulLife(method) ? lifeValue : null,
       sold_on: isSold ? soldOn : null,
       sold_for: isSold ? Number(soldFor) : null,
+      cost_share: costShare,
+      udz_kind: cls === "udz_building" ? udzKind : null,
+      sez_zone: cls === "sez_building" ? sezZone : null,
     };
     try {
       const saved = existing
@@ -212,9 +266,11 @@ export default function AssetFormScreen() {
           hint={
             cls === "low_value" && costOk && !lowValueOk
               ? undefined
-              : company.vat_number
-                ? "Without the VAT you claim back."
-                : undefined
+              : cls === "sez_building" || cls === "udz_building"
+                ? `Leave out the cost of the land.${company.vat_number ? " Without the VAT you claim back." : ""}`
+                : company.vat_number
+                  ? "Without the VAT you claim back."
+                  : undefined
           }
           error={cls === "low_value" && costOk && !lowValueOk ? "Low-value items cost less than R7,000. Pick another class for this one." : null}
           value={cost}
@@ -231,6 +287,36 @@ export default function AssetFormScreen() {
         )}
         {cls === "renewable" && (
           <Question title="Is it solar power of 1 MW or less?" value={smallSolar} onChange={setSmallSolar} />
+        )}
+        {cls === "sez_building" && (
+          <>
+            <Text style={{ fontSize: 13.5, fontWeight: "600", color: colour.text, marginTop: space.sm, marginBottom: 8 }}>Which zone is it in?</Text>
+            {[...APPROVED_SEZ, "other"].map((z) => (
+              <OptionRow
+                key={z}
+                option={{ value: z, title: z === "other" ? "Another zone" : z, sub: z === "other" ? "Atlantis, Nkomazi, OR Tambo, Musina-Makhado or elsewhere" : undefined }}
+                selected={sezZone === z}
+                onPress={() => setSezZone(z)}
+              />
+            ))}
+            <Question
+              title="Was it new and unused, and does the company use more than half of it for its trade in the zone?"
+              value={sezQualifies}
+              onChange={setSezQualifies}
+            />
+            {sezBlock && <Text style={{ fontSize: 13, color: colour.danger, marginBottom: space.md, lineHeight: 19 }}>{sezBlock}</Text>}
+          </>
+        )}
+        {cls === "udz_building" && (
+          <>
+            <Text style={{ fontSize: 13.5, fontWeight: "600", color: colour.text, marginTop: space.sm, marginBottom: 8 }}>What kind of building work?</Text>
+            {UDZ_KINDS.map((k) => (
+              <OptionRow key={k.value} option={k} selected={udzKind === k.value} onPress={() => setUdzKind(k.value)} />
+            ))}
+            <Question title="Did the company buy it from a developer?" value={udzDeveloper} onChange={setUdzDeveloper} />
+            <Question title="Does the company own it and use it only for its trade?" value={udzOwnTrade} onChange={setUdzOwnTrade} />
+            {udzBlock && <Text style={{ fontSize: 13, color: colour.danger, marginBottom: space.md, lineHeight: 19 }}>{udzBlock}</Text>}
+          </>
         )}
         {needsUsefulLife(method) && (
           <TextField

@@ -3,7 +3,7 @@
 // only the company's owner read or change them. The sums are in lib/assets.ts.
 // ─────────────────────────────────────────────────────────────────────────────
 
-import { assetsYearTotals, type AllowanceMethod, type AssetClass } from "@/lib/assets";
+import { assetsYearTotals, type AllowanceMethod, type AssetClass, type UdzKind } from "@/lib/assets";
 import type { CompanyYear } from "@/lib/companyYear";
 import { getCached, invalidatePrefix, setCached } from "@/lib/queryCache";
 import { supabase } from "@/lib/supabase";
@@ -20,6 +20,10 @@ export interface Asset {
   useful_life_years: number | null;
   sold_on: string | null;
   sold_for: number | null;
+  /** 1, or 0.55 / 0.3 for an urban development zone building bought from a developer. */
+  cost_share: number;
+  udz_kind: UdzKind | null;
+  sez_zone: string | null;
 }
 
 export type AssetFields = Omit<Asset, "id" | "company_id">;
@@ -29,6 +33,7 @@ const toAsset = (r: Record<string, unknown>): Asset => ({
   cost: Number(r.cost),
   sold_for: r.sold_for == null ? null : Number(r.sold_for),
   useful_life_years: r.useful_life_years == null ? null : Number(r.useful_life_years),
+  cost_share: r.cost_share == null ? 1 : Number(r.cost_share),
 });
 
 const key = (companyId: string) => `assets:${companyId}`;

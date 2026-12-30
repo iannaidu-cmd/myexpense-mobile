@@ -16,9 +16,20 @@
 // - Commercial building: 5% a year (s13quin).
 // - Renewable energy: solar of 1 MW or less in full, other renewable
 //   energy 50%, 30%, 20% (s12B).
-// - Building in a special economic zone: 10% a year (s12S). VERIFY.
-// - Building in an urban development zone: 20% in the first year, then 8% a
-//   year for ten years (s13quat, new buildings). VERIFY.
+// - Building in a special economic zone: 10% of cost a year (s12S). Only a
+//   qualifying company in a zone the Minister has approved; the building must
+//   be new and unused, owned by the company and more than 50% used for its
+//   trade in the zone; land is left out of the cost. Nothing for years of
+//   assessment starting on or after 1 January 2031. SARS Guide to Income Tax
+//   Benefits in Special Economic Zones, 27 October 2026.
+// - Building in an urban development zone (s13quat), owned and used only for
+//   trade, in use by 31 March 2030: new building or extension 20% then 8% a
+//   year for 10 years; improvement 20% a year for 5 years; low-cost housing
+//   new 25%, then 13% for 5 years, then 10%; low-cost improvement 25% a year
+//   for 4 years. Bought from a developer: the rate applies to 55% of the
+//   price (new) or 30% (improved). SARS Guide to the Urban Development Zone
+//   Allowance, Issue 10, 25 June 2025, and the SARS rates page (17 Jun 2026).
+// Both checked against SARS's published guides on 30 Dec 2026.
 // - Other: wear and tear over its useful life (s11(e)), apportioned for the
 //   months used in the first year.
 // s12E, s12C and s12B allowances are not apportioned for part of a year.
@@ -29,7 +40,7 @@
 // (s11(o)), except on buildings.
 // ─────────────────────────────────────────────────────────────────────────────
 
-import { companyYearFor, type CompanyYear } from "@/lib/companyYear";
+import { companyYearEnding, companyYearFor, type CompanyYear } from "@/lib/companyYear";
 
 export type AssetClass =
   | "small_business"
@@ -50,7 +61,35 @@ export type AllowanceMethod =
   | "s13quin"
   | "s12s"
   | "s13quat"
+  | "s13quat_improvement"
+  | "s13quat_lowcost_new"
+  | "s13quat_lowcost_improvement"
   | "wear_and_tear";
+
+/** Approved special economic zones (s12S needs the Minister's approval).
+ *  Atlantis, Nkomazi, OR Tambo and Musina-Makhado are not approved yet. */
+export const APPROVED_SEZ = ["Coega", "Dube Tradeport", "East London", "Maluti-a-Phofung", "Richards Bay", "Saldanha Bay"] as const;
+/** s12S: nothing for years of assessment starting on or after this date. */
+export const SEZ_ALLOWANCE_ENDS = "2031-01-01";
+/** s13quat: the building must be in use by this date. */
+export const UDZ_IN_USE_BY = "2030-03-31";
+
+export type UdzKind = "new" | "improvement" | "lowcost_new" | "lowcost_improvement";
+export const UDZ_KINDS: { value: UdzKind; title: string; sub: string }[] = [
+  { value: "new", title: "New building or extension", sub: "20% the first year, then 8% a year for 10 years" },
+  { value: "improvement", title: "Improving a building", sub: "20% a year for 5 years" },
+  { value: "lowcost_new", title: "New low-cost housing", sub: "25%, then 13% for 5 years, then 10%" },
+  { value: "lowcost_improvement", title: "Improving low-cost housing", sub: "25% a year for 4 years" },
+];
+
+export function udzMethod(kind: UdzKind): AllowanceMethod {
+  return kind === "new" ? "s13quat" : kind === "improvement" ? "s13quat_improvement" : kind === "lowcost_new" ? "s13quat_lowcost_new" : "s13quat_lowcost_improvement";
+}
+
+/** Bought from a developer: the share of the price the rate applies to. */
+export function udzDeveloperShare(kind: UdzKind): number {
+  return kind === "new" || kind === "lowcost_new" ? 0.55 : 0.3;
+}
 
 /** Items under this are written off in full (Interpretation Note 47). */
 export const LOW_VALUE_LIMIT = 7000;
@@ -99,15 +138,15 @@ export const ASSET_CLASSES: Record<AssetClass, ClassInfo> = {
   },
   sez_building: {
     title: "Building in a special economic zone",
-    line: "A small part each year",
-    source: "Income Tax Act s12S",
-    checked: null,
+    line: "10% a year. Only for qualifying companies in an approved zone",
+    source: "SARS Guide to Income Tax Benefits in Special Economic Zones (s12S)",
+    checked: CHECKED,
   },
   udz_building: {
     title: "Building in an urban development zone",
-    line: "Tax break for inner-city buildings",
-    source: "SARS guide to the urban development zone allowance (s13quat)",
-    checked: null,
+    line: "Tax break for inner-city buildings in use by 31 March 2030",
+    source: "SARS Guide to the Urban Development Zone Allowance, Issue 10 (s13quat)",
+    checked: CHECKED,
   },
   other: {
     title: "Other",
@@ -136,7 +175,7 @@ export function needsUsefulLife(method: AllowanceMethod): boolean {
 /** How the asset is claimed, from its class and the small business check. */
 export function allowanceMethod(
   cls: AssetClass,
-  opts: { sbc: boolean; newAndUnused?: boolean; smallSolar?: boolean },
+  opts: { sbc: boolean; newAndUnused?: boolean; smallSolar?: boolean; udzKind?: UdzKind },
 ): AllowanceMethod {
   switch (cls) {
     case "low_value":
@@ -152,7 +191,7 @@ export function allowanceMethod(
     case "sez_building":
       return "s12s";
     case "udz_building":
-      return "s13quat";
+      return udzMethod(opts.udzKind ?? "new");
     default:
       return "wear_and_tear";
   }
@@ -176,6 +215,12 @@ export function methodLine(method: AllowanceMethod, usefulLife?: number | null):
       return "10% a year, over 10 years";
     case "s13quat":
       return "20% the first year, then 8% a year for 10 years";
+    case "s13quat_improvement":
+      return "20% a year for 5 years";
+    case "s13quat_lowcost_new":
+      return "25% the first year, then 13% a year for 5 years, then 10%";
+    case "s13quat_lowcost_improvement":
+      return "25% a year for 4 years";
     case "wear_and_tear":
       return usefulLife ? `Over ${usefulLife} years, an equal part each year` : "Over its useful life, an equal part each year";
   }
@@ -200,6 +245,12 @@ export function methodShort(method: AllowanceMethod, usefulLife?: number | null)
       return "s12S, 10% a year";
     case "s13quat":
       return "s13quat, 20% then 8%";
+    case "s13quat_improvement":
+      return "s13quat, 20% a year";
+    case "s13quat_lowcost_new":
+      return "s13quat, low-cost 25/13/10";
+    case "s13quat_lowcost_improvement":
+      return "s13quat, low-cost 25% a year";
     case "wear_and_tear":
       return `Wear and tear allowance (s11(e)), ${usefulLife ?? "?"} years`;
   }
@@ -223,12 +274,18 @@ function schedule(method: AllowanceMethod): number[] {
       return Array(10).fill(0.1);
     case "s13quat":
       return [0.2, ...Array(10).fill(0.08)];
+    case "s13quat_improvement":
+      return Array(5).fill(0.2);
+    case "s13quat_lowcost_new":
+      return [0.25, ...Array(5).fill(0.13), 0.1];
+    case "s13quat_lowcost_improvement":
+      return Array(4).fill(0.25);
     default:
       return [];
   }
 }
 
-const isBuilding = (m: AllowanceMethod) => m === "s13quin" || m === "s12s" || m === "s13quat";
+const isBuilding = (m: AllowanceMethod) => m === "s13quin" || m === "s12s" || m.startsWith("s13quat");
 
 export interface AssetInput {
   cost: number;
@@ -238,6 +295,9 @@ export interface AssetInput {
   useful_life_years: number | null;
   sold_on: string | null;
   sold_for: number | null;
+  /** Share of the cost the rate applies to: 1, or for an urban development
+   *  zone building bought from a developer 0.55 (new) or 0.3 (improved). */
+  cost_share?: number | null;
 }
 
 export interface AssetYear {
@@ -277,7 +337,7 @@ function allowanceInYear(a: AssetInput, yearEndMonth: number, n: number): number
     const want = n === 1 ? firstClaim : yearly;
     return Math.max(Math.min(want, a.cost - claimed), 0);
   }
-  return a.cost * (schedule(a.method)[n - 1] ?? 0);
+  return a.cost * (a.cost_share ?? 1) * (schedule(a.method)[n - 1] ?? 0);
 }
 
 /** One asset in one financial year of the company. */
@@ -285,7 +345,11 @@ export function assetYear(a: AssetInput, yearEndMonth: number, year: CompanyYear
   const firstEnd = companyYearFor(yearEndMonth, parse(a.in_use_on)).endYear;
   const n = year.endYear - firstEnd + 1;
   let claimed = 0;
-  for (let k = 1; k < n; k++) claimed += allowanceInYear(a, yearEndMonth, k);
+  for (let k = 1; k < n; k++) {
+    // s12S claims stop for years starting on or after 1 Jan 2031.
+    if (a.method === "s12s" && companyYearEnding(yearEndMonth, firstEnd + k - 1).startIso >= SEZ_ALLOWANCE_ENDS) continue;
+    claimed += allowanceInYear(a, yearEndMonth, k);
+  }
   const taxValueAtStart = round2(Math.max(a.cost - claimed, 0));
   const empty = { allowance: 0, recoupment: 0, lossOnSale: 0, taxValueAtStart, yearOfUse: n, sold: false };
   if (n < 1) return { ...empty, taxValueAtStart: a.cost };
@@ -303,6 +367,8 @@ export function assetYear(a: AssetInput, yearEndMonth: number, year: CompanyYear
       };
     }
   }
+  // s12S falls away for years of assessment starting on or after 1 Jan 2031.
+  if (a.method === "s12s" && year.startIso >= SEZ_ALLOWANCE_ENDS) return empty;
   return { ...empty, allowance: round2(allowanceInYear(a, yearEndMonth, n)) };
 }
 

@@ -77,3 +77,31 @@ describe("design checks (brief 7.2)", () => {
     expect(dividendsTax(50000, "sa_company")).toBe(0);
   });
 });
+
+describe("zone buildings (SARS limits checked 30 Dec 2026)", () => {
+  it("special economic zone: 10% a year, nothing for years starting on or after 1 Jan 2031", () => {
+    const b = a({ cost: 1_000_000, in_use_on: "2027-03-01", method: "s12s" });
+    expect(assetYear(b, 2, companyYearEnding(2, 2028)).allowance).toBe(100000);
+    expect(assetYear(b, 2, companyYearEnding(2, 2031)).allowance).toBe(100000); // starts 1 Mar 2030
+    expect(assetYear(b, 2, companyYearEnding(2, 2032)).allowance).toBe(0); // starts 1 Mar 2031
+    // December year end: the year starting 1 Jan 2031 gets nothing.
+    expect(assetYear(a({ cost: 1_000_000, in_use_on: "2027-01-10", method: "s12s" }), 12, companyYearEnding(12, 2031)).allowance).toBe(0);
+  });
+  it("urban development zone: the four kinds", () => {
+    expect(allowanceMethod("udz_building", { sbc: false, udzKind: "new" })).toBe("s13quat");
+    expect(allowanceMethod("udz_building", { sbc: false, udzKind: "improvement" })).toBe("s13quat_improvement");
+    const imp = a({ cost: 100000, method: "s13quat_improvement" });
+    expect(assetYear(imp, 2, fy27).allowance).toBe(20000);
+    expect(assetYear(imp, 2, companyYearEnding(2, 2032)).allowance).toBe(0); // 5 years done
+    const low = a({ cost: 100000, method: "s13quat_lowcost_new" });
+    expect(assetYear(low, 2, fy27).allowance).toBe(25000);
+    expect(assetYear(low, 2, companyYearEnding(2, 2028)).allowance).toBe(13000);
+    expect(assetYear(low, 2, companyYearEnding(2, 2033)).allowance).toBe(10000);
+    expect(assetYear(a({ cost: 100000, method: "s13quat_lowcost_improvement" }), 2, companyYearEnding(2, 2030)).allowance).toBe(25000);
+  });
+  it("bought from a developer: the rate applies to 55% of the price", () => {
+    const dev = a({ cost: 1_000_000, method: "s13quat", cost_share: 0.55 });
+    expect(assetYear(dev, 2, fy27).allowance).toBe(110000);
+    expect(assetYear(dev, 2, companyYearEnding(2, 2028)).allowance).toBe(44000);
+  });
+});
