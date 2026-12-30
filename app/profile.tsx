@@ -268,7 +268,7 @@ export default function ProfileScreen() {
                     label: "Full Name",
                     value: fullName,
                     setter: setFullName,
-                    placeholder: "e.g. Jessica Taylor",
+                    placeholder: "Your name and surname",
                     editable: true,
                   },
                   {

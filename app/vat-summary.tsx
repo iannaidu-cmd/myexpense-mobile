@@ -32,6 +32,7 @@ import {
 import { validateVATNumber } from "@/lib/validation";
 import { shareCsvFile } from "@/services/csvExportService";
 import { assetService } from "@/services/assetService";
+import { vehicleLabel, vehicleService } from "@/services/vehicleService";
 import { shareVat201PDF } from "@/services/vat201Service";
 import { expenseService } from "@/services/expenseService";
 import { loadVehicleLogbook } from "@/services/vehicleLogbookService";
@@ -387,10 +388,13 @@ export default function VATSummaryScreen() {
   // L5: the company's VAT201 worksheet for the VAT period on screen.
   const canVat201 = !!company && vatRegistered && effectivePeriod === "vatPeriod" && !!vatCategory && !!range && vatPeriodOffset <= 0;
   const handleVat201 = async () => {
-    if (!company || !range) return;
+    if (!company || !range || !user) return;
     setMakingVat201(true);
     try {
-      const assets = await assetService.list(company.id).catch(() => []);
+      const [assets, vehicles] = await Promise.all([
+        assetService.list(company.id).catch(() => []),
+        vehicleService.getVehicles(user.id),
+      ]);
       await shareVat201PDF({
         companyName: company.name,
         vatNumber,
@@ -398,6 +402,13 @@ export default function VATSummaryScreen() {
         periodLabel: vatPeriodLabel(range),
         income: allIncomeRows.filter((i) => isInRange(i.date, range)),
         expenses: filtered,
+        vehicles: vehicles.map((v) => ({
+          label: vehicleLabel(v),
+          vehicleType: v.vehicleType,
+          purchasePrice: v.purchasePrice,
+          vatClaimed: v.vatClaimed,
+          acquiredDate: v.acquiredDate,
+        })),
         assetsSold: assets
           .filter((a) => a.sold_on && isInRange(a.sold_on, range) && a.sold_for != null)
           .map((a) => ({ name: a.name, sold_for: Number(a.sold_for), sold_on: a.sold_on! })),

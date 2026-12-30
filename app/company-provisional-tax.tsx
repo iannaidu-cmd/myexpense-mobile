@@ -65,7 +65,7 @@ export default function CompanyProvisionalTaxScreen() {
         companyTaxService.provisionalPayments(company.id, year.endYear),
         assetService.allowancesForYear(company, year).catch(() => 0),
       ]);
-      const r = companyTaxFor(totals, company, allowances);
+      const r = companyTaxFor(totals, company, allowances, year.endIso);
       setTax(r.tax);
       setTaxable(r.taxableIncome);
       setBasis(r.basis);

@@ -13,6 +13,8 @@
 // - Tax: the small business corporation table when it may qualify,
 //   otherwise 27% (lib/companyTax.ts). A company registered for turnover
 //   tax (C4) pays on its sales instead, while they stay within R2.3 million.
+// - Payroll: months saved on the payroll screen stand in for the salary and
+//   UIF/SDL expenses (withPayroll below).
 // ─────────────────────────────────────────────────────────────────────────────
 
 import { CATEGORY_PARTIAL_CAPS } from "@/constants/categories";
@@ -71,6 +73,80 @@ export function companyYearTotals(
   };
 }
 
+// ── Payroll in company tax (C16) ────────────────────────────────────────────
+// When the company runs its payroll in MyExpense, the saved months are the
+// salary record for company tax. Each month adds its gross pay as Salaries
+// and wages, and the company's own UIF share (half the UIF on the EMP201)
+// plus SDL as UIF and SDL. So nothing is counted twice:
+// - Salaries and wages expenses dated in a month with saved payroll are
+//   left out.
+// - A UIF and SDL expense pays the month before it (the EMP201 is paid by
+//   the 7th of the next month), so it is left out when that month has saved
+//   payroll.
+// Months with no saved payroll keep using the expenses, so a company that
+// doesn't run its payroll in MyExpense is counted exactly as before.
+
+export const SALARIES_CATEGORY = "Salaries and wages";
+export const UIF_SDL_CATEGORY = "UIF and SDL";
+
+export type PayrollMonthInput = { month: string; gross_pay: number | string; uif: number | string; sdl: number | string };
+
+export type PayrollExpenseRow = {
+  id: string;
+  expense_date: string;
+  amount: number;
+  vat_amount: number;
+  business_use_pct: null;
+  category: string;
+  is_deductible: true;
+  receipt_url: null;
+  vendor: string;
+  from_payroll: true;
+};
+
+const MONTH_NAMES = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
+const round2 = (n: number) => Math.round(n * 100) / 100;
+const nextMonthKey = (key: string) => {
+  const [y, m] = key.split("-").map(Number);
+  return m === 12 ? `${y + 1}-01` : `${y}-${String(m + 1).padStart(2, "0")}`;
+};
+
+/** The expenses with saved payroll months standing in for salaries, UIF and SDL. */
+export function withPayroll<E extends { expense_date: string; category: string }>(
+  expenses: E[],
+  payroll: PayrollMonthInput[],
+): (E | PayrollExpenseRow)[] {
+  const saved = payroll.filter((p) => Number(p.gross_pay) > 0);
+  if (saved.length === 0) return expenses;
+  const covered = new Set(saved.map((p) => p.month.slice(0, 7)));
+  // The month each UIF and SDL payment is for: the one before its date.
+  const leviesCovered = new Set([...covered].map(nextMonthKey));
+  const kept = expenses.filter((e) => {
+    const key = (e.expense_date ?? "").slice(0, 7);
+    if (e.category === SALARIES_CATEGORY) return !covered.has(key);
+    if (e.category === UIF_SDL_CATEGORY) return !leviesCovered.has(key);
+    return true;
+  });
+  const rows: PayrollExpenseRow[] = [];
+  for (const p of saved) {
+    const key = p.month.slice(0, 7);
+    const name = `${MONTH_NAMES[Number(key.slice(5, 7)) - 1]} ${key.slice(0, 4)}`;
+    const base = {
+      expense_date: `${key}-01`,
+      vat_amount: 0,
+      business_use_pct: null,
+      is_deductible: true as const,
+      receipt_url: null,
+      from_payroll: true as const,
+    };
+    rows.push({ ...base, id: `payroll-${key}-salaries`, amount: round2(Number(p.gross_pay)), category: SALARIES_CATEGORY, vendor: `Payroll for ${name}` });
+    const levies = round2(Number(p.uif) / 2 + Number(p.sdl));
+    if (levies > 0)
+      rows.push({ ...base, id: `payroll-${key}-levies`, amount: levies, category: UIF_SDL_CATEGORY, vendor: `UIF and SDL for ${name}` });
+  }
+  return [...kept, ...rows];
+}
+
 export interface CompanyTaxResult {
   sbc: SbcResult;
   taxableIncome: number;
@@ -85,7 +161,9 @@ export interface CompanyTaxResult {
 export function companyTaxFor(
   totals: Pick<CompanyYearTotals, "income" | "deductions">,
   company: SbcAnswers & { assessed_loss?: number | null; turnover_tax_registered?: boolean | null },
-  allowances = 0,
+  allowances: number,
+  /** The company year’s last day, "YYYY-MM-DD": picks the tax table. */
+  yearEndIso: string,
 ): CompanyTaxResult {
   const sbc = sbcResult(company, totals.income);
   const taxableIncome = Math.max(totals.income - totals.deductions - allowances - (company.assessed_loss ?? 0), 0);
@@ -96,12 +174,12 @@ export function companyTaxFor(
     return {
       sbc,
       taxableIncome,
-      tax: companyTaxEstimate(taxableIncome, sbc),
+      tax: companyTaxEstimate(taxableIncome, sbc, yearEndIso),
       onTurnoverTax: false,
       basis: "Sales are over R2.3 million, so this estimate uses income tax",
     };
   }
-  return { sbc, taxableIncome, tax: companyTaxEstimate(taxableIncome, sbc), onTurnoverTax: false, basis: companyTaxBasis(sbc) };
+  return { sbc, taxableIncome, tax: companyTaxEstimate(taxableIncome, sbc, yearEndIso), onTurnoverTax: false, basis: companyTaxBasis(sbc, yearEndIso) };
 }
 
 // ── Provisional tax (C14) ───────────────────────────────────────────────────

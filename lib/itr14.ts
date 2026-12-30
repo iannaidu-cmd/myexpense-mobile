@@ -477,7 +477,7 @@ export function buildItr14(
       missing.push({ kind: "no_slip", id: e.id, title: e.vendor || e.category, sub: `${e.category} · no slip yet` });
   }
 
-  const est = companyTaxFor({ income: grossIncome, deductions: expenses }, company, assetNet);
+  const est = companyTaxFor({ income: grossIncome, deductions: expenses }, company, assetNet, year.endIso);
 
   return {
     form,

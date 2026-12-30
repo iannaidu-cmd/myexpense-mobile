@@ -113,7 +113,7 @@ describe("ITR14 worksheet, Small Business form", () => {
   it("matches company Home: the same taxable amount and tax estimate", () => {
     const totals = companyYearTotals(income, expenses, year, false);
     const allowances = assetsYearTotals(assets, 2, year).net;
-    const home = companyTaxFor(totals, company, allowances);
+    const home = companyTaxFor(totals, company, allowances, year.endIso);
     expect(w.estimate.tax).toBe(Math.round(home.tax));
     expect(value(w.taxComputation.lines, TAXABLE_INCOME_LINE)).toBe(Math.round(totals.income - totals.deductions - allowances));
   });

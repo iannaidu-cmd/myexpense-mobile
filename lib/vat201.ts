@@ -8,8 +8,11 @@
 // - Field 4: the VAT charged on that income, as recorded. SARS works field 4
 //   out as field 1 x 15/115; if the recorded VAT differs we say so.
 // - Field 14: VAT the company can claim on Equipment & Tools (capital goods,
-//   e.g. office equipment and furniture in the guide). Field 15: VAT it can
-//   claim on everything else. Same claim rules as the VAT screen.
+//   e.g. office equipment and furniture in the guide), plus the VAT on a
+//   vehicle bought in the period when the VAT on it was claimed and can be
+//   claimed (lib/wearAndTear.ts purchaseVatCanBeClaimed: never cars, SUVs or
+//   double cabs). Field 15: VAT it can claim on everything else. Same claim
+//   rules as the VAT screen. No item is counted in both fields.
 // - Fields 13, 19 and 20 are the totals of the fields above.
 // Fields MyExpense doesn't record (zero-rated, exempt, accommodation,
 // imports, adjustments) are left blank and marked, never guessed. Income
@@ -19,6 +22,7 @@
 
 import { claimableInputVat, countsTowardVatTurnover, incomeVat, vatInInclusive, type VatExpense, type VatIncome } from "@/lib/vat";
 import type { DateRange } from "@/lib/vatPeriod";
+import { purchaseVatCanBeClaimed, type VehicleType } from "@/lib/wearAndTear";
 
 export const VAT201_SOURCE = "SARS guide GEN-ELEC-04-G01, revision 11";
 export const VAT201_CHECKED = "30 Dec 2026";
@@ -26,6 +30,25 @@ export const VAT201_CHECKED = "30 Dec 2026";
 export const CAPITAL_GOODS_CATEGORIES = ["Equipment & Tools"];
 
 const round2 = (n: number) => Math.round(n * 100) / 100;
+
+export interface Vat201Vehicle {
+  label: string;
+  vehicleType: VehicleType;
+  /** Price paid, VAT included. */
+  purchasePrice: number | null;
+  vatClaimed: boolean;
+  /** YYYY-MM-DD */
+  acquiredDate: string | null;
+}
+
+/** VAT on a vehicle purchase that goes in field 14 for the period, or 0. */
+export function vehiclePurchaseVat(v: Vat201Vehicle, period: DateRange): number {
+  if (!v.vatClaimed || !purchaseVatCanBeClaimed(v.vehicleType)) return 0;
+  if (!v.acquiredDate || v.purchasePrice == null || v.purchasePrice <= 0) return 0;
+  const d = v.acquiredDate.slice(0, 10);
+  if (d < period.start.slice(0, 10) || d > period.end.slice(0, 10)) return 0;
+  return vatInInclusive(v.purchasePrice);
+}
 
 export interface Vat201Input {
   companyName: string;
@@ -37,6 +60,9 @@ export interface Vat201Input {
   income: (VatIncome & { source?: string | null; category?: string | null; recoupment_vehicle_id?: string | null; amount: number | string })[];
   /** Expenses dated in the period. */
   expenses: (VatExpense & { category: string })[];
+  /** The owner’s vehicles. Only those bought in the period with the VAT
+   *  claimed (and claimable) count, in field 14. */
+  vehicles?: Vat201Vehicle[];
   /** Company assets sold in the period. */
   assetsSold: { name: string; sold_for: number; sold_on: string }[];
   generatedOn: string;
@@ -58,6 +84,8 @@ export interface Vat201 {
   /** Business income with no VAT on it (check fields 2, 2A, 3). */
   incomeWithoutVat: number;
   assetsSold: { name: string; sold_for: number; sold_on: string }[];
+  /** Vehicles whose purchase VAT is in field 14. */
+  vehiclesBought: { label: string; vat: number }[];
 }
 
 export function vat201Figures(input: Vat201Input): Vat201 {
@@ -73,6 +101,10 @@ export function vat201Figures(input: Vat201Input): Vat201 {
     if (CAPITAL_GOODS_CATEGORIES.includes(e.category)) field14 += v;
     else field15 += v;
   }
+  const vehiclesBought = (input.vehicles ?? [])
+    .map((v) => ({ label: v.label, vat: vehiclePurchaseVat(v, input.period) }))
+    .filter((v) => v.vat > 0);
+  for (const v of vehiclesBought) field14 += v.vat;
   field14 = round2(field14);
   field15 = round2(field15);
   const field19 = round2(field14 + field15);
@@ -91,6 +123,7 @@ export function vat201Figures(input: Vat201Input): Vat201 {
     field20: round2(field4 - field19),
     incomeWithoutVat,
     assetsSold: input.assetsSold,
+    vehiclesBought,
   };
 }
 
@@ -112,6 +145,9 @@ export function vat201HTML(input: Vat201Input, c: { text: string; textSub: strin
   }
   if (f.incomeWithoutVat > 0) {
     notes.push(`Income with no VAT in this period: ${money(f.incomeWithoutVat)}. If it was zero-rated it goes in field 2 (or 2A if exported); if exempt, field 3.`);
+  }
+  for (const v of f.vehiclesBought) {
+    notes.push(`Field 14 includes ${money(v.vat)} VAT on buying ${v.label}.`);
   }
   for (const a of f.assetsSold) {
     notes.push(`You sold ${a.name} on ${a.sold_on} for ${money(a.sold_for)}. If you charged VAT on it, that amount (VAT included) goes in field 1A, not field 1.`);

@@ -61,18 +61,18 @@ describe("companyTaxFor on turnover tax", () => {
     assessed_loss: 50_000,
   };
   it("uses turnover tax on sales once registered", () => {
-    const r = companyTaxFor({ income: 1_000_000, deductions: 600_000 }, { ...company, turnover_tax_registered: true });
+    const r = companyTaxFor({ income: 1_000_000, deductions: 600_000 }, { ...company, turnover_tax_registered: true }, 0, "2027-02-28");
     expect(r.onTurnoverTax).toBe(true);
     expect(r.tax).toBe(turnoverTaxEstimate(1_000_000));
   });
   it("falls back to income tax when sales are over R2.3 million", () => {
-    const reg = companyTaxFor({ income: 2_500_000, deductions: 600_000 }, { ...company, turnover_tax_registered: true });
-    const not = companyTaxFor({ income: 2_500_000, deductions: 600_000 }, company);
+    const reg = companyTaxFor({ income: 2_500_000, deductions: 600_000 }, { ...company, turnover_tax_registered: true }, 0, "2027-02-28");
+    const not = companyTaxFor({ income: 2_500_000, deductions: 600_000 }, company, 0, "2027-02-28");
     expect(reg.onTurnoverTax).toBe(false);
     expect(reg.tax).toBe(not.tax);
   });
   it("is unchanged for a company not registered", () => {
-    const r = companyTaxFor({ income: 1_000_000, deductions: 600_000 }, company);
+    const r = companyTaxFor({ income: 1_000_000, deductions: 600_000 }, company, 0, "2027-02-28");
     expect(r.onTurnoverTax).toBe(false);
     expect(r.taxableIncome).toBe(350_000);
   });

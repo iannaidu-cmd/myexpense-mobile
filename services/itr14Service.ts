@@ -11,17 +11,21 @@ import type { Company } from "@/services/companyService";
 import { shareCsvFile } from "@/services/csvExportService";
 import { expenseService } from "@/services/expenseService";
 import { incomeService } from "@/services/incomeService";
+import { payrollService } from "@/services/payrollService";
+import { withPayroll } from "@/lib/companyFigures";
 import { colour } from "@/tokens";
 import * as Print from "expo-print";
 import * as Sharing from "expo-sharing";
 
 export async function loadItr14(userId: string, company: Company, year: CompanyYear): Promise<Itr14Worksheet> {
-  const [income, expenses, assets] = await Promise.all([
+  const [income, expenses, assets, payroll] = await Promise.all([
     incomeService.getIncome(userId),
     expenseService.getAllExpenses(userId),
     assetService.list(company.id),
+    payrollService.months(company.id),
   ]);
-  return buildItr14(company, year, income, expenses, assets);
+  // Saved payroll months stand in for salary and UIF/SDL expenses (lib/companyFigures.ts).
+  return buildItr14(company, year, income, withPayroll(expenses, payroll), assets);
 }
 
 const fileBase = (company: Company, year: CompanyYear) =>

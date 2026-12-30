@@ -67,7 +67,7 @@ describe("selling", () => {
 describe("design checks (brief 7.2)", () => {
   it("company tax R61 300 on R564 185 at small business rates", () => {
     const yes = { owners_all_people: true, owners_hold_other_shares: false, investment_or_personal_services_over_20pct: false };
-    expect(companyTaxFor({ income: 564185, deductions: 0 }, yes).tax).toBe(61300);
+    expect(companyTaxFor({ income: 564185, deductions: 0 }, yes, 0, "2027-02-28").tax).toBe(61300);
   });
   it("2nd provisional payment R61 300 less R28 900 = R32 400", () => {
     expect(provisionalPlan(61300, [{ period: 1, amount: 28900 }], false).second.estimate).toBe(32400);

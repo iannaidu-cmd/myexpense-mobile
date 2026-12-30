@@ -245,6 +245,17 @@ export const SBC_BRACKETS = [
   { limit: 550_000,  rate: 0.21, base: 18_620 },
   { limit: Infinity, rate: 0.27, base: 57_470 },
 ];
+/** The SBC_BRACKETS above are confirmed only for these year-ends (SARS,
+ *  confirmed again 30 Dec 2026). A company year ending outside this range
+ *  never uses them. */
+export const SBC_BRACKETS_YEAR_ENDS = { from: "2026-04-01", to: "2027-03-31" } as const;
+
+/** The SBC table for a company year ending on `yearEndIso` ("YYYY-MM-DD"),
+ *  or null when the app has no confirmed table for that year. */
+export function sbcBracketsFor(yearEndIso: string): TaxBracket[] | null {
+  const d = yearEndIso.slice(0, 10);
+  return d >= SBC_BRACKETS_YEAR_ENDS.from && d <= SBC_BRACKETS_YEAR_ENDS.to ? SBC_BRACKETS : null;
+}
 
 // Turnover tax (micro businesses) — 2027 year of assessment (1 Mar 2026 to
 // 28 Feb 2027), per the 2026 Budget: tax-free amount raised from R335,000 to

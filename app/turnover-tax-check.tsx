@@ -62,7 +62,7 @@ export default function TurnoverTaxCheckScreen() {
       assetService.allowancesForYear(company, year).catch(() => 0),
     ])
       .then(([totals, allowances]) => {
-        const ct = companyTaxFor(totals, { ...company, turnover_tax_registered: false }, allowances);
+        const ct = companyTaxFor(totals, { ...company, turnover_tax_registered: false }, allowances, year.endIso);
         setFig({ income: totals.income, normalTax: ct.tax, sbc: ct.sbc.status === "may_qualify" });
       })
       .catch(() => {});

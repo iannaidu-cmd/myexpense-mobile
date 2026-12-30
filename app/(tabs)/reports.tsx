@@ -239,7 +239,7 @@ function CompanyReports({ company }: { company: Company }) {
   const tProfit = trend(pInc - pExp, prevInc - prevExp);
 
   // Same sums as the company Home (C2).
-  const ct = fig ? companyTaxFor(fig, company, fig.allowances) : null;
+  const ct = fig ? companyTaxFor(fig, company, fig.allowances, companyYearForLabel(company.year_end_month, activeTaxYear).endIso) : null;
   const sbc = ct?.sbc ?? null;
   const loss = company.assessed_loss ?? 0;
   const tax = ct ? ct.tax : null;

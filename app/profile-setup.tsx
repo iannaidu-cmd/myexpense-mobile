@@ -304,7 +304,7 @@ function LiveProfileSetup() {
                 setFullName(t);
                 setErrors((e) => ({ ...e, fullName: undefined }));
               }}
-              placeholder="e.g. Jessica Taylor"
+              placeholder="Your name and surname"
               placeholderTextColor={colour.textHint}
               style={{
                 ...typography.bodyM,

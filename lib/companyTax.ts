@@ -6,7 +6,9 @@
 // shares in another company (allowed exceptions aside), gross income is
 // R20 million or less, and investment plus personal service income is 20% or
 // less of it. A company that qualifies pays tax on the SBC table
-// (lib/taxRules.ts SBC_BRACKETS); otherwise the standard company rate.
+// (lib/taxRules.ts SBC_BRACKETS) for years ending 1 April 2026 to 31 March
+// 2027, the only years that table is confirmed for; otherwise the standard
+// company rate.
 //
 // The three ownership answers are the owner's (C1 step 3, C3). The R20
 // million test is answered from the company's own income records, never asked.
@@ -14,7 +16,8 @@
 
 import {
   computeGrossTax,
-  SBC_BRACKETS,
+  sbcBracketsFor,
+  SBC_BRACKETS_YEAR_ENDS,
   SBC_TURNOVER_LIMIT,
   TURNOVER_TAX_BRACKETS,
   TURNOVER_TAX_LIMIT,
@@ -62,20 +65,36 @@ export function sbcResult(a: SbcAnswers, yearIncome: number): SbcResult {
   return { status: "may_qualify" };
 }
 
+/** Whether the SBC table is used: the company may qualify and the app has a
+ *  confirmed table for the year it ends on (lib/taxRules.ts sbcBracketsFor). */
+export function usesSbcTable(sbc: SbcResult, yearEndIso: string): boolean {
+  return sbc.status === "may_qualify" && sbcBracketsFor(yearEndIso) != null;
+}
+
 /** Estimated company income tax for the year on taxable income (income less
  *  deductible expenses, both excluding VAT). SBC table only when it may
- *  qualify; otherwise (including unanswered) the standard rate. */
-export function companyTaxEstimate(taxableIncome: number, sbc: SbcResult): number {
+ *  qualify and the year ends in the table’s range; otherwise (including
+ *  unanswered) the standard rate. */
+export function companyTaxEstimate(taxableIncome: number, sbc: SbcResult, yearEndIso: string): number {
   if (taxableIncome <= 0) return 0;
-  if (sbc.status === "may_qualify") return computeGrossTax(taxableIncome, SBC_BRACKETS);
+  const brackets = sbc.status === "may_qualify" ? sbcBracketsFor(yearEndIso) : null;
+  if (brackets) return computeGrossTax(taxableIncome, brackets);
   return Math.round(taxableIncome * COMPANY_TAX_RATE);
 }
 
+const MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
+/** "2026-04-01" → "1 April 2026" */
+const longDay = (iso: string) => {
+  const [y, m, d] = iso.split("-").map(Number);
+  return `${d} ${MONTHS[m - 1]} ${y}`;
+};
+
 /** One line under the estimate saying which basis it used. */
-export function companyTaxBasis(sbc: SbcResult): string {
-  return sbc.status === "may_qualify"
-    ? "Estimate on the small business rates, from your income and expenses"
-    : "Estimate at 27%, from your income and expenses";
+export function companyTaxBasis(sbc: SbcResult, yearEndIso: string): string {
+  if (usesSbcTable(sbc, yearEndIso)) return "Estimate on the small business rates, from your income and expenses";
+  if (sbc.status === "may_qualify")
+    return `Estimate at 27%. The small business rates in MyExpense are for company years ending ${longDay(SBC_BRACKETS_YEAR_ENDS.from)} to ${longDay(SBC_BRACKETS_YEAR_ENDS.to)}`;
+  return "Estimate at 27%, from your income and expenses";
 }
 
 // ── Company registration number (C1 step 1) ──────────────────────────────────

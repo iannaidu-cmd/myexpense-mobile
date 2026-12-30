@@ -683,7 +683,12 @@ export default function HomeScreen() {
   // assessed loss, on the small business rates when it may qualify.
   const sbc = isCompany ? sbcResult(company!, totalIncome) : null;
   const companyCt = isCompany && companyFig
-    ? companyTaxFor({ income: totalIncome, deductions: companyFig.deductions }, company!, companyFig.allowances)
+    ? companyTaxFor(
+        { income: totalIncome, deductions: companyFig.deductions },
+        company!,
+        companyFig.allowances,
+        companyYearForLabel(company!.year_end_month, activeTaxYear).endIso,
+      )
     : null;
   const companyTax = companyCt?.tax ?? 0;
 

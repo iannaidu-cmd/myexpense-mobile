@@ -1,5 +1,6 @@
 import {
   COMPANY_TAX_RATE,
+  companyTaxBasis,
   companyTaxEstimate,
   digitsOnly,
   formatCompanyRegNumber,
@@ -10,7 +11,9 @@ import {
   turnoverTaxEstimate,
 } from "@/lib/companyTax";
 import { companyPlanFrom, findPackage, planForStaffBand, planIncludes } from "@/lib/companyPlans";
-import { SBC_BRACKETS, computeGrossTax } from "@/lib/taxRules";
+import { SBC_BRACKETS, computeGrossTax, sbcBracketsFor } from "@/lib/taxRules";
+import { companyTaxFor } from "@/lib/companyFigures";
+import { companyYearForLabel } from "@/lib/companyYear";
 
 const yes = { owners_all_people: true, owners_hold_other_shares: false, investment_or_personal_services_over_20pct: false };
 
@@ -36,15 +39,15 @@ describe("sbcResult", () => {
 
 describe("companyTaxEstimate", () => {
   it("uses the SBC table only when it may qualify", () => {
-    expect(companyTaxEstimate(400_000, { status: "may_qualify" })).toBe(computeGrossTax(400_000, SBC_BRACKETS));
-    expect(companyTaxEstimate(400_000, { status: "not_answered" })).toBe(400_000 * COMPANY_TAX_RATE);
-    expect(companyTaxEstimate(400_000, { status: "does_not_qualify", reason: "" })).toBe(108_000);
+    expect(companyTaxEstimate(400_000, { status: "may_qualify" }, "2027-02-28")).toBe(computeGrossTax(400_000, SBC_BRACKETS));
+    expect(companyTaxEstimate(400_000, { status: "not_answered" }, "2027-02-28")).toBe(400_000 * COMPANY_TAX_RATE);
+    expect(companyTaxEstimate(400_000, { status: "does_not_qualify", reason: "" }, "2027-02-28")).toBe(108_000);
   });
   it("is nil on a loss", () => {
-    expect(companyTaxEstimate(-5, { status: "may_qualify" })).toBe(0);
+    expect(companyTaxEstimate(-5, { status: "may_qualify" }, "2027-02-28")).toBe(0);
   });
   it("is nil on the SBC table up to the 0% band", () => {
-    expect(companyTaxEstimate(SBC_BRACKETS[0].limit, { status: "may_qualify" })).toBe(0);
+    expect(companyTaxEstimate(SBC_BRACKETS[0].limit, { status: "may_qualify" }, "2027-02-28")).toBe(0);
   });
 });
 
@@ -124,5 +127,40 @@ describe("turnoverTaxEstimate (SARS 2027 table)", () => {
   });
   it("is not open above the R2.3 million limit", () => {
     expect(turnoverTaxEstimate(2_300_001)).toBeNull();
+  });
+});
+
+// Decision 5 (30 Dec 2026): SBC_BRACKETS only for company years ending
+// 1 April 2026 to 31 March 2027, from the company's year-end.
+describe("small business table by year-end", () => {
+  const may = { status: "may_qualify" } as const;
+  it("uses the table for year-ends from 1 April 2026 to 31 March 2027", () => {
+    for (const end of ["2026-04-30", "2026-06-30", "2027-02-28", "2026-04-01", "2027-03-31"]) {
+      expect(sbcBracketsFor(end)).toBe(SBC_BRACKETS);
+      expect(companyTaxEstimate(400_000, may, end)).toBe(computeGrossTax(400_000, SBC_BRACKETS));
+    }
+  });
+  it("uses 27% outside that range, even when the company may qualify", () => {
+    for (const end of ["2026-03-31", "2027-04-30", "2027-06-30", "2028-02-29"]) {
+      expect(sbcBracketsFor(end)).toBeNull();
+      expect(companyTaxEstimate(400_000, may, end)).toBe(108_000);
+    }
+  });
+  it("picks the table from the company's own year-end month", () => {
+    // "2026/27" in the year picker: a June year-end ends 30 June 2027.
+    expect(companyYearForLabel(6, "2026/27").endIso).toBe("2027-06-30");
+    expect(companyTaxEstimate(400_000, may, companyYearForLabel(6, "2026/27").endIso)).toBe(108_000);
+    expect(companyTaxEstimate(400_000, may, companyYearForLabel(2, "2026/27").endIso)).toBe(computeGrossTax(400_000, SBC_BRACKETS));
+    expect(companyTaxEstimate(400_000, may, companyYearForLabel(3, "2026/27").endIso)).toBe(computeGrossTax(400_000, SBC_BRACKETS));
+  });
+  it("says when 27% is used because the year is outside the table", () => {
+    expect(companyTaxBasis(may, "2027-02-28")).toBe("Estimate on the small business rates, from your income and expenses");
+    expect(companyTaxBasis(may, "2027-06-30")).toMatch(/^Estimate at 27%\. The small business rates in MyExpense are for company years ending 1 April 2026 to 31 March 2027$/);
+    expect(companyTaxBasis({ status: "not_answered" }, "2027-02-28")).toBe("Estimate at 27%, from your income and expenses");
+  });
+  it("companyTaxFor follows the year-end too", () => {
+    const yes = { owners_all_people: true, owners_hold_other_shares: false, investment_or_personal_services_over_20pct: false };
+    expect(companyTaxFor({ income: 400_000, deductions: 0 }, yes, 0, "2027-02-28").tax).toBe(computeGrossTax(400_000, SBC_BRACKETS));
+    expect(companyTaxFor({ income: 400_000, deductions: 0 }, yes, 0, "2027-06-30").tax).toBe(108_000);
   });
 });

@@ -410,7 +410,7 @@ function Monthly({
           </Text>
           {salaries != null && salaries > 0 && (
             <Text style={{ fontSize: 13.5, color: colour.text, marginTop: 8, lineHeight: 19 }}>
-              Your {SALARIES} expenses for {name} add up to {randCents(salaries)}.
+              Your {SALARIES} expenses for {name} add up to {randCents(salaries)}. Once you add the payroll, company tax uses it for {name} instead of these expenses.
             </Text>
           )}
         </Card>
@@ -425,7 +425,7 @@ function Monthly({
 
   const t = emp201Totals(ym, saved, { calculated: saved.eti_calculated, broughtForward: saved.eti_brought_forward });
   const estimate = !saved.paye_from_payroll;
-  const mismatch = salaries != null && salaries > 0 && Math.abs(salaries - saved.gross_pay) >= 1;
+  const hasSalaryExpenses = salaries != null && salaries > 0;
 
   return (
     <>
@@ -462,11 +462,10 @@ function Monthly({
         {t.etiCarryForward > 0 ? ` ${randCents(t.etiCarryForward)} of young staff incentive carries forward to next month.` : ""}
         {" "}Check the figures against your payslips before you submit on eFiling.
       </Text>
-      {mismatch && (
-        <Text style={{ fontSize: 13.5, color: colour.text, lineHeight: 20, marginTop: 8 }}>
-          Your {SALARIES} expenses for {name} add up to {randCents(salaries!)}, not {randCents(saved.gross_pay)}. Check that both are right.
-        </Text>
-      )}
+      <Text style={{ fontSize: 13.5, color: colour.text, lineHeight: 20, marginTop: 8 }}>
+        Company tax uses this payroll for {name}: {rand(saved.gross_pay)} in salaries, plus the company's share of UIF and the SDL.
+        {hasSalaryExpenses ? ` Your ${SALARIES} expenses for ${name} (${randCents(salaries!)}) aren't counted again.` : ""}
+      </Text>
 
       <SourceLine source={EMP201_SOURCE} checked={PAYROLL_CHECKED} />
       <PrimaryButton label={busy ? "Making the worksheet..." : "Get my EMP201 figures"} disabled={busy} onPress={onFigures} />

@@ -446,7 +446,7 @@ export default function CategoryBreakdownScreen() {
                           onChangeText={setTotalKmStr}
                           onBlur={() => AsyncStorage.setItem(totalKmKey, totalKmStr)}
                           keyboardType="numeric"
-                          placeholder="e.g. 15000"
+                          placeholder="Total km for the year"
                           placeholderTextColor={C.textHint}
                           style={{ borderWidth: 1, borderColor: C.border, borderRadius: radius.sm, paddingHorizontal: space.sm, paddingVertical: 6, fontSize: 14, color: C.textPrimary }}
                         />

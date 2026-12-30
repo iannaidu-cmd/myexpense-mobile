@@ -5,7 +5,8 @@
 //
 // Prices come only from the store products (RevenueCat offering "company",
 // see lib/companyPlans.ts). Until those products exist the screen says so and
-// shows no prices.
+// shows no prices. If the store can't be reached, each price says "Price not
+// available. Try again." and no free-month wording is shown without a price.
 import { PrimaryButton, SecondaryButton } from "@/components/EmployeeUi";
 import { MXHeader } from "@/components/MXHeader";
 import { showNotice } from "@/components/NoticeHost";
@@ -26,7 +27,7 @@ import { useCompanyStore } from "@/stores/companyStore";
 import { useSubscriptionStore } from "@/stores/subscriptionStore";
 import { colour, radius, space } from "@/tokens";
 import { useLocalSearchParams, useRouter } from "expo-router";
-import React, { useEffect, useState } from "react";
+import React, { useCallback, useEffect, useRef, useState } from "react";
 import { ActivityIndicator, Platform, ScrollView, StatusBar, Text, TouchableOpacity, View } from "react-native";
 import Purchases, { type PurchasesOffering } from "react-native-purchases";
 import { SafeAreaView } from "react-native-safe-area-context";
@@ -52,6 +53,7 @@ export default function CompanyPlansScreen() {
 
   const [offering, setOffering] = useState<PurchasesOffering | null>(null);
   const [loaded, setLoaded] = useState(false);
+  const [failed, setFailed] = useState(false);
   const [period, setPeriod] = useState<BillingPeriod>("monthly");
   const [picked, setPicked] = useState<CompanyPlan>(
     COMPANY_PLANS.includes(params.plan as CompanyPlan) ? (params.plan as CompanyPlan) : "starter",
@@ -61,14 +63,24 @@ export default function CompanyPlansScreen() {
 
   const current = companyPlanFrom(customerInfo);
 
-  useEffect(() => {
-    let live = true;
+  const live = useRef(true);
+  const fetchOfferings = useCallback(() => {
     Purchases.getOfferings()
-      .then((o) => live && setOffering(o.all[COMPANY_OFFERING] ?? null))
-      .catch(() => {})
-      .finally(() => live && setLoaded(true));
-    return () => { live = false; };
+      .then((o) => live.current && setOffering(o.all[COMPANY_OFFERING] ?? null))
+      .catch(() => live.current && setFailed(true))
+      .finally(() => live.current && setLoaded(true));
   }, []);
+  useEffect(() => {
+    live.current = true;
+    fetchOfferings();
+    return () => { live.current = false; };
+  }, [fetchOfferings]);
+  const load = () => {
+    setLoaded(false);
+    setFailed(false);
+    fetchOfferings();
+  };
+  const allPriced = COMPANY_PLANS.every((p) => !!findPackage(offering, p, period));
 
   const pkg = findPackage(offering, picked, period);
 
@@ -118,7 +130,14 @@ export default function CompanyPlansScreen() {
       <ScrollView contentContainerStyle={{ padding: space.lg, paddingBottom: space["5xl"] }}>
         {!loaded && <ActivityIndicator color={colour.primary} style={{ marginTop: space["3xl"] }} />}
 
-        {loaded && !offering && (
+        {loaded && failed && (
+          <>
+            <Text style={{ fontSize: 16, fontWeight: "700", color: colour.text }}>Price not available. Try again.</Text>
+            <PrimaryButton label="Try again" onPress={load} />
+          </>
+        )}
+
+        {loaded && !failed && !offering && (
           <>
             <Text style={{ fontSize: 20, fontWeight: "800", color: colour.text, letterSpacing: -0.3 }}>
               Company plans aren't on sale yet
@@ -143,7 +162,7 @@ export default function CompanyPlansScreen() {
               </View>
               {[...COMPARE, {
                 label: period === "monthly" ? "A month" : "A year",
-                has: Object.fromEntries(COMPANY_PLANS.map((p) => [p, findPackage(offering, p, period)?.product.priceString ?? ""])) as Record<CompanyPlan, string>,
+                has: Object.fromEntries(COMPANY_PLANS.map((p) => [p, findPackage(offering, p, period)?.product.priceString ?? "Price not available. Try again."])) as Record<CompanyPlan, string>,
               }].map((row) => (
                 <View key={row.label} style={{ flexDirection: "row", alignItems: "center", paddingVertical: 10, borderTopWidth: 1, borderTopColor: colour.borderLight }}>
                   <Text style={{ flex: 2, fontSize: 13, color: colour.text }}>{row.label}</Text>
@@ -159,7 +178,7 @@ export default function CompanyPlansScreen() {
               ))}
             </View>
             <Text style={{ fontSize: 12.5, color: colour.textSub, marginTop: space.md, lineHeight: 18 }}>
-              Every plan starts with 30 days free. Prices come from the App Store or Google Play. {TT03_PLAN_NOTE}
+              {allPriced ? "Every plan starts with 30 days free. " : ""}Prices come from the App Store or Google Play. {TT03_PLAN_NOTE}
             </Text>
             <PrimaryButton label="Pick a plan" onPress={() => setComparing(false)} />
           </>
@@ -195,8 +214,8 @@ export default function CompanyPlansScreen() {
               return (
                 <TouchableOpacity
                   key={p}
-                  disabled={!!current || !pp}
-                  onPress={() => setPicked(p)}
+                  disabled={!!current}
+                  onPress={() => (pp ? setPicked(p) : load())}
                   activeOpacity={0.85}
                   style={{
                     flexDirection: "row", gap: 12, backgroundColor: colour.white, borderRadius: radius.lg, padding: 16, marginBottom: 10,
@@ -210,11 +229,12 @@ export default function CompanyPlansScreen() {
                     <View style={{ flexDirection: "row", alignItems: "baseline" }}>
                       <Text style={{ flex: 1, fontSize: 16, fontWeight: "800", color: colour.text }}>{PLAN_INFO[p].name}</Text>
                       {current === p && <Text style={{ fontSize: 12.5, fontWeight: "700", color: colour.primary, marginRight: 8 }}>Your plan</Text>}
-                      <Text style={{ fontSize: 16, fontWeight: "800", color: colour.text }}>{pp?.product.priceString ?? "Not available"}</Text>
+                      <Text style={{ fontSize: 16, fontWeight: "800", color: colour.text }}>{pp?.product.priceString ?? ""}</Text>
                     </View>
                     <Text style={{ fontSize: 12.5, color: colour.textSub, marginTop: 2 }}>
-                      {period === "monthly" ? "a month" : "a year"} · up to {PLAN_INFO[p].people} people
+                      {pp ? `${period === "monthly" ? "a month" : "a year"} · ` : ""}up to {PLAN_INFO[p].people} people
                     </Text>
+                    {!pp && <Text style={{ fontSize: 13, fontWeight: "600", color: colour.text, marginTop: 4 }}>Price not available. Try again.</Text>}
                     <Text style={{ fontSize: 13, color: colour.text, marginTop: 6, lineHeight: 18 }}>{PLAN_INFO[p].includes}</Text>
                   </View>
                 </TouchableOpacity>
@@ -227,14 +247,20 @@ export default function CompanyPlansScreen() {
               <PrimaryButton label="Change plan" onPress={() => openStoreSubscription(customerInfo)} />
             ) : (
               <>
-                <PrimaryButton
-                  label={buying ? "Opening the store..." : `Start my free month on ${PLAN_INFO[picked].name}`}
-                  onPress={start}
-                  disabled={buying || !pkg}
-                />
-                <Text style={{ fontSize: 12.5, color: colour.textSub, textAlign: "center", marginTop: space.md, lineHeight: 18 }}>
-                  Cancel any time in the free month.
-                </Text>
+                {pkg ? (
+                  <>
+                    <PrimaryButton
+                      label={buying ? "Opening the store..." : `Start my free month on ${PLAN_INFO[picked].name}`}
+                      onPress={start}
+                      disabled={buying}
+                    />
+                    <Text style={{ fontSize: 12.5, color: colour.textSub, textAlign: "center", marginTop: space.md, lineHeight: 18 }}>
+                      Cancel any time in the free month.
+                    </Text>
+                  </>
+                ) : (
+                  <PrimaryButton label="Try again" onPress={load} />
+                )}
                 {/* Developer accounts skip paywalls (CLAUDE.md), company plans included. */}
                 {isDevUser && (
                   <SecondaryButton label="Continue without a plan (developer)" onPress={() => router.replace("/(tabs)" as any)} />

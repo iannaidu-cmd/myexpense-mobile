@@ -8,13 +8,14 @@
 // read the open workspace: call it with the open company only.
 // ─────────────────────────────────────────────────────────────────────────────
 
-import { companyYearTotals, dividendsTax, type CompanyYearTotals, type DividendRecipient } from "@/lib/companyFigures";
+import { companyYearTotals, dividendsTax, withPayroll, type CompanyYearTotals, type DividendRecipient } from "@/lib/companyFigures";
 import type { CompanyYear } from "@/lib/companyYear";
 import { dividendsTaxDue } from "@/lib/sarsDates";
 import { supabase } from "@/lib/supabase";
 import type { Company } from "@/services/companyService";
 import { expenseService } from "@/services/expenseService";
 import { incomeService } from "@/services/incomeService";
+import { payrollService } from "@/services/payrollService";
 
 export interface ProvisionalPayment {
   id: string;
@@ -52,11 +53,13 @@ const num = <T extends object>(row: T, keys: (keyof T)[]): T => {
 export const companyTaxService = {
   /** Income and expense totals for the company's financial year. */
   yearTotals: async (userId: string, company: Company, year: CompanyYear): Promise<CompanyYearTotals> => {
-    const [income, expenses] = await Promise.all([
+    const [income, expenses, payroll] = await Promise.all([
       incomeService.getIncome(userId),
       expenseService.getAllExpenses(userId),
+      payrollService.months(company.id),
     ]);
-    return companyYearTotals(income, expenses, year, !!company.vat_number);
+    // Saved payroll months stand in for salary and UIF/SDL expenses (lib/companyFigures.ts).
+    return companyYearTotals(income, withPayroll(expenses, payroll), year, !!company.vat_number);
   },
 
   provisionalPayments: async (companyId: string, endYear: number): Promise<ProvisionalPayment[]> => {
