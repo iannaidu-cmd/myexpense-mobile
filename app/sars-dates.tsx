@@ -83,6 +83,7 @@ function DateBox({ date, bg, monthColour }: { date: Date | null; bg: string; mon
 function companyRoute(id: string): string | null {
   if (id.startsWith("co-irp6-")) return "/company-provisional-tax";
   if (id.startsWith("co-tt03-")) return "/turnover-tax-return";
+  if (id.startsWith("co-itr14-")) return "/itr14-pack";
   if (id.startsWith("co-vat-")) return "/vat-summary";
   if (id.startsWith("co-dwt-")) return "/dividends";
   return null;

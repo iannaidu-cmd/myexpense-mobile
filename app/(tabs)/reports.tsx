@@ -158,8 +158,8 @@ export default function ReportsTab() {
 
 // Phase 2, company Reports: the freelancer Reports layout, with the
 // company's figures. Overview of income and expenses, profit, the company tax
-// estimate with VAT owed, then the reports that apply to a company. Payroll,
-// dividends tax and the ITR14 pack join the list as they're built (Phases 4–5).
+// estimate with VAT owed, then the reports that apply to a company, such as
+// dividends tax and the ITR14 pack (C8).
 // The year's figures are the company's own financial year, the same sums as
 // company Home and provisional tax (lib/companyFigures.ts).
 function CompanyReports({ company }: { company: Company }) {
@@ -251,6 +251,7 @@ function CompanyReports({ company }: { company: Company }) {
     });
   }
   rows.push(
+    { icon: "doc.text.fill", tone: "teal", title: "Company tax pack", sub: company.turnover_tax_registered ? "ITR14 worksheet, if you need one" : "ITR14 worksheet, PDF or spreadsheet", onPress: go("/itr14-pack") },
     { icon: "calendar", tone: "primary", title: company.turnover_tax_registered ? "Turnover tax payments" : "Provisional tax", sub: company.turnover_tax_registered ? "TT02, paid twice a year" : "IRP6, paid twice a year", aside: tax != null ? rands(tax) : undefined, asideTone: "muted", onPress: go("/company-provisional-tax") },
     { icon: "percent", tone: "primary", title: "Tax breaks to check", sub: "Turnover tax, zones, donations and more", onPress: go("/government-concessions") },
     { icon: "briefcase.fill", tone: "teal", title: "Things you own", sub: "What the company claims on them", aside: fig && fig.allowances > 0 ? rands(fig.allowances) : undefined, asideTone: "good", onPress: go("/assets") },
