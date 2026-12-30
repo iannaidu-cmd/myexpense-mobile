@@ -564,6 +564,8 @@ function RootLayout() {
           <Stack.Screen name="home-office-check" options={{ headerShown: false }} />
           <Stack.Screen name="donations" options={{ headerShown: false }} />
           <Stack.Screen name="working-abroad" options={{ headerShown: false }} />
+          <Stack.Screen name="tax-break" options={{ headerShown: false }} />
+          <Stack.Screen name="turnover-check" options={{ headerShown: false }} />
         <Stack.Screen
           name="notifications-settings"
           options={{ headerShown: false }}

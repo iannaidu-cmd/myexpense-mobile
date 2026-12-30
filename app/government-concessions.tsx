@@ -10,11 +10,17 @@ import {
   SBC_BRACKETS,
   TFSA_ANNUAL_CAP,
 } from "@/lib/taxRules";
+import { breakGroups, type TaxBreakRow } from "@/lib/taxBreaks";
+import { salesSummary, turnoverStatusLabel, type PersonalTurnoverAnswers } from "@/lib/turnoverPersonal";
+import { incomeService } from "@/services/incomeService";
+import { profileService } from "@/services/profileService";
 import { useAuthStore } from "@/stores/authStore";
 import { useActiveCompany } from "@/stores/companyStore";
+import { useExpenseStore } from "@/stores/expenseStore";
 import { colour, radius, space } from "@/tokens";
-import React from "react";
-import { ScrollView, StatusBar, Text, View } from "react-native";
+import { useFocusEffect, useRouter } from "expo-router";
+import React, { useCallback, useState } from "react";
+import { ScrollView, StatusBar, Text, TouchableOpacity, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 
 const fmtR = (n: number) =>
@@ -192,6 +198,93 @@ function RoleTaxBreaks({ role }: { role: "employee" | "employer" | "self_employe
   );
 }
 
+// ─── Phase 2, brief phase 6 (F1): every tax break in two groups ──────────────
+// Business first for freelancers and sole proprietors, personal first for
+// employees. Only the turnover tax check has a status; the others open an
+// explanation (app/tax-break.tsx).
+function BreakRow({ row, status, last, onPress }: { row: TaxBreakRow; status?: string; last: boolean; onPress: () => void }) {
+  return (
+    <TouchableOpacity
+      onPress={onPress}
+      activeOpacity={0.8}
+      accessibilityRole="button"
+      style={{
+        flexDirection: "row", alignItems: "center", gap: space.md, paddingVertical: 14,
+        borderBottomWidth: last ? 0 : 1, borderBottomColor: colour.borderLight,
+      }}
+    >
+      <IconSymbol name={row.icon as any} size={18} color={colour.accentDeep} />
+      <View style={{ flex: 1 }}>
+        <Text style={{ fontSize: 15, fontWeight: "700", color: colour.text }}>{row.title}</Text>
+        <Text style={{ fontSize: 12.5, color: colour.textSub, marginTop: 2 }}>{row.sub}</Text>
+      </View>
+      {status ? (
+        <View style={{ borderWidth: 1, borderColor: colour.border, borderRadius: radius.pill, paddingHorizontal: 8, paddingVertical: 3 }}>
+          <Text style={{ fontSize: 10.5, fontWeight: "700", color: colour.textSub }}>{status}</Text>
+        </View>
+      ) : (
+        <IconSymbol name="chevron.right" size={14} color={colour.textHint} />
+      )}
+    </TouchableOpacity>
+  );
+}
+
+function GroupedTaxBreaks({ role }: { role: "employee" | "employer" | "self_employed" }) {
+  const router = useRouter();
+  const user = useAuthStore((s) => s.user);
+  const activeTaxYear = useExpenseStore((s) => s.activeTaxYear);
+  const [turnoverStatus, setTurnoverStatus] = useState<string | undefined>(undefined);
+
+  useFocusEffect(
+    useCallback(() => {
+      if (!user) return;
+      let live = true;
+      Promise.all([profileService.getProfile(user.id), incomeService.getIncome(user.id, activeTaxYear)])
+        .then(([p, rows]) => {
+          if (!live) return;
+          setTurnoverStatus(
+            turnoverStatusLabel(
+              p?.turnover_tax_answers as Partial<PersonalTurnoverAnswers> | null,
+              p?.turnover_tax_registered_on,
+              salesSummary(rows).sales,
+            ),
+          );
+        })
+        .catch(() => {});
+      return () => { live = false; };
+    }, [user, activeTaxYear]),
+  );
+
+  return (
+    <>
+      <Text style={{ fontSize: 13, color: colour.textSub, lineHeight: 20, marginBottom: space.lg }}>
+        Tax breaks that may apply to you, explained simply.
+      </Text>
+      {breakGroups(role).map((g) => (
+        <View key={g.title} style={{ marginBottom: space.lg }}>
+          <Text style={{ fontSize: 13, fontWeight: "700", color: colour.textSub, marginBottom: space.xs }}>{g.title}</Text>
+          <View style={{
+            backgroundColor: colour.white, borderRadius: radius.md, borderWidth: 1, borderColor: colour.borderLight,
+            paddingHorizontal: space.md,
+          }}>
+            {g.rows.map((r, i) => (
+              <BreakRow
+                key={r.id}
+                row={r}
+                last={i === g.rows.length - 1}
+                status={r.id === "turnover" ? turnoverStatus ?? "Not checked yet" : undefined}
+                onPress={() =>
+                  router.push((r.id === "turnover" ? "/turnover-check" : `/tax-break?id=${r.id}`) as any)
+                }
+              />
+            ))}
+          </View>
+        </View>
+      ))}
+    </>
+  );
+}
+
 export default function GovernmentConcessionsScreen() {
   const earningType = useAuthStore((s) => s.earningType);
   // C6: with a company open, its own tax breaks and their results.
@@ -207,6 +300,23 @@ export default function GovernmentConcessionsScreen() {
           showsVerticalScrollIndicator={false}
         >
           <CompanyTaxBreaks company={company} />
+        </ScrollView>
+        <MXTabBar />
+      </SafeAreaView>
+    );
+  }
+  if (isEnabled("phase2_breaks")) {
+    const role = earningType === "employee" || earningType === "employer" ? earningType : "self_employed";
+    return (
+      <SafeAreaView edges={["top"]} style={{ flex: 1, backgroundColor: colour.background }}>
+        <StatusBar barStyle="dark-content" />
+        <MXHeader title="Tax breaks" showBack />
+        <ScrollView
+          style={{ flex: 1 }}
+          contentContainerStyle={{ padding: space.lg, paddingBottom: space["5xl"] }}
+          showsVerticalScrollIndicator={false}
+        >
+          <GroupedTaxBreaks role={role} />
         </ScrollView>
         <MXTabBar />
       </SafeAreaView>

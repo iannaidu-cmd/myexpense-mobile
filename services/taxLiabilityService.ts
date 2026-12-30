@@ -119,6 +119,8 @@ export const taxLiabilityService = {
     travelClaim: number;
     foreignExempt: number;
     adjustments: EmployeeAdjustments;
+    /** The expenses taken off income in this estimate (deductionsFor). */
+    deductions: number;
   } | null> => {
     const existing = await taxLiabilityService.getEstimate(userId, taxYear);
     if (!existing) return null;
@@ -131,9 +133,10 @@ export const taxLiabilityService = {
     // Phase 2 employees: the travel claim comes off, and PAYE on their IRP5s
     // counts as tax already paid. Zero / unchanged for everyone else.
     const adj = await employeeEstimateAdjustments(userId, taxYear, existing.tax_already_paid, existing);
+    const deductions = deductionsFor(expenseTotals, adj);
     const businessTaxableIncome = Math.max(
       0,
-      incomeTotals.totalIncome - deductionsFor(expenseTotals, adj) - adj.travelClaim - adj.foreignExempt,
+      incomeTotals.totalIncome - deductions - adj.travelClaim - adj.foreignExempt,
     );
     const taxAlreadyPaid = adj.taxAlreadyPaid;
 
@@ -174,7 +177,7 @@ export const taxLiabilityService = {
       dateOfBirth: profile?.date_of_birth ?? null,
       medicalAidDependants: profile?.medical_aid_dependants ?? 0,
     });
-    return { estimate, input, travelClaim: adj.travelClaim, foreignExempt: adj.foreignExempt, adjustments: adj };
+    return { estimate, input, travelClaim: adj.travelClaim, foreignExempt: adj.foreignExempt, adjustments: adj, deductions };
   },
 
   // Phase 2 (B7): donations and the working-abroad answers are saved straight

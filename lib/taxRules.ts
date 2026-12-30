@@ -163,7 +163,7 @@ export function medicalTaxCreditForYear(numDependants: number, taxYear: string):
 // max(remuneration, pre-RA taxable income) per SARS's own rule.
 export function raDeductionCap(incomeForCapPurposes: number, taxYear: string): number {
   const { raDeductionAnnualCap } = taxDataForYear(taxYear);
-  return Math.min(Math.round(incomeForCapPurposes * 0.275), raDeductionAnnualCap);
+  return Math.min(Math.round(incomeForCapPurposes * RETIREMENT_DEDUCTION_SHARE), raDeductionAnnualCap);
 }
 
 // Retirement fund lump sum benefit / severance benefit table (Second
@@ -270,6 +270,17 @@ export const TURNOVER_TAX_BRACKETS: TaxBracket[] = [
   { limit: 1_400_000, rate: 0.02, base: 3_500  },
   { limit: Infinity,  rate: 0.03, base: 12_500 },
 ];
+/** A person on turnover tax may not have sold business assets (other than
+ *  movable assets used in the business) for more than this over the current
+ *  year and the two before it. SARS turnover tax quick test, checked
+ *  30 Dec 2026. */
+export const TURNOVER_ASSET_DISPOSAL_LIMIT = 1_500_000;
+/** Most of a person's business receipts that may come from professional
+ *  services. SARS turnover tax quick test, checked 30 Dec 2026. */
+export const TURNOVER_PROFESSIONAL_SHARE = 0.2;
+/** The individual tax year the TURNOVER_TAX_BRACKETS above are for. Other
+ *  years get no turnover tax figure rather than a wrong one. */
+export const TURNOVER_TAX_RATES_YEAR = "2026/27";
 export const TURNOVER_TAX_SOURCE = "SARS turnover tax rates, 2027 tax year";
 export const TURNOVER_TAX_CHECKED = "23 Dec 2026";
 
@@ -295,3 +306,42 @@ export const FOREIGN_EMPLOYMENT_MIN_STRETCH = 60; // more than this many in a ro
 // income worked out before them (after retirement contributions). The rest
 // carries over to next year. Source: SARS "Donations tax deduction" (s18A).
 export const DONATIONS_DEDUCTION_SHARE = 0.1;
+
+// ─── Tax breaks for individuals (Phase 2, brief phase 6: F4 to F11) ───────────
+// Reference figures the Tax breaks cards show, for the 2027 year of
+// assessment (1 March 2026 to 28 February 2027). Checked against SARS on
+// 30 Dec 2026: Budget 2026 FAQ, capital gains tax, donations tax, estate
+// duty, interest and dividends, and retirement pages. Re-verify after each
+// Budget Speech.
+export const TAX_BREAKS_CHECKED = "30 Dec 2026";
+
+/** Capital gain on selling your main home that is not taxed (R3 million from
+ *  the 2027 year of assessment; R2 million before). */
+export const CGT_PRIMARY_RESIDENCE_EXCLUSION = 3_000_000;
+/** Capital gains and losses a person disregards each year (2027: R50 000). */
+export const CGT_ANNUAL_EXCLUSION = 50_000;
+
+/** Donations tax: what a person may give away each year without it, and the
+ *  rates above that (20%, and 25% on the part above R30 million). */
+export const DONATIONS_TAX_PERSON_EXEMPTION = 150_000;
+export const DONATIONS_TAX_RATE = 0.2;
+export const DONATIONS_TAX_HIGH_RATE = 0.25;
+export const DONATIONS_TAX_HIGH_FROM = 30_000_000;
+
+/** Estate duty: the first part of an estate not taxed, and the rates on the
+ *  rest (20%, and 25% on the part above R30 million). */
+export const ESTATE_DUTY_ABATEMENT = 3_500_000;
+export const ESTATE_DUTY_RATE = 0.2;
+export const ESTATE_DUTY_HIGH_RATE = 0.25;
+export const ESTATE_DUTY_HIGH_FROM = 30_000_000;
+
+/** Interest from South Africa a person earns tax-free each year. */
+export const INTEREST_EXEMPTION_UNDER_65 = 23_800;
+export const INTEREST_EXEMPTION_FROM_65 = 34_500;
+
+/** Retirement fund contributions: the share of income that can be deducted
+ *  (the yearly rand cap is raDeductionAnnualCap in TAX_DATA_BY_YEAR). */
+export const RETIREMENT_DEDUCTION_SHARE = 0.275;
+/** Cash taken at retirement that is not taxed, over a lifetime: the 0% band
+ *  of the lump sum table above. */
+export const RETIREMENT_LUMP_SUM_TAX_FREE = RETIREMENT_SEVERANCE_LUMP_SUM_TABLE[0].limit;

@@ -11,6 +11,7 @@ import {
   validateNote,
 } from "@/lib/validation";
 import { displayDateToISO, formatDateInputDDMMYYYY, isoToDisplayDate, localISODate } from "@/lib/dateInput";
+import { isEnabled } from "@/lib/featureFlags";
 import { classifyIncome } from "@/lib/itr12Summary";
 import { taxYearForDate } from "@/lib/taxRules";
 import { INCOME_INCLUDES_VAT_LAST_KEY, vatInInclusive } from "@/lib/vat";
@@ -160,6 +161,8 @@ export default function AddIncomeScreen() {
   const [successMessage, setSuccessMessage] = useState("");
   const [profileVatRegistered, setProfileVatRegistered] = useState(false);
   const [includesVat, setIncludesVat] = useState(false);
+  // Phase 2 (F2): professional services tag, for the turnover tax check.
+  const [professionalService, setProfessionalService] = useState(false);
 
   // C13: in a company workspace the form is the company's (the record is
   // saved with company_id by incomeService).
@@ -196,6 +199,7 @@ export default function AddIncomeScreen() {
       setDescription(entry.description ?? "");
       setDate(isoToDisplayDate(entry.date));
       setIncludesVat(Number(entry.vat_amount ?? 0) > 0);
+      setProfessionalService(entry.professional_service === true);
     }).catch(console.error).finally(() => setLoadingExisting(false));
   }, [id]);
 
@@ -204,6 +208,11 @@ export default function AddIncomeScreen() {
   const vatApplies = vatRegistered && !!source && classifyIncome({ source, category }) === "turnover";
   const parsedAmount = parseFloat(amount);
   const vatAmount = vatApplies && includesVat ? vatInInclusive(parsedAmount) : 0;
+
+  // Only business income of a person (not a company) is tagged, and only in
+  // builds with the Phase 2 tax breaks.
+  const askProfessional = isEnabled("phase2_breaks") && !company && !!source && classifyIncome({ source, category }) === "turnover";
+  const professionalField = askProfessional ? { professional_service: professionalService } : {};
 
   const canSave = !!amount && parseFloat(amount) > 0 && !!source;
 
@@ -245,6 +254,7 @@ export default function AddIncomeScreen() {
           description: description.trim() || undefined,
           date: incomeDate,
           tax_year: taxYearForDate(incomeDate),
+          ...professionalField,
         });
         setSuccessMessage(`Income updated successfully.`);
       } else {
@@ -256,8 +266,10 @@ export default function AddIncomeScreen() {
           description: description.trim() || undefined,
           date: incomeDate,
           tax_year: taxYearForDate(incomeDate),
+          ...professionalField,
         });
         setAmount("");
+        setProfessionalService(false);
         setSource("");
         setCategory("");
         setDescription("");
@@ -564,6 +576,25 @@ export default function AddIncomeScreen() {
                   {`VAT: ${fmtR(vatAmount)} · Income without VAT: ${fmtR(parsedAmount - vatAmount)}`}
                 </Text>
               )}
+            </View>
+          )}
+
+          {askProfessional && (
+            <View style={{ marginBottom: space.lg }}>
+              <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between" }}>
+                <View style={{ flex: 1, marginRight: space.md }}>
+                  <Text style={{ ...typography.rowValue, color: colour.text }}>For professional services</Text>
+                  <Text style={{ ...typography.hintText, color: colour.textSub, marginTop: 2 }}>
+                    Like consulting, IT, law, accounting or engineering. Used for the turnover tax check.
+                  </Text>
+                </View>
+                <Switch
+                  value={professionalService}
+                  onValueChange={setProfessionalService}
+                  trackColor={{ false: colour.border, true: colour.accent }}
+                  thumbColor={colour.white}
+                />
+              </View>
             </View>
           )}
 

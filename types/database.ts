@@ -19,6 +19,10 @@ export interface Profile {
   /** Tax year the travel check was answered for; asked again each year. */
   travel_check_tax_year?: string | null;
   has_side_income?: boolean | null;
+  /** Phase 2 (F2): answers to the personal turnover tax check (lib/turnoverPersonal.ts). */
+  turnover_tax_answers?: Record<string, boolean | null> | null;
+  /** Phase 2 (F3): "YYYY-MM-DD" the person registered for turnover tax; null = not registered. */
+  turnover_tax_registered_on?: string | null;
   /** "YYYY-MM-DD" — drives age-based rebate selection in lib/taxLiability.ts. */
   date_of_birth: string | null;
   medical_aid_monthly: number | null;

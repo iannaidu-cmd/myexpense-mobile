@@ -23,6 +23,8 @@ export interface IncomeEntry {
   /** Set only on the system-managed recoupment row for a sold vehicle
    *  (services/wearAndTearService.ts). Not user-editable. */
   recoupment_vehicle_id?: string | null;
+  /** Phase 2 (F2): marked as professional services. Null = not answered. */
+  professional_service?: boolean | null;
   created_at: string;
 }
 
@@ -34,6 +36,8 @@ export interface NewIncome {
   date: string;
   tax_year: string;
   vat_amount?: number;
+  /** Only sent by builds with phase2_breaks on. */
+  professional_service?: boolean | null;
 }
 
 export interface IncomeTotals {
@@ -114,6 +118,7 @@ export const incomeService = {
         date: income.date,
         tax_year: income.tax_year,
         vat_amount: income.vat_amount ?? 0,
+        ...(income.professional_service !== undefined && { professional_service: income.professional_service }),
         company_id: workspaceCompanyId(),
       })
       .select()
@@ -135,6 +140,7 @@ export const incomeService = {
         ...(income.date !== undefined && { date: income.date }),
         ...(income.tax_year !== undefined && { tax_year: income.tax_year }),
         ...(income.vat_amount !== undefined && { vat_amount: income.vat_amount }),
+        ...(income.professional_service !== undefined && { professional_service: income.professional_service }),
       })
       .eq('id', id)
       .select()
