@@ -19,6 +19,7 @@ import {
   type CompanyPlan,
 } from "@/lib/companyPlans";
 import { safeBack } from "@/lib/navigation";
+import { TT03_PLAN_NOTE } from "@/lib/sarsDates";
 import { openStoreSubscription } from "@/lib/storeSubscriptions";
 import { useAuthStore } from "@/stores/authStore";
 import { useCompanyStore } from "@/stores/companyStore";
@@ -158,7 +159,7 @@ export default function CompanyPlansScreen() {
               ))}
             </View>
             <Text style={{ fontSize: 12.5, color: colour.textSub, marginTop: space.md, lineHeight: 18 }}>
-              Every plan starts with 30 days free. Prices come from the App Store or Google Play.
+              Every plan starts with 30 days free. Prices come from the App Store or Google Play. {TT03_PLAN_NOTE}
             </Text>
             <PrimaryButton label="Pick a plan" onPress={() => setComparing(false)} />
           </>

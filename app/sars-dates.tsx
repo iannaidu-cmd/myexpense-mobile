@@ -8,7 +8,8 @@
 // Opens from Me > Notifications and the Home "Next SARS date" card.
 //
 // With a company open (Phase 2, part 5: C15) it lists that company's dates
-// instead: provisional tax, ITR14, payroll returns when it has staff, VAT
+// instead: provisional tax (TT02 payments and the TT03 return instead of the
+// IRP6 and ITR14 when on turnover tax), ITR14, payroll returns when it has staff, VAT
 // when registered, and dividends tax still to pay. Rows open their screen.
 // ─────────────────────────────────────────────────────────────────────────────
 
@@ -81,6 +82,7 @@ function DateBox({ date, bg, monthColour }: { date: Date | null; bg: string; mon
 /** The screen a company date opens (C15). */
 function companyRoute(id: string): string | null {
   if (id.startsWith("co-irp6-")) return "/company-provisional-tax";
+  if (id.startsWith("co-tt03-")) return "/turnover-tax-return";
   if (id.startsWith("co-vat-")) return "/vat-summary";
   if (id.startsWith("co-dwt-")) return "/dividends";
   return null;
@@ -95,7 +97,7 @@ function DateRow({ item, isNext, onPress }: { item: SarsDate; isNext: boolean; o
       onPress={onPress}
       activeOpacity={0.85}
       accessible
-      accessibilityLabel={`${item.title}, ${item.date ? fmtShortDate(item.date) : "to be confirmed"}. ${item.detail}`}
+      accessibilityLabel={`${item.title}, ${item.date ? fmtShortDate(item.date) : "to be confirmed"}. ${item.detail}${item.note ? ` ${item.note}` : ""}`}
       style={{
         flexDirection: "row",
         alignItems: "center",
@@ -116,6 +118,11 @@ function DateRow({ item, isNext, onPress }: { item: SarsDate; isNext: boolean; o
         <Text style={{ fontSize: 12.5, lineHeight: 17, color: isNext ? colour.primary200 : colour.textSub, marginTop: 2 }}>
           {item.detail}
         </Text>
+        {!!item.note && (
+          <Text style={{ fontSize: 12.5, lineHeight: 17, color: isNext ? colour.primary200 : colour.textSub, marginTop: 4 }}>
+            {item.note}
+          </Text>
+        )}
       </View>
       {days !== null && (
         <Text style={{ fontSize: 12, fontWeight: "700", color: isNext ? colour.gold : colour.textSub }}>

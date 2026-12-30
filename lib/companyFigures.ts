@@ -140,6 +140,19 @@ export function provisionalPlan(
   };
 }
 
+// Turnover tax payments (TT02). Source: SARS turnover tax pages and guide
+// TT-GEN-01-G01, checked 30 Dec 2026.
+export const TT02_SOURCE = "SARS turnover tax pages and guide TT-GEN-01-G01";
+export const TT02_CHECKED = "30 Dec 2026";
+export const TT02_EXPLAINER =
+  "On turnover tax, the company pays in advance twice a year. Fill in SARS form TT02 to get your payment reference number, then pay by internet banking to SARS-PROV. Keep the TT02 for your records. You do not send it to SARS. If you paid too little, you pay the rest after SARS assesses your TT03.";
+
+/** What a payment is called: TT02 payments on turnover tax. */
+export function periodName(p: 1 | 2 | 3, turnover: boolean): string {
+  if (turnover && p !== 3) return `${p === 1 ? "1st" : "2nd"} turnover tax payment (TT02)`;
+  return p === 1 ? "1st payment" : p === 2 ? "2nd payment" : "Top-up payment";
+}
+
 // ── Dividends tax (C17) ─────────────────────────────────────────────────────
 /** 20% from 22 Feb 2017. Source: SARS dividends tax page, checked 10 Dec 2026. */
 export const DIVIDENDS_TAX_RATE = 0.2;

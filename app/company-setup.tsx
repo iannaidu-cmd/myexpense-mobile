@@ -13,6 +13,7 @@ import { showNotice } from "@/components/NoticeHost";
 import { digitsOnly, formatCompanyRegNumber, isCompanyRegNumber, isCompanyTaxNumber, isVatNumber } from "@/lib/companyTax";
 import { planForStaffBand } from "@/lib/companyPlans";
 import { safeBack } from "@/lib/navigation";
+import { TT03_PLAN_NOTE } from "@/lib/sarsDates";
 import type { StaffBand } from "@/services/companyService";
 import { useCompanyStore } from "@/stores/companyStore";
 import { colour, radius, space } from "@/tokens";
@@ -28,10 +29,10 @@ const STAFF_BANDS: { value: StaffBand; label: string }[] = [
   { value: "16_50", label: "16 to 50" },
 ];
 
-const TRIAL_STEPS = [
-  "Add your income and expenses",
-  "See your company tax as you go",
-  "Get your ITR14 pack at year end",
+const TRIAL_STEPS: { title: string; sub?: string }[] = [
+  { title: "Add your income and expenses" },
+  { title: "See your company tax as you go" },
+  { title: "Get your ITR14 pack at year end", sub: TT03_PLAN_NOTE },
 ];
 
 export default function CompanySetupScreen() {
@@ -198,14 +199,17 @@ export default function CompanySetupScreen() {
                 Pick a plan next. You only pay if you keep using it.
               </Text>
               {TRIAL_STEPS.map((t, i) => (
-                <View key={t} style={{ flexDirection: "row", alignItems: "center", gap: 14, marginBottom: 14 }}>
+                <View key={t.title} style={{ flexDirection: "row", alignItems: "center", gap: 14, marginBottom: 14 }}>
                   <View style={{
                     width: 32, height: 32, borderRadius: radius.md, backgroundColor: colour.primary,
                     alignItems: "center", justifyContent: "center",
                   }}>
                     <Text style={{ color: colour.white, fontWeight: "800", fontSize: 14 }}>{i + 1}</Text>
                   </View>
-                  <Text style={{ flex: 1, fontSize: 15, fontWeight: "600", color: colour.text }}>{t}</Text>
+                  <View style={{ flex: 1 }}>
+                    <Text style={{ fontSize: 15, fontWeight: "600", color: colour.text }}>{t.title}</Text>
+                    {t.sub && <Text style={{ fontSize: 13, color: colour.textSub, marginTop: 2, lineHeight: 18 }}>{t.sub}</Text>}
+                  </View>
                 </View>
               ))}
               <PrimaryButton

@@ -46,7 +46,7 @@ export function NextSarsDateCard({ dates }: { dates: SarsDate[] }) {
         {fmtShortDate(next.date)}
       </Text>
       <Text style={{ fontSize: 13, lineHeight: 18, color: colour.onNoir2, marginTop: 4 }}>
-        {next.title}. {next.detail}.
+        {next.title}. {next.detail.replace(/\.$/, "")}.
       </Text>
       <View style={{ flexDirection: "row", alignItems: "flex-end", justifyContent: "space-between", gap: 12, marginTop: 12 }}>
         <Text style={{ flex: 1, fontSize: 12, fontWeight: "600", color: colour.onNoir2 }}>

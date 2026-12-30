@@ -99,7 +99,7 @@ function buildFaqs(isPaid: boolean, role: EarningType = "self_employed"): Faq[] 
       },
       {
         q: "Which tax return does my company file?",
-        a: "A company files its own return, the ITR14, not the ITR12 that individuals file. To give your accountant the company's costs, go to Reports and export your expenses.",
+        a: "A company files its own return, the ITR14, not the ITR12 that individuals file. A company on turnover tax usually files a TT03 instead, at a SARS office by appointment. To give your accountant the company's costs, go to Reports and export your expenses.",
         link: { label: "Export expenses", route: "/export-expenses" as Href },
       },
       {

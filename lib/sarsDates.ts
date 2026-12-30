@@ -140,6 +140,8 @@ export type SarsDate = {
   date: Date | null;
   title: string;
   detail: string;
+  /** Extra line under the detail, for a date that needs a caveat. */
+  note?: string;
 };
 
 export type SarsDatesInput = {
@@ -298,6 +300,11 @@ export function daysUntil(date: Date, today: Date = new Date()): number {
 //   the financial year, 2nd on its last day. Optional top-up: 7 months after
 //   a February year end (30 September), 6 months after any other.
 // - ITR14: within 12 months of year end.
+// - Turnover tax (a February year end only): two TT02 payments, on the last
+//   business day of August and of February, no top-up. Instead of the ITR14,
+//   the TT03 annual return, also due 12 months after year end, submitted at a
+//   SARS office by appointment. Source: SARS annual return page and Notice
+//   7422 (Government Gazette 54598, 30 Apr 2026), checked 30 Dec 2026.
 // - EMP201: by the 7th of each month, for the month before.
 // - EMP501: interim by 31 October (March to August), annual by 31 May.
 // - VAT201: last business day of the month after the VAT period (eFiling).
@@ -306,6 +313,18 @@ export function daysUntil(date: Date, today: Date = new Date()): number {
 // before it. Monthly and two-monthly returns show for the next 90 days only,
 // so the list isn't twelve EMP201s long.
 // ─────────────────────────────────────────────────────────────────────────────
+
+// Turnover tax return (TT03) wording, shared by the SARS dates row and its
+// screen (app/turnover-tax-return.tsx).
+export const TT03_TITLE = "Turnover tax return (TT03)";
+export const TT03_HOW = "Submitted at a SARS office by appointment, unless SARS agrees to another method.";
+export const TT03_ITR14_NOTE =
+  "You may also need to file a company tax return (ITR14) if you were on turnover tax for only part of the year, earned income that turnover tax does not cover, or SARS asks you for one.";
+export const TT03_SOURCE = "SARS annual return page and Notice 7422";
+export const TT03_CHECKED = "30 Dec 2026";
+/** Next to every mention of the ITR14 pack before a company pays. */
+export const TT03_PLAN_NOTE = "Companies on turnover tax usually file a TT03 instead.";
+export const TT03_URL = "https://www.sars.gov.za/types-of-tax/turnover-tax/annual-return/";
 
 /** How far ahead monthly and two-monthly returns are listed. */
 export const COMPANY_REPEAT_DAYS = 90;
@@ -342,14 +361,14 @@ function companyYearDates(yearEndMonth: number, endYear: number, turnoverTax = f
       kind: "payment",
       // Six months into the year: the year starts the month after year end.
       date: lastBusinessDayOnOrBefore(monthEnd(startYear, m0, 6)),
-      title: turnoverTax ? "1st turnover tax payment" : "1st provisional payment (IRP6)",
+      title: turnoverTax ? "1st turnover tax payment (TT02)" : "1st provisional payment (IRP6)",
       detail: `${tax} for ${ty}`,
     },
     {
       id: `co-irp6-2-${endYear}`,
       kind: "payment",
       date: lastBusinessDayOnOrBefore(end),
-      title: turnoverTax ? "2nd turnover tax payment" : "2nd provisional payment (IRP6)",
+      title: turnoverTax ? "2nd turnover tax payment (TT02)" : "2nd provisional payment (IRP6)",
       detail: `${tax} for ${ty}`,
     },
     {
@@ -366,15 +385,26 @@ function companyYearDates(yearEndMonth: number, endYear: number, turnoverTax = f
       title: "Financial year ends",
       detail: `Expenses up to this date count for ${ty}`,
     },
-    {
-      id: `co-itr14-${endYear}`,
-      kind: "return",
-      date: lastBusinessDayOnOrBefore(monthEnd(endYear, m0, 12)),
-      title: "Company tax return (ITR14)",
-      detail: `For the year that ended ${SHORT_MONTHS[m0]} ${endYear}`,
-    },
+    turnoverTax
+      ? {
+          // Replaces the ITR14 by default; the note says when both apply.
+          id: `co-tt03-${endYear}`,
+          kind: "return",
+          date: lastBusinessDayOnOrBefore(monthEnd(endYear, m0, 12)),
+          title: TT03_TITLE,
+          detail: `For the year that ended ${SHORT_MONTHS[m0]} ${endYear}. ${TT03_HOW}`,
+          note: TT03_ITR14_NOTE,
+        }
+      : {
+          id: `co-itr14-${endYear}`,
+          kind: "return",
+          date: lastBusinessDayOnOrBefore(monthEnd(endYear, m0, 12)),
+          title: "Company tax return (ITR14)",
+          detail: `For the year that ended ${SHORT_MONTHS[m0]} ${endYear}`,
+        },
   ];
-  // Turnover tax has two payments and no top-up.
+  // Turnover tax has two payments and no top-up. The payment ids stay
+  // co-irp6-* so reminders and paid marks carry over.
   return turnoverTax ? all.filter((d) => d.kind !== "topup") : all;
 }
 

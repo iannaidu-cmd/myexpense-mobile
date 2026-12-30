@@ -4,12 +4,15 @@
 // year's figures are final. The year's estimate is the same sum as company
 // Home (lib/companyFigures.ts). Dates from lib/sarsDates.ts.
 // Opens from "Company tax this year" on company Home, Reports and C15.
+// A company on turnover tax sees "Turnover tax payments": two TT02 payments,
+// no top-up and no IRP6 figures. Paid marks are saved by period (1, 2, 3),
+// so they carry over whichever way the payments are named.
 import { SourceLine, TextField } from "@/components/CompanyUi";
 import { DateRow } from "@/components/DateRow";
 import { Card, OptionRow, PrimaryButton, SecondaryButton, rand } from "@/components/EmployeeUi";
 import { MXHeader } from "@/components/MXHeader";
 import { showNotice } from "@/components/NoticeHost";
-import { companyTaxFor, provisionalPlan, type ProvisionalPlan } from "@/lib/companyFigures";
+import { TT02_CHECKED, TT02_EXPLAINER, TT02_SOURCE, companyTaxFor, periodName, provisionalPlan, type ProvisionalPlan } from "@/lib/companyFigures";
 import { companyYearForLabel, type CompanyYear } from "@/lib/companyYear";
 import { localISODate } from "@/lib/dateInput";
 import { safeBack } from "@/lib/navigation";
@@ -131,7 +134,7 @@ export default function CompanyProvisionalTaxScreen() {
       style={{ flexDirection: "row", alignItems: "center", paddingVertical: 14, borderBottomWidth: last ? 0 : 1, borderBottomColor: colour.borderLight }}
     >
       <View style={{ flex: 1, paddingRight: 12 }}>
-        <Text style={{ fontSize: 15.5, fontWeight: "700", color: colour.text }}>{PERIOD_NAME[p]}</Text>
+        <Text style={{ fontSize: 15.5, fontWeight: "700", color: colour.text }}>{periodName(p, turnover)}</Text>
         <Text style={{ fontSize: 13, color: colour.textSub, marginTop: 2 }}>{sub}</Text>
       </View>
       <View style={{ alignItems: "flex-end" }}>
@@ -148,7 +151,7 @@ export default function CompanyProvisionalTaxScreen() {
   return (
     <SafeAreaView edges={["top"]} style={{ flex: 1, backgroundColor: colour.background }}>
       <StatusBar barStyle="dark-content" />
-      <MXHeader title="Provisional tax" subtitle={`${company.name} · ${year.label}`} showBack onBack={() => safeBack(router)} />
+      <MXHeader title={turnover ? "Turnover tax payments" : "Provisional tax"} subtitle={`${company.name} · ${year.label}`} showBack onBack={() => safeBack(router)} />
       <ScrollView contentContainerStyle={{ padding: space.lg, paddingBottom: space["5xl"] }}>
         {failed && tax == null ? (
           <Card>
@@ -162,7 +165,7 @@ export default function CompanyProvisionalTaxScreen() {
             <View style={{ backgroundColor: colour.heroEmployerBg, borderRadius: 26, padding: 20, marginBottom: space.md }}>
               <View style={{ flexDirection: "row", justifyContent: "space-between" }}>
                 <Text style={{ fontSize: 13, fontWeight: "600", color: colour.onNoir2, flex: 1 }}>
-                  {next ? `${PERIOD_NAME[next]}, due ${fmtShortDate(due[next])}` : `All payments made for ${year.label}`}
+                  {next ? `${periodName(next, turnover)}, due ${fmtShortDate(due[next])}` : `All payments made for ${year.label}`}
                 </Text>
                 <Text style={{ fontSize: 12.5, fontWeight: "700", color: colour.gold }}>Estimate</Text>
               </View>
@@ -208,7 +211,7 @@ export default function CompanyProvisionalTaxScreen() {
 
             <Text style={{ fontSize: 13.5, color: colour.textSub, lineHeight: 20, marginTop: 4 }}>
               {turnover
-                ? "On turnover tax, the company pays in advance twice a year, on eFiling. There is no top-up payment. We work out each amount from the sales you add."
+                ? `${TT02_EXPLAINER} We work out each amount from the sales you add.`
                 : "Companies pay company tax in advance, twice a year, on an IRP6 return. We work out each amount from the income and expenses you add."}
               {feb || turnover ? "" : " The top-up is due six months after your year end."}
             </Text>
@@ -228,7 +231,7 @@ export default function CompanyProvisionalTaxScreen() {
               </Card>
             )}
 
-            <SourceLine source={SOURCE} checked={SARS_DATES_CHECKED} />
+            <SourceLine source={turnover ? TT02_SOURCE : SOURCE} checked={turnover ? TT02_CHECKED : SARS_DATES_CHECKED} />
             {!turnover && <PrimaryButton
               label={showFigures ? "Hide my IRP6 figures" : "Get my IRP6 figures"}
               onPress={() => {
@@ -280,7 +283,7 @@ function MarkAsPaid({
         {((turnover ? [1, 2] : [1, 2, 3]) as Period[]).map((p) => (
           <OptionRow
             key={p}
-            option={{ value: p, title: p === 3 ? "Top-up payment" : `${p === 1 ? "1st" : "2nd"} ${turnover ? "interim" : "provisional"} payment` }}
+            option={{ value: p, title: p === 3 ? "Top-up payment" : turnover ? periodName(p, true) : `${p === 1 ? "1st" : "2nd"} provisional payment` }}
             selected={which === p}
             onPress={() => setWhich(p)}
           />
@@ -297,7 +300,7 @@ function MarkAsPaid({
         <View style={{ height: space.md }} />
         <TextField
           label="SARS payment reference"
-          hint="On your eFiling payment confirmation."
+          hint={turnover ? "The payment reference number from your TT02." : "On your eFiling payment confirmation."}
           value={reference}
           onChange={setReference}
           autoCapitalize="characters"

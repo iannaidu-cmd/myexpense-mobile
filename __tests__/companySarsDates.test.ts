@@ -83,3 +83,50 @@ describe("companySarsDatesFor on turnover tax", () => {
     expect(d.some((x) => x.title.includes("IRP6"))).toBe(false);
   });
 });
+
+describe("turnover tax return (TT03) and TT02 payments", () => {
+  const { TT03_ITR14_NOTE, TT03_TITLE } = jest.requireActual("@/lib/sarsDates");
+  const { periodName, provisionalPlan } = jest.requireActual("@/lib/companyFigures");
+  const today = new Date(2026, 2, 10);
+  const plain = companySarsDatesFor({ yearEndMonth: 2, hasPayroll: false, today });
+  const tt = companySarsDatesFor({ yearEndMonth: 2, hasPayroll: false, turnoverTax: true, today });
+
+  it("replaces the ITR14 with the TT03, due on the same date", () => {
+    const itr14 = plain.find((x) => x.id === "co-itr14-2026")!;
+    const tt03 = tt.find((x) => x.id === "co-tt03-2026")!;
+    expect(tt.some((x) => x.id.startsWith("co-itr14-"))).toBe(false);
+    expect(tt03.title).toBe(TT03_TITLE);
+    expect(ymd(tt03.date)).toBe(ymd(itr14.date));
+    expect(tt03.note).toBe(TT03_ITR14_NOTE);
+    expect(`${tt03.detail} ${tt03.note}`).not.toMatch(/eFiling/i);
+  });
+
+  it("puts the TT02 payments on the last business day of August and February", () => {
+    expect(ymd(tt.find((x) => x.id === "co-irp6-1-2027")!.date)).toBe("2026-08-31");
+    expect(ymd(tt.find((x) => x.id === "co-irp6-2-2027")!.date)).toBe("2027-02-26");
+    expect(tt.find((x) => x.id === "co-irp6-1-2027")!.title).toBe("1st turnover tax payment (TT02)");
+  });
+
+  it("keeps the payment ids, so payments already marked as paid still show", () => {
+    const ids = (l: typeof tt) => l.filter((x) => x.kind === "payment").map((x) => `${x.id} ${ymd(x.date)}`);
+    expect(ids(tt)).toEqual(ids(plain));
+    // Paid marks are saved by period; the renamed rows read the same marks.
+    const plan = provisionalPlan(10_000, [{ period: 1, amount: 4_000 }, { period: 2, amount: 6_000 }], true);
+    expect(plan.first.paid).toBe(4_000);
+    expect(plan.second.paid).toBe(6_000);
+    expect(periodName(1, true)).toBe("1st turnover tax payment (TT02)");
+    expect(periodName(2, true)).toBe("2nd turnover tax payment (TT02)");
+  });
+
+  it("changes nothing for a company not on turnover tax", () => {
+    const off = companySarsDatesFor({ yearEndMonth: 2, hasPayroll: false, turnoverTax: false, today });
+    expect(off).toEqual(plain);
+    expect(plain.find((x) => x.id === "co-itr14-2026")!.title).toBe("Company tax return (ITR14)");
+    expect(plain.find((x) => x.id === "co-irp6-1-2027")!.title).toBe("1st provisional payment (IRP6)");
+    expect(plain.find((x) => x.id === "co-irp6-2-2027")!.title).toBe("2nd provisional payment (IRP6)");
+    expect(plain.some((x) => x.kind === "topup")).toBe(true);
+    expect(plain.some((x) => x.note)).toBe(false);
+    expect(periodName(1, false)).toBe("1st payment");
+    expect(periodName(3, false)).toBe("Top-up payment");
+  });
+});

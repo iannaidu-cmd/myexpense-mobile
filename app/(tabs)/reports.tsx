@@ -251,7 +251,7 @@ function CompanyReports({ company }: { company: Company }) {
     });
   }
   rows.push(
-    { icon: "calendar", tone: "primary", title: "Provisional tax", sub: company.turnover_tax_registered ? "Turnover tax, paid twice a year" : "IRP6, paid twice a year", aside: tax != null ? rands(tax) : undefined, asideTone: "muted", onPress: go("/company-provisional-tax") },
+    { icon: "calendar", tone: "primary", title: company.turnover_tax_registered ? "Turnover tax payments" : "Provisional tax", sub: company.turnover_tax_registered ? "TT02, paid twice a year" : "IRP6, paid twice a year", aside: tax != null ? rands(tax) : undefined, asideTone: "muted", onPress: go("/company-provisional-tax") },
     { icon: "percent", tone: "primary", title: "Tax breaks to check", sub: "Turnover tax, zones, donations and more", onPress: go("/government-concessions") },
     { icon: "briefcase.fill", tone: "teal", title: "Things you own", sub: "What the company claims on them", aside: fig && fig.allowances > 0 ? rands(fig.allowances) : undefined, asideTone: "good", onPress: go("/assets") },
     { icon: "dollarsign.circle.fill", tone: "gold", title: "Dividends", sub: "Dividends tax and the DTR01", onPress: go("/dividends") },
