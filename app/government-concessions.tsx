@@ -1,3 +1,4 @@
+import { CompanyTaxBreaks } from "@/components/CompanyTaxBreaks";
 import { MXHeader } from "@/components/MXHeader";
 import { MXTabBar } from "@/components/MXTabBar";
 import { IconSymbol } from "@/components/ui/icon-symbol";
@@ -10,6 +11,7 @@ import {
   TFSA_ANNUAL_CAP,
 } from "@/lib/taxRules";
 import { useAuthStore } from "@/stores/authStore";
+import { useActiveCompany } from "@/stores/companyStore";
 import { colour, radius, space } from "@/tokens";
 import React from "react";
 import { ScrollView, StatusBar, Text, View } from "react-native";
@@ -192,6 +194,24 @@ function RoleTaxBreaks({ role }: { role: "employee" | "employer" | "self_employe
 
 export default function GovernmentConcessionsScreen() {
   const earningType = useAuthStore((s) => s.earningType);
+  // C6: with a company open, its own tax breaks and their results.
+  const company = useActiveCompany();
+  if (company) {
+    return (
+      <SafeAreaView edges={["top"]} style={{ flex: 1, backgroundColor: colour.background }}>
+        <StatusBar barStyle="dark-content" />
+        <MXHeader title="Tax breaks to check" subtitle={company.name} showBack />
+        <ScrollView
+          style={{ flex: 1 }}
+          contentContainerStyle={{ padding: space.lg, paddingBottom: space["5xl"] }}
+          showsVerticalScrollIndicator={false}
+        >
+          <CompanyTaxBreaks company={company} />
+        </ScrollView>
+        <MXTabBar />
+      </SafeAreaView>
+    );
+  }
   if (isEnabled("phase2_roles")) {
     const role = earningType === "employee" || earningType === "employer" ? earningType : "self_employed";
     return (

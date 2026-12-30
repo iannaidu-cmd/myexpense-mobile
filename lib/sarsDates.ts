@@ -318,6 +318,8 @@ export type CompanyDatesInput = {
   vatCategory?: "A" | "B" | null;
   /** Unpaid dividends tax, one date each. */
   dividendsTax?: { id: string; due: Date; detail: string }[];
+  /** Registered for turnover tax (C4): its two payments, no top-up. */
+  turnoverTax?: boolean;
   today?: Date;
 };
 
@@ -327,27 +329,28 @@ const LONG_MONTHS = ["January", "February", "March", "April", "May", "June", "Ju
 /** Last day of the month `offset` months after `month0` (0-based) of `year`. */
 const monthEnd = (year: number, month0: number, offset = 0) => new Date(year, month0 + offset + 1, 0);
 
-function companyYearDates(yearEndMonth: number, endYear: number): SarsDate[] {
+function companyYearDates(yearEndMonth: number, endYear: number, turnoverTax = false): SarsDate[] {
   const m0 = yearEndMonth - 1; // year-end month, 0-based
   const end = monthEnd(endYear, m0);
   const startYear = endYear - 1;
   const ty = `${startYear}/${String(endYear).slice(-2)}`;
   const feb = yearEndMonth === 2;
-  return [
+  const tax = turnoverTax ? "Turnover tax" : "Company tax";
+  const all: SarsDate[] = [
     {
       id: `co-irp6-1-${endYear}`,
       kind: "payment",
       // Six months into the year: the year starts the month after year end.
       date: lastBusinessDayOnOrBefore(monthEnd(startYear, m0, 6)),
-      title: "1st provisional payment (IRP6)",
-      detail: `Company tax for ${ty}`,
+      title: turnoverTax ? "1st turnover tax payment" : "1st provisional payment (IRP6)",
+      detail: `${tax} for ${ty}`,
     },
     {
       id: `co-irp6-2-${endYear}`,
       kind: "payment",
       date: lastBusinessDayOnOrBefore(end),
-      title: "2nd provisional payment (IRP6)",
-      detail: `Company tax for ${ty}`,
+      title: turnoverTax ? "2nd turnover tax payment" : "2nd provisional payment (IRP6)",
+      detail: `${tax} for ${ty}`,
     },
     {
       id: `co-irp6-3-${endYear}`,
@@ -371,6 +374,8 @@ function companyYearDates(yearEndMonth: number, endYear: number): SarsDate[] {
       detail: `For the year that ended ${SHORT_MONTHS[m0]} ${endYear}`,
     },
   ];
+  // Turnover tax has two payments and no top-up.
+  return turnoverTax ? all.filter((d) => d.kind !== "topup") : all;
 }
 
 function emp501Dates(year: number): SarsDate[] {
@@ -410,6 +415,7 @@ export function companySarsDatesFor({
   hasPayroll,
   vatCategory = null,
   dividendsTax = [],
+  turnoverTax = false,
   today = new Date(),
 }: CompanyDatesInput): SarsDate[] {
   const from = midnight(today);
@@ -418,7 +424,7 @@ export function companySarsDatesFor({
   const y = from.getFullYear();
 
   const all: SarsDate[] = [];
-  for (const endYear of [y - 1, y, y + 1, y + 2]) all.push(...companyYearDates(yearEndMonth, endYear));
+  for (const endYear of [y - 1, y, y + 1, y + 2]) all.push(...companyYearDates(yearEndMonth, endYear, turnoverTax));
   if (hasPayroll) {
     for (const yr of [y, y + 1]) all.push(...emp501Dates(yr));
     for (let k = 0; k <= 4; k++) {

@@ -31,7 +31,6 @@ import {
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { nextNonProvisionalDeadline } from "@/lib/sarsDates";
-import { companyTaxBasis } from "@/lib/companyTax";
 import { companyTaxFor } from "@/lib/companyFigures";
 import { companyYearForLabel } from "@/lib/companyYear";
 import { assetService } from "@/services/assetService";
@@ -252,7 +251,8 @@ function CompanyReports({ company }: { company: Company }) {
     });
   }
   rows.push(
-    { icon: "calendar", tone: "primary", title: "Provisional tax", sub: "IRP6, paid twice a year", aside: tax != null ? rands(tax) : undefined, asideTone: "muted", onPress: go("/company-provisional-tax") },
+    { icon: "calendar", tone: "primary", title: "Provisional tax", sub: company.turnover_tax_registered ? "Turnover tax, paid twice a year" : "IRP6, paid twice a year", aside: tax != null ? rands(tax) : undefined, asideTone: "muted", onPress: go("/company-provisional-tax") },
+    { icon: "percent", tone: "primary", title: "Tax breaks to check", sub: "Turnover tax, zones, donations and more", onPress: go("/government-concessions") },
     { icon: "briefcase.fill", tone: "teal", title: "Things you own", sub: "What the company claims on them", aside: fig && fig.allowances > 0 ? rands(fig.allowances) : undefined, asideTone: "good", onPress: go("/assets") },
     { icon: "dollarsign.circle.fill", tone: "gold", title: "Dividends", sub: "Dividends tax and the DTR01", onPress: go("/dividends") },
     { icon: "calendar", tone: "teal", title: "SARS dates", sub: "Only the dates for this company", onPress: go("/sars-dates") },
@@ -297,7 +297,7 @@ function CompanyReports({ company }: { company: Company }) {
             <TaxStrip
               kicker={`Company tax · ${activeTaxYear}`}
               amount={rands(tax)}
-              note={loss > 0 ? `${companyTaxBasis(sbc)}, less last year's loss of ${rands(loss)}` : companyTaxBasis(sbc)}
+              note={!ct ? "" : loss > 0 && !ct.onTurnoverTax ? `${ct.basis}, less last year's loss of ${rands(loss)}` : ct.basis}
               badges={[
                 ...(vat ? [{ value: rands(Math.abs(vat.owed)), label: vat.owed >= 0 ? "VAT owed" : "VAT back" }] : []),
                 { value: String(fig.receipts), label: "Receipts" },

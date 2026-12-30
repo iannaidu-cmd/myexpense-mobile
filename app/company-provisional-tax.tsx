@@ -10,7 +10,6 @@ import { Card, OptionRow, PrimaryButton, SecondaryButton, rand } from "@/compone
 import { MXHeader } from "@/components/MXHeader";
 import { showNotice } from "@/components/NoticeHost";
 import { companyTaxFor, provisionalPlan, type ProvisionalPlan } from "@/lib/companyFigures";
-import { companyTaxBasis } from "@/lib/companyTax";
 import { companyYearForLabel, type CompanyYear } from "@/lib/companyYear";
 import { localISODate } from "@/lib/dateInput";
 import { safeBack } from "@/lib/navigation";
@@ -48,6 +47,8 @@ export default function CompanyProvisionalTaxScreen() {
   const [tax, setTax] = useState<number | null>(null);
   const [taxable, setTaxable] = useState(0);
   const [basis, setBasis] = useState("");
+  // A company on turnover tax pays two interim payments and no top-up.
+  const [turnover, setTurnover] = useState(false);
   const [payments, setPayments] = useState<ProvisionalPayment[]>([]);
   const [failed, setFailed] = useState(false);
   const [marking, setMarking] = useState<Period | null>(null);
@@ -64,7 +65,8 @@ export default function CompanyProvisionalTaxScreen() {
       const r = companyTaxFor(totals, company, allowances);
       setTax(r.tax);
       setTaxable(r.taxableIncome);
-      setBasis(companyTaxBasis(r.sbc));
+      setBasis(r.basis);
+      setTurnover(r.onTurnoverTax);
       setPayments(paid);
       setFailed(false);
     } catch {
@@ -96,7 +98,7 @@ export default function CompanyProvisionalTaxScreen() {
       ? 1
       : plan.second.paid == null && !yearEnded
         ? 2
-        : plan.topUp.paid == null && plan.topUp.estimate > 0
+        : !turnover && plan.topUp.paid == null && plan.topUp.estimate > 0
           ? 3
           : plan.second.paid == null
             ? 2
@@ -107,6 +109,7 @@ export default function CompanyProvisionalTaxScreen() {
     return (
       <MarkAsPaid
         period={marking}
+        turnover={turnover}
         suggested={amountOf(marking)}
         existing={payments.find((p) => p.period === marking) ?? null}
         onBack={() => setMarking(null)}
@@ -193,7 +196,7 @@ export default function CompanyProvisionalTaxScreen() {
                 paidLine(plan.second.paid, paidRow(2)?.paid_on) ?? (yearEnded ? "Not marked as paid" : "To pay"),
                 plan.second.paid != null ? colour.statusGood : colour.statusDue,
               )}
-              {row(
+              {!turnover && row(
                 3,
                 `By ${fmtShortDate(due[3])}, only if you owe more`,
                 plan.topUp.paid ?? plan.topUp.estimate,
@@ -204,11 +207,13 @@ export default function CompanyProvisionalTaxScreen() {
             </Card>
 
             <Text style={{ fontSize: 13.5, color: colour.textSub, lineHeight: 20, marginTop: 4 }}>
-              Companies pay company tax in advance, twice a year, on an IRP6 return. We work out each amount from the income and expenses you add.
-              {feb ? "" : " The top-up is due six months after your year end."}
+              {turnover
+                ? "On turnover tax, the company pays in advance twice a year, on eFiling. There is no top-up payment. We work out each amount from the sales you add."
+                : "Companies pay company tax in advance, twice a year, on an IRP6 return. We work out each amount from the income and expenses you add."}
+              {feb || turnover ? "" : " The top-up is due six months after your year end."}
             </Text>
 
-            {showFigures && (
+            {showFigures && !turnover && (
               <Card style={{ marginTop: space.md }}>
                 <Text style={{ fontSize: 15, fontWeight: "700", color: colour.text, marginBottom: 6 }}>Your IRP6 figures</Text>
                 <Figure label="Year of assessment" value={String(year.endYear)} />
@@ -224,13 +229,13 @@ export default function CompanyProvisionalTaxScreen() {
             )}
 
             <SourceLine source={SOURCE} checked={SARS_DATES_CHECKED} />
-            <PrimaryButton
+            {!turnover && <PrimaryButton
               label={showFigures ? "Hide my IRP6 figures" : "Get my IRP6 figures"}
               onPress={() => {
                 if (!showFigures) showNotice({ title: "Your IRP6 figures are ready to type into eFiling." });
                 setShowFigures((v) => !v);
               }}
-            />
+            />}
             <SecondaryButton label="Mark as paid" onPress={() => setMarking(next ?? 2)} />
           </>
         )}
@@ -249,9 +254,10 @@ function Figure({ label, value, last }: { label: string; value: string; last?: b
 }
 
 function MarkAsPaid({
-  period, suggested, existing, onBack, onSave,
+  period, turnover, suggested, existing, onBack, onSave,
 }: {
   period: Period;
+  turnover: boolean;
   suggested: number;
   existing: ProvisionalPayment | null;
   onBack: () => void;
@@ -271,10 +277,10 @@ function MarkAsPaid({
       <MXHeader title="Mark as paid" showBack onBack={onBack} />
       <ScrollView contentContainerStyle={{ padding: space.lg, paddingBottom: space["5xl"] }} keyboardShouldPersistTaps="handled">
         <Text style={{ fontSize: 13.5, fontWeight: "600", color: colour.text, marginBottom: 8 }}>Which payment</Text>
-        {([1, 2, 3] as Period[]).map((p) => (
+        {((turnover ? [1, 2] : [1, 2, 3]) as Period[]).map((p) => (
           <OptionRow
             key={p}
-            option={{ value: p, title: p === 3 ? "Top-up payment" : `${p === 1 ? "1st" : "2nd"} provisional payment` }}
+            option={{ value: p, title: p === 3 ? "Top-up payment" : `${p === 1 ? "1st" : "2nd"} ${turnover ? "interim" : "provisional"} payment` }}
             selected={which === p}
             onPress={() => setWhich(p)}
           />

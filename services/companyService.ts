@@ -1,3 +1,4 @@
+import type { SezCheck, TurnoverAnswers } from "@/lib/companyChecks";
 import { supabase } from "@/lib/supabase";
 
 // ─── Company service (Phase 2, part 3) ────────────────────────────────────────
@@ -32,6 +33,10 @@ export interface Company {
   /** What the company pays back for each km of a work trip (D4). The
    *  company's own choice, never a SARS rate. NULL until the owner sets it. */
   trip_rate_per_km: number | null;
+  /** Turnover tax check answers (C4), lib/companyChecks.ts. */
+  turnover_tax_answers: TurnoverAnswers | null;
+  /** Special economic zone check answers (C10). */
+  sez_check: SezCheck | null;
   created_at: string;
   updated_at: string;
 }

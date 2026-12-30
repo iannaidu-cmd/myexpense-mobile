@@ -74,3 +74,12 @@ describe("dividends tax due", () => {
     expect(ymd(dividendsTaxDue(new Date(2026, 11, 15)))).toBe("2027-01-29");
   });
 });
+
+describe("companySarsDatesFor on turnover tax", () => {
+  it("names the two payments and drops the top-up", () => {
+    const d = companySarsDatesFor({ yearEndMonth: 2, hasPayroll: false, turnoverTax: true, today: new Date(2026, 11, 3) });
+    expect(d.some((x) => x.kind === "topup")).toBe(false);
+    expect(d.filter((x) => x.title.includes("turnover tax payment")).length).toBeGreaterThan(0);
+    expect(d.some((x) => x.title.includes("IRP6"))).toBe(false);
+  });
+});

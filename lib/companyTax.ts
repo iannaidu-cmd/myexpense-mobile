@@ -112,7 +112,7 @@ export function isVatNumber(v: string): boolean {
 /** Turnover tax on a year's taxable turnover (excluding VAT), on SARS's
  *  table in lib/taxRules.ts. Null when turnover is over the R2.3 million
  *  qualifying limit, where turnover tax isn't open to the business. For the
- *  C4 turnover tax check (Phase 5); nothing on screen uses it yet. */
+ *  C4 turnover tax check and the estimate for a registered company. */
 export function turnoverTaxEstimate(turnover: number): number | null {
   const t = Math.max(turnover, 0);
   if (t > TURNOVER_TAX_LIMIT) return null;

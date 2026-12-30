@@ -166,6 +166,7 @@ export default function SarsDatesScreen() {
             hasPayroll: !!company.staff_band && company.staff_band !== "just_me",
             vatCategory: company.vat_number ? company.vat_category : null,
             dividendsTax: dividendsDue,
+            turnoverTax: company.turnover_tax_registered,
           })
         : sarsDatesFor({ earningType: role, hasSideIncome }),
     [company, dividendsDue, role, hasSideIncome],

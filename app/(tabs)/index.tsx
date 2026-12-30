@@ -32,7 +32,7 @@ import { incomeToCheckForVat, incomeVatCheckDoneKey, incomeVatCheckPopupKey } fr
 import { INCOME_VAT_CHECK_TAX_YEAR } from "@/lib/vat";
 import { CompanyCards, WorkspaceButton, WorkspaceSwitcher } from "@/components/CompanyHome";
 import { CompanyTeamTiles, MemberHome } from "@/components/TeamHome";
-import { companyTaxBasis, sbcResult } from "@/lib/companyTax";
+import { sbcResult } from "@/lib/companyTax";
 import { useActiveCompany, useCompanyStore } from "@/stores/companyStore";
 import { colour, radius, space, typography } from "@/tokens";
 import { AppReleaseInfo, Expense, TaxLiabilityEstimate } from "@/types/database";
@@ -439,6 +439,7 @@ export default function HomeScreen() {
               yearEndMonth: company!.year_end_month,
               hasPayroll: !!company!.staff_band && company!.staff_band !== "just_me",
               vatCategory: company!.vat_number ? company!.vat_category : null,
+              turnoverTax: company!.turnover_tax_registered,
             })
           : [];
         setSarsDates(isCompany ? co : own);
@@ -685,9 +686,10 @@ export default function HomeScreen() {
   // C2 hero: company tax on income less deductible expenses and last year's
   // assessed loss, on the small business rates when it may qualify.
   const sbc = isCompany ? sbcResult(company!, totalIncome) : null;
-  const companyTax = isCompany && companyFig
-    ? companyTaxFor({ income: totalIncome, deductions: companyFig.deductions }, company!, companyFig.allowances).tax
-    : 0;
+  const companyCt = isCompany && companyFig
+    ? companyTaxFor({ income: totalIncome, deductions: companyFig.deductions }, company!, companyFig.allowances)
+    : null;
+  const companyTax = companyCt?.tax ?? 0;
 
   return (
     <SafeAreaView edges={["top"]} style={{ flex: 1, backgroundColor: colour.background }}>
@@ -862,9 +864,9 @@ export default function HomeScreen() {
                   </Text>
                 )}
 
-                {isCompany && sbc && (
+                {isCompany && companyCt && (
                   <Text style={{ fontSize: 12, color: colour.onNoir2, fontWeight: "500", marginBottom: 14 }}>
-                    {companyTaxBasis(sbc)}
+                    {companyCt.basis}
                   </Text>
                 )}
 

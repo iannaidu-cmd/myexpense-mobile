@@ -16,12 +16,9 @@ import React, { useEffect, useState } from "react";
 import { KeyboardAvoidingView, Platform, ScrollView, StatusBar, Switch, Text, TouchableOpacity, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 
-// The turnover tax switch arrives with the turnover tax check (C4, part 5),
-// which also switches the Home estimate to turnover tax. The table itself is
-// checked against SARS (lib/taxRules.ts TURNOVER_TAX_BRACKETS). Until C4 a
-// company is always on income tax, so the Home estimate is never on the
-// wrong basis.
-const TURNOVER_TAX_READY = false;
+// Registered for turnover tax switches the Home estimate to turnover tax
+// (lib/companyFigures.ts). Only a February year end can use it, so the switch
+// shows for those, or to switch it off after the year end changed.
 
 function Fact({ label, value, last }: { label: string; value: string; last?: boolean }) {
   return (
@@ -108,8 +105,8 @@ export default function CompanyDetailsScreen() {
         year_end_month: yearEnd,
         assessed_loss: lossValue > 0 ? lossValue : null,
         trip_rate_per_km: rateValue > 0 ? Math.round(rateValue * 100) / 100 : null,
-        turnover_tax_registered: turnoverTax,
-        turnover_tax_since: turnoverTax ? company.turnover_tax_since ?? new Date().toISOString().slice(0, 10) : null,
+        turnover_tax_registered: turnoverTax && yearEnd === 2,
+        turnover_tax_since: turnoverTax && yearEnd === 2 ? company.turnover_tax_since ?? new Date().toISOString().slice(0, 10) : null,
       });
       setEditing(false);
       showNotice({ title: "Company details saved." });
@@ -161,7 +158,7 @@ export default function CompanyDetailsScreen() {
               hint="What the company pays staff back for each km of a work trip. Your own choice. Staff never type an amount: we work it out from their km."
               error={rateError}
             />
-            {TURNOVER_TAX_READY && (
+            {(yearEnd === 2 || turnoverTax) && (
             <View style={{ flexDirection: "row", alignItems: "center", backgroundColor: colour.white, borderRadius: radius.lg, borderWidth: 1, borderColor: colour.borderLight, padding: 16 }}>
               <View style={{ flex: 1 }}>
                 <Text style={{ fontSize: 15, fontWeight: "600", color: colour.text }}>Registered for turnover tax</Text>
@@ -204,8 +201,8 @@ export default function CompanyDetailsScreen() {
           <Fact label="VAT number" value={company.vat_number ?? "Not registered"} last />
         </Card>
         <Card style={{ paddingVertical: 4 }}>
-          <Fact label="Loss from last year you can still use" value={company.assessed_loss ? rand(company.assessed_loss) : "None"} last={!TURNOVER_TAX_READY} />
-          {TURNOVER_TAX_READY && <Fact label="Registered for turnover tax" value={company.turnover_tax_registered ? "Yes" : "No"} last />}
+          <Fact label="Loss from last year you can still use" value={company.assessed_loss ? rand(company.assessed_loss) : "None"} />
+          <Fact label="Registered for turnover tax" value={company.turnover_tax_registered ? "Yes" : "No"} last />
         </Card>
         <Card style={{ paddingVertical: 4 }}>
           <Fact

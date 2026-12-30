@@ -248,7 +248,7 @@ export default function SettingsTabScreen() {
               sub: isEmployee
                 ? "Working abroad and tax-free savings"
                 : earningType === "employer"
-                  ? "Small companies and new machinery"
+                  ? (isEnabled("phase2_company") ? "Small company rates, turnover tax and more" : "Small companies and new machinery")
                   : "New machinery and tax-free savings",
             }];
           return [item];

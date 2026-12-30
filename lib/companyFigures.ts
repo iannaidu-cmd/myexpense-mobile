@@ -11,11 +11,12 @@
 // - Taxable income: income less deductions, capital allowances on assets
 //   (C5) and last year's assessed loss (C7), never below nil.
 // - Tax: the small business corporation table when it may qualify,
-//   otherwise 27% (lib/companyTax.ts).
+//   otherwise 27% (lib/companyTax.ts). A company registered for turnover
+//   tax (C4) pays on its sales instead, while they stay within R2.3 million.
 // ─────────────────────────────────────────────────────────────────────────────
 
 import { CATEGORY_PARTIAL_CAPS } from "@/constants/categories";
-import { companyTaxEstimate, sbcResult, type SbcAnswers, type SbcResult } from "@/lib/companyTax";
+import { companyTaxBasis, companyTaxEstimate, sbcResult, turnoverTaxEstimate, type SbcAnswers, type SbcResult } from "@/lib/companyTax";
 import { inCompanyYear, type CompanyYear } from "@/lib/companyYear";
 import { isMedicalCategory } from "@/lib/itr12Summary";
 import { claimableInputVat, incomeExVat, incomeVat } from "@/lib/vat";
@@ -74,17 +75,33 @@ export interface CompanyTaxResult {
   sbc: SbcResult;
   taxableIncome: number;
   tax: number;
+  /** True when the tax is turnover tax on sales (registered, sales within the limit). */
+  onTurnoverTax: boolean;
+  /** One line saying which basis the estimate used. */
+  basis: string;
 }
 
 /** The company tax estimate for the year. */
 export function companyTaxFor(
   totals: Pick<CompanyYearTotals, "income" | "deductions">,
-  company: SbcAnswers & { assessed_loss?: number | null },
+  company: SbcAnswers & { assessed_loss?: number | null; turnover_tax_registered?: boolean | null },
   allowances = 0,
 ): CompanyTaxResult {
   const sbc = sbcResult(company, totals.income);
   const taxableIncome = Math.max(totals.income - totals.deductions - allowances - (company.assessed_loss ?? 0), 0);
-  return { sbc, taxableIncome, tax: companyTaxEstimate(taxableIncome, sbc) };
+  if (company.turnover_tax_registered) {
+    const tt = turnoverTaxEstimate(totals.income);
+    if (tt != null)
+      return { sbc, taxableIncome: totals.income, tax: tt, onTurnoverTax: true, basis: "Estimate on turnover tax, from your sales" };
+    return {
+      sbc,
+      taxableIncome,
+      tax: companyTaxEstimate(taxableIncome, sbc),
+      onTurnoverTax: false,
+      basis: "Sales are over R2.3 million, so this estimate uses income tax",
+    };
+  }
+  return { sbc, taxableIncome, tax: companyTaxEstimate(taxableIncome, sbc), onTurnoverTax: false, basis: companyTaxBasis(sbc) };
 }
 
 // ── Provisional tax (C14) ───────────────────────────────────────────────────
