@@ -79,7 +79,6 @@ export default function MileageTripSummaryScreen() {
   const distanceKm = parseFloat(params.distanceKm ?? "0");
   const elapsed = parseInt(params.elapsed ?? "0", 10);
   const purpose = params.purpose ?? "Business Travel";
-  const itr12 = params.itr12 ?? "S11(a)";
   const note = params.note ?? "";
   const startTime = params.startTime ? new Date(params.startTime) : new Date();
 
@@ -303,7 +302,6 @@ export default function MileageTripSummaryScreen() {
             ITR12 compliance detail
           </Text>
           <DetailRow icon="tag.fill" label="Purpose" value={purpose} />
-          <DetailRow icon="doc.text.fill" label="SARS reference" value={itr12} />
           <DetailRow icon="calendar" label="Tax year" value={activeTaxYear} />
           {note ? <DetailRow icon="pencil" label="Reason" value={note} /> : null}
         </View>

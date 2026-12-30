@@ -22,6 +22,7 @@ import {
   MAX_PAY_LINES,
   PAYROLL_CHECKED,
   PAYROLL_SOURCE,
+  SDL_THRESHOLD,
   emp201Due,
   emp201MonthFor,
   emp201Totals,
@@ -453,8 +454,8 @@ function Monthly({
 
       <Text style={{ fontSize: 13.5, color: colour.textSub, lineHeight: 20 }}>
         {saved.sdl > 0
-          ? "SDL applies because the company pays more than R500 000 a year in salaries."
-          : "No SDL: the company pays R500 000 a year or less in salaries."}
+          ? `SDL applies because the company pays more than ${rand(SDL_THRESHOLD)} a year in salaries.`
+          : `No SDL: the company pays ${rand(SDL_THRESHOLD)} a year or less in salaries.`}
         {estimate
           ? ` PAYE is worked out from the SARS tax tables for each person's pay. It doesn't include medical aid credits, retirement fund contributions or the extra rebate for staff aged 65 or older.`
           : " PAYE is the amount you typed from your payroll."}

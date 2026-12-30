@@ -324,8 +324,11 @@ function CompanyReports({ company }: { company: Company }) {
               amount={rands(tax)}
               note={!ct ? "" : loss > 0 && !ct.onTurnoverTax ? `${ct.basis}, less last year's loss of ${rands(loss)}` : ct.basis}
               badges={[
-                ...(vat ? [{ value: rands(Math.abs(vat.owed)), label: vat.owed >= 0 ? "VAT owed" : "VAT back" }] : []),
-                { value: String(fig.receipts), label: "Receipts" },
+                ...(vat ? [{ value: rands(Math.abs(vat.owed)), label: vat.owed >= 0 ? "VAT owed" : "VAT back", onPress: go("/vat-summary") }] : []),
+                // C16: the EMP201 due next, once saved and until it's paid.
+                payroll && payroll.total != null && !payroll.paid
+                  ? { value: rands(payroll.total), label: "Payroll due", onPress: go("/payroll") }
+                  : { value: String(fig.receipts), label: "Receipts" },
               ]}
               onPress={go("/company-provisional-tax")}
             />

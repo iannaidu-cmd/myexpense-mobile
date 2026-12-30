@@ -325,7 +325,7 @@ export default function AssetFormScreen() {
             value={life}
             onChange={(t) => setLife(t.replace(/[^0-9]/g, ""))}
             keyboardType="number-pad"
-            placeholder="3"
+            placeholder="Years"
             maxLength={2}
           />
         )}

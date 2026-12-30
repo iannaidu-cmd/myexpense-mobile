@@ -259,7 +259,7 @@ export function TaxStrip({
   amount: string;
   note?: string;
   /** Up to two small figures on the right. */
-  badges: { value: string; label: string }[];
+  badges: { value: string; label: string; onPress?: () => void }[];
   onPress?: () => void;
 }) {
   return (
@@ -283,10 +283,16 @@ export function TaxStrip({
       {badges.length > 0 && (
         <View style={{ alignItems: "flex-end", gap: 4 }}>
           {badges.map((b) => (
-            <View key={b.label} style={{ backgroundColor: "rgba(255,255,255,0.15)", borderRadius: 8, padding: 6, paddingHorizontal: 10, alignItems: "flex-end" }}>
+            <TouchableOpacity
+              key={b.label}
+              disabled={!b.onPress}
+              onPress={b.onPress}
+              accessibilityLabel={`${b.label} ${b.value}`}
+              style={{ backgroundColor: "rgba(255,255,255,0.15)", borderRadius: 8, padding: 6, paddingHorizontal: 10, alignItems: "flex-end" }}
+            >
               <Text style={{ fontSize: 12, fontWeight: "700", color: colour.white }}>{b.value}</Text>
               <Text style={{ fontSize: 8, color: "rgba(255,255,255,0.6)", marginTop: 1, textTransform: "uppercase" }}>{b.label}</Text>
-            </View>
+            </TouchableOpacity>
           ))}
         </View>
       )}

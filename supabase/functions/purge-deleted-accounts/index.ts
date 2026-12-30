@@ -130,6 +130,9 @@ Deno.serve(
               phone: null,
               tax_number: null,
               work_type: null,
+              // Phase 2: the trigger that keeps earning_type in step with
+              // work_type leaves it alone when work_type is cleared.
+              earning_type: null,
               push_token: null,
               purged_at: new Date().toISOString(),
             })
