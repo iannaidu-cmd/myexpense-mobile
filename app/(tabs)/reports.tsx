@@ -35,6 +35,8 @@ import { companyTaxFor } from "@/lib/companyFigures";
 import { companyYearForLabel } from "@/lib/companyYear";
 import { assetService } from "@/services/assetService";
 import { companyTaxService } from "@/services/companyTaxService";
+import { payrollService } from "@/services/payrollService";
+import { emp201Due, emp201MonthFor, emp201Totals, monthName, ymIso } from "@/lib/payroll";
 import {
   FigureRow, OverviewCard, PeriodTabs, ReportList, StackedBarChart, TaxStrip, YearPill,
   last12Months, trend, usePeriodSlice, type MonthRow, type ReportRow,
@@ -169,6 +171,8 @@ function CompanyReports({ company }: { company: Company }) {
   const [months, setMonths] = useState<MonthRow[]>([]);
   const [fig, setFig] = useState<{ income: number; deductions: number; receipts: number; allowances: number } | null>(null);
   const [vat, setVat] = useState<{ label: string; owed: number; due: Date } | null>(null);
+  // The EMP201 due next (C16): its total once the month's payroll is saved.
+  const [payroll, setPayroll] = useState<{ month: string; total: number | null; paid: boolean; due: Date; any: boolean } | null>(null);
   const [refreshing, setRefreshing] = useState(false);
   const vatRegistered = !!company.vat_number;
   const vatCategory = company.vat_category;
@@ -189,13 +193,23 @@ function CompanyReports({ company }: { company: Company }) {
         return { label: vatPeriodLabel(next.period), owed: output - input, due: next.due };
       };
       const year = companyYearForLabel(company.year_end_month, activeTaxYear);
-      const [t, allowances, allIncome, allExpenses, v] = await Promise.all([
+      const [t, allowances, allIncome, allExpenses, v, pm] = await Promise.all([
         companyTaxService.yearTotals(user.id, company, year),
         assetService.allowancesForYear(company, year).catch(() => 0),
         incomeService.getIncome(user.id),
         expenseService.getAllExpenses(user.id),
         vatLoad(),
+        payrollService.months(company.id).catch(() => []),
       ]);
+      const ym = emp201MonthFor();
+      const row = pm.find((m) => m.month === ymIso(ym));
+      setPayroll({
+        month: monthName(ym.month),
+        total: row ? emp201Totals(ym, row, { calculated: row.eti_calculated, broughtForward: row.eti_brought_forward }).totalPayable : null,
+        paid: !!row?.paid_on,
+        due: emp201Due(ym),
+        any: pm.length > 0,
+      });
       setFig({ income: t.income, deductions: t.deductions, receipts: t.receipts, allowances });
       // Income without VAT; a VAT vendor's expenses without the VAT it claims back.
       setMonths(last12Months((m) => ({
@@ -255,6 +269,16 @@ function CompanyReports({ company }: { company: Company }) {
     { icon: "calendar", tone: "primary", title: company.turnover_tax_registered ? "Turnover tax payments" : "Provisional tax", sub: company.turnover_tax_registered ? "TT02, paid twice a year" : "IRP6, paid twice a year", aside: tax != null ? rands(tax) : undefined, asideTone: "muted", onPress: go("/company-provisional-tax") },
     { icon: "percent", tone: "primary", title: "Tax breaks to check", sub: "Turnover tax, zones, donations and more", onPress: go("/government-concessions") },
     { icon: "briefcase.fill", tone: "teal", title: "Things you own", sub: "What the company claims on them", aside: fig && fig.allowances > 0 ? rands(fig.allowances) : undefined, asideTone: "good", onPress: go("/assets") },
+    {
+      icon: "person.2.fill", tone: "primary", title: "Payroll returns", sub: "EMP201 each month, EMP501 twice a year",
+      aside: !payroll || (!payroll.any && (!company.staff_band || company.staff_band === "just_me"))
+        ? undefined
+        : payroll.total == null
+          ? `Add ${payroll.month}`
+          : payroll.paid ? `${payroll.month} paid` : `${rands(payroll.total)}\ndue ${dueDay(payroll.due)}`,
+      asideTone: payroll?.paid ? "good" : "due",
+      onPress: go("/payroll"),
+    },
     { icon: "dollarsign.circle.fill", tone: "gold", title: "Dividends", sub: "Dividends tax and the DTR01", onPress: go("/dividends") },
     { icon: "calendar", tone: "teal", title: "SARS dates", sub: "Only the dates for this company", onPress: go("/sars-dates") },
     { icon: "dollarsign.circle.fill", tone: "gold", title: "Income", sub: "Money the company earned", onPress: go("/income-history") },

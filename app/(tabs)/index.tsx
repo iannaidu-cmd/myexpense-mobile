@@ -26,6 +26,7 @@ import { companySarsDatesFor, sarsDatesFor, type SarsDate } from "@/lib/sarsDate
 import { companyTaxFor } from "@/lib/companyFigures";
 import { companyYearForLabel } from "@/lib/companyYear";
 import { assetService } from "@/services/assetService";
+import { companyDatesInput, companyDatesInputNow } from "@/services/companyDatesService";
 import { companyTaxService } from "@/services/companyTaxService";
 import { seasonalPopup, SeasonalPopupKind } from "@/lib/seasonalPopups";
 import { incomeToCheckForVat, incomeVatCheckDoneKey, incomeVatCheckPopupKey } from "@/lib/itr12Summary";
@@ -435,12 +436,7 @@ export default function HomeScreen() {
         const prefs = await getNotificationPrefs();
         const own = prefs.sarsDeadlines ? sarsDatesFor({ earningType: role, hasSideIncome }) : [];
         const co = prefs.sarsDeadlines && isCompany
-          ? companySarsDatesFor({
-              yearEndMonth: company!.year_end_month,
-              hasPayroll: !!company!.staff_band && company!.staff_band !== "just_me",
-              vatCategory: company!.vat_number ? company!.vat_category : null,
-              turnoverTax: company!.turnover_tax_registered,
-            })
+          ? companySarsDatesFor(await companyDatesInput(company!).catch(() => companyDatesInputNow(company!)))
           : [];
         setSarsDates(isCompany ? co : own);
         scheduleSarsDateReminders([...own, ...co]);

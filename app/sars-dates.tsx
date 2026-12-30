@@ -23,6 +23,7 @@ import {
   SARS_DATES_SOURCE,
   companySarsDatesFor,
   sarsDatesFor,
+  type CompanyDatesInput,
   type SarsDate,
   type SarsDateKind,
 } from "@/lib/sarsDates";
@@ -36,11 +37,11 @@ import {
 import { profileService } from "@/services/profileService";
 import { useAuthStore } from "@/stores/authStore";
 import { yearEndLabel } from "@/lib/companyYear";
-import { companyTaxService } from "@/services/companyTaxService";
+import { companyDatesInput, companyDatesInputNow } from "@/services/companyDatesService";
 import { useActiveCompany } from "@/stores/companyStore";
 import { colour, radius, space } from "@/tokens";
-import { useRouter } from "expo-router";
-import React, { useEffect, useMemo, useState } from "react";
+import { useFocusEffect, useRouter } from "expo-router";
+import React, { useCallback, useEffect, useMemo, useState } from "react";
 import { ScrollView, StatusBar, Switch, Text, TouchableOpacity, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 
@@ -86,6 +87,11 @@ function companyRoute(id: string): string | null {
   if (id.startsWith("co-itr14-")) return "/itr14-pack";
   if (id.startsWith("co-vat-")) return "/vat-summary";
   if (id.startsWith("co-dwt-")) return "/dividends";
+  if (id.startsWith("co-emp201-")) {
+    const [, , y, m] = id.split("-");
+    return `/payroll?month=${y}-${m.padStart(2, "0")}`;
+  }
+  if (id.startsWith("co-emp501-")) return "/payroll?tab=year-end";
   return null;
 }
 
@@ -151,33 +157,25 @@ export default function SarsDatesScreen() {
   const router = useRouter();
   const openCompany = useActiveCompany();
   const company = role === "employer" ? openCompany : null;
-  const [dividendsDue, setDividendsDue] = useState<{ id: string; due: Date; detail: string }[]>([]);
-  useEffect(() => {
-    if (!company) return;
-    companyTaxService
-      .dividends(company.id)
-      .then((l) =>
-        setDividendsDue(
-          l
-            .filter((d) => d.tax_amount > 0 && !d.tax_paid_on)
-            .map((d) => ({ id: d.id, due: new Date(`${d.tax_due_on}T00:00:00`), detail: `On the dividend paid to ${d.recipient_name}` })),
-        ),
-      )
-      .catch(() => {});
-  }, [company]);
+  // The same input as company Home (services/companyDatesService.ts).
+  const [coInput, setCoInput] = useState<CompanyDatesInput | null>(null);
+  useFocusEffect(
+    useCallback(() => {
+      if (!company) return;
+      let live = true;
+      companyDatesInput(company)
+        .then((i) => live && setCoInput(i))
+        .catch(() => {});
+      return () => { live = false; };
+    }, [company]),
+  );
 
   const dates = useMemo(
     () =>
       company
-        ? companySarsDatesFor({
-            yearEndMonth: company.year_end_month,
-            hasPayroll: !!company.staff_band && company.staff_band !== "just_me",
-            vatCategory: company.vat_number ? company.vat_category : null,
-            dividendsTax: dividendsDue,
-            turnoverTax: company.turnover_tax_registered,
-          })
+        ? companySarsDatesFor(coInput ?? companyDatesInputNow(company))
         : sarsDatesFor({ earningType: role, hasSideIncome }),
-    [company, dividendsDue, role, hasSideIncome],
+    [company, coInput, role, hasSideIncome],
   );
   const open = (d: SarsDate) => {
     const route = company ? companyRoute(d.id) : null;

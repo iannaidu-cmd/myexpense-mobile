@@ -339,6 +339,8 @@ export type CompanyDatesInput = {
   dividendsTax?: { id: string; due: Date; detail: string }[];
   /** Registered for turnover tax (C4): its two payments, no top-up. */
   turnoverTax?: boolean;
+  /** Ids already dealt with (an EMP201 marked as paid, an EMP501 sent). */
+  done?: string[];
   today?: Date;
 };
 
@@ -446,6 +448,7 @@ export function companySarsDatesFor({
   vatCategory = null,
   dividendsTax = [],
   turnoverTax = false,
+  done = [],
   today = new Date(),
 }: CompanyDatesInput): SarsDate[] {
   const from = midnight(today);
@@ -480,7 +483,7 @@ export function companySarsDatesFor({
     all.push({ id: `co-dwt-${d.id}`, kind: "payment", date: lastBusinessDayOnOrBefore(d.due), title: "Dividends tax", detail: d.detail });
   }
 
-  const seen = new Set<string>();
+  const seen = new Set<string>(done);
   return all
     .filter((d) => d.date && d.date >= from && d.date < until)
     .sort((a, b) => a.date!.getTime() - b.date!.getTime() || a.title.localeCompare(b.title))

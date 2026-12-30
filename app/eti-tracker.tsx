@@ -11,7 +11,9 @@ import { IconSymbol } from "@/components/ui/icon-symbol";
 import { PLAN_INFO, isCompanyPlan, planIncludes, type CompanyPlan } from "@/lib/companyPlans";
 import { ETI_CHECKED, ETI_SOURCE, etiForMonth, etiTotal } from "@/lib/eti";
 import { safeBack } from "@/lib/navigation";
+import { payrollFigures, ymIso } from "@/lib/payroll";
 import { shareEmp201WorksheetPDF } from "@/services/emp201Service";
+import { payrollService, type PayrollMonthRow } from "@/services/payrollService";
 import { teamService, type EtiEmployeeRow } from "@/services/teamService";
 import { useActiveCompany } from "@/stores/companyStore";
 import { colour, radius, space } from "@/tokens";
@@ -63,11 +65,16 @@ export default function EtiTrackerScreen() {
     if (!company || !list) return;
     setDownloading(true);
     try {
+      // The month's payroll (C16), if entered, fills in PAYE, SDL and UIF.
+      const saved = (await payrollService.months(company.id).catch(() => [] as PayrollMonthRow[]))
+        .find((m) => m.month === ymIso(ym)) ?? null;
       await shareEmp201WorksheetPDF({
         companyName: company.name,
         year: ym.year,
         month: ym.month,
         employees: list,
+        payroll: saved ? payrollFigures(ym, saved.pay_lines, saved.paye_from_payroll ? saved.paye : null) : null,
+        etiBroughtForward: saved?.eti_brought_forward ?? 0,
         generatedOn: new Date().toLocaleDateString("en-ZA", { day: "numeric", month: "long", year: "numeric" }),
       });
     } catch {

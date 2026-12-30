@@ -31,6 +31,8 @@ import {
 } from "@/lib/vat";
 import { validateVATNumber } from "@/lib/validation";
 import { shareCsvFile } from "@/services/csvExportService";
+import { assetService } from "@/services/assetService";
+import { shareVat201PDF } from "@/services/vat201Service";
 import { expenseService } from "@/services/expenseService";
 import { loadVehicleLogbook } from "@/services/vehicleLogbookService";
 import { withLogbookShare, type VehicleLogbook } from "@/lib/vehicleClaim";
@@ -107,6 +109,10 @@ export default function VATSummaryScreen() {
   const [expensesLoading, setExpensesLoading] = useState(true);
   // Income entries that include VAT (output tax), any date.
   const [vatIncome, setVatIncome] = useState<any[]>([]);
+  // Company only (L5): every income entry, for the VAT201 worksheet's check
+  // of income without VAT, and the company's assets, for any sold.
+  const [allIncomeRows, setAllIncomeRows] = useState<any[]>([]);
+  const [makingVat201, setMakingVat201] = useState(false);
   // null until the user taps a chip: then the default follows VAT status.
   const [period, setPeriod] = useState<Period | null>(null);
   const [vatCategory, setVatCategory] = useState<VatCategory | null>(null);
@@ -154,6 +160,7 @@ export default function VATSummaryScreen() {
         profileService.getProfile(user.id),
       ]);
       setVatIncome(allIncome.filter((i) => incomeVat(i) > 0));
+      if (company) setAllIncomeRows(allIncome);
       if (company) {
         // A company counts as VAT registered when it has a VAT number.
         setVatRegistered(!!company.vat_number);
@@ -374,6 +381,33 @@ export default function VATSummaryScreen() {
       );
     } catch {
       showNotice({ title: "Couldn't export your VAT report", message: "Please try again." });
+    }
+  };
+
+  // L5: the company's VAT201 worksheet for the VAT period on screen.
+  const canVat201 = !!company && vatRegistered && effectivePeriod === "vatPeriod" && !!vatCategory && !!range && vatPeriodOffset <= 0;
+  const handleVat201 = async () => {
+    if (!company || !range) return;
+    setMakingVat201(true);
+    try {
+      const assets = await assetService.list(company.id).catch(() => []);
+      await shareVat201PDF({
+        companyName: company.name,
+        vatNumber,
+        period: range,
+        periodLabel: vatPeriodLabel(range),
+        income: allIncomeRows.filter((i) => isInRange(i.date, range)),
+        expenses: filtered,
+        assetsSold: assets
+          .filter((a) => a.sold_on && isInRange(a.sold_on, range) && a.sold_for != null)
+          .map((a) => ({ name: a.name, sold_for: Number(a.sold_for), sold_on: a.sold_on! })),
+        generatedOn: new Date().toLocaleDateString("en-ZA", { day: "numeric", month: "long", year: "numeric" }),
+      });
+      showNotice({ title: "Your VAT201 figures are ready to type into eFiling." });
+    } catch {
+      showNotice({ title: "Couldn't make the VAT201 worksheet", message: "Please try again." });
+    } finally {
+      setMakingVat201(false);
     }
   };
 
@@ -969,6 +1003,26 @@ export default function VATSummaryScreen() {
               ))
             )}
 
+            {canVat201 && (
+              <TouchableOpacity
+                onPress={handleVat201}
+                disabled={makingVat201}
+                accessibilityRole="button"
+                style={{
+                  marginTop: space.xl,
+                  borderRadius: radius.pill,
+                  backgroundColor: colour.primary,
+                  height: 52,
+                  alignItems: "center",
+                  justifyContent: "center",
+                  opacity: makingVat201 ? 0.6 : 1,
+                }}
+              >
+                <Text style={{ ...typography.btnL, color: colour.textOnPrimary }}>
+                  {makingVat201 ? "Making the worksheet..." : "Get my VAT201 figures"}
+                </Text>
+              </TouchableOpacity>
+            )}
             <TouchableOpacity
               onPress={handleExport}
               style={{
