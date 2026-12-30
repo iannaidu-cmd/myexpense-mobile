@@ -84,6 +84,8 @@ async function preview(supabase: any, userId: string) {
   rows.claims_removed = await count("claims", (q) => q.eq("user_id", userId).in("status", [...REMOVED_CLAIM_STATUSES]));
   rows.claims_kept = await count("claims", (q) => q.eq("user_id", userId).in("status", [...KEPT_CLAIM_STATUSES]));
   rows.company_members = await count("company_members", (q) => q.eq("user_id", userId));
+  rows.renewal_notices = await count("annual_renewal_notices", (q) => q.eq("user_id", userId).not("sent_to", "is", null));
+  rows.funnel_events = await count("funnel_events", (q) => q.eq("user_id", userId));
   rows.expenses_with_slip = await count("expenses", (q) => q.eq("user_id", userId).not("storage_path", "is", null));
   const files = await listAllFiles(supabase as PurgeClient, userId);
   return { id: userId, files: files.length, rows };

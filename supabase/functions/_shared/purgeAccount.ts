@@ -18,6 +18,10 @@
 //   sits in the staff member's receipt folder.
 // - terms_acceptances: proof of what the person agreed to. No personal data
 //   beyond the user id.
+// - annual_renewal_notices: proof the yearly renewal notice was sent, and
+//   when. Kept, with the email it went to cleared.
+// - funnel_events: app usage counts. Kept, with the user id cleared, so the
+//   numbers stay the same but no longer point to the person.
 //
 // Removed or cleared:
 // - Receipt and slip photos in storage (every folder, paged), except slips
@@ -166,6 +170,9 @@ export async function purgeUserData(client: PurgeClient, userId: string, purgedA
     "expenses",
     await client.from("expenses").update({ receipt_url: null, storage_path: null, ocr_raw: null }).eq("user_id", userId),
   );
+  // Kept as records, without anything that points to the person.
+  check("annual_renewal_notices", await client.from("annual_renewal_notices").update({ sent_to: null }).eq("user_id", userId));
+  check("funnel_events", await client.from("funnel_events").update({ user_id: null }).eq("user_id", userId));
   check("profiles", await client.from("profiles").update({ ...PROFILE_SCRUB, purged_at: purgedAt }).eq("id", userId));
 
   return { filesRemoved: toRemove.length, slipsKept: all.length - toRemove.length };

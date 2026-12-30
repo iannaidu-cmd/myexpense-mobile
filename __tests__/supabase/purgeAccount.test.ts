@@ -139,6 +139,22 @@ describe("purgeUserData", () => {
     expect(calls.some((c) => c.table === "income")).toBe(false);
   });
 
+  it("keeps renewal notices and usage events but clears the email and user id", async () => {
+    const { client, calls } = fakeClient({ files });
+    await purgeUserData(client, U, "2027-02-01T00:00:00Z");
+    expect(calls.find((c) => c.table === "annual_renewal_notices")).toMatchObject({
+      op: "update",
+      values: { sent_to: null },
+      filters: [["eq", "user_id", U]],
+    });
+    expect(calls.find((c) => c.table === "funnel_events")).toMatchObject({
+      op: "update",
+      values: { user_id: null },
+      filters: [["eq", "user_id", U]],
+    });
+    expect(calls.some((c) => (c.table === "annual_renewal_notices" || c.table === "funnel_events") && c.op === "delete")).toBe(false);
+  });
+
   it("fails, and leaves the profile alone, when a file can't be removed", async () => {
     const { client, calls } = fakeClient({ files, failRemove: true });
     await expect(purgeUserData(client, U, "2027-02-01T00:00:00Z")).rejects.toThrow("remove failed");
