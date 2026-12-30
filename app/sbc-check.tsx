@@ -9,7 +9,8 @@ import { showNotice } from "@/components/NoticeHost";
 import { COMPANY_TAX_CHECKED, sbcResult, type SbcResult } from "@/lib/companyTax";
 import { safeBack } from "@/lib/navigation";
 import { SBC_TURNOVER_LIMIT } from "@/lib/taxRules";
-import { incomeService } from "@/services/incomeService";
+import { companyYearForLabel } from "@/lib/companyYear";
+import { companyTaxService } from "@/services/companyTaxService";
 import { useAuthStore } from "@/stores/authStore";
 import { useActiveCompany, useCompanyStore } from "@/stores/companyStore";
 import { useExpenseStore } from "@/stores/expenseStore";
@@ -41,7 +42,11 @@ export default function SbcCheckScreen() {
 
   useEffect(() => {
     if (!userId || !company) return;
-    incomeService.getTotals(userId, taxYear).then((t) => setIncome(t.totalIncome)).catch(() => {});
+    // The company's financial year, as on company Home (lib/companyFigures.ts).
+    companyTaxService
+      .yearTotals(userId, company, companyYearForLabel(company.year_end_month, taxYear))
+      .then((t) => setIncome(t.income))
+      .catch(() => {});
   }, [userId, company, taxYear]);
 
   const seeResult = async () => {

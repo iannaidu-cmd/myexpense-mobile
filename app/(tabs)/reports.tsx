@@ -31,7 +31,11 @@ import {
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { nextNonProvisionalDeadline } from "@/lib/sarsDates";
-import { companyTaxBasis, companyTaxEstimate, sbcResult } from "@/lib/companyTax";
+import { companyTaxBasis } from "@/lib/companyTax";
+import { companyTaxFor } from "@/lib/companyFigures";
+import { companyYearForLabel } from "@/lib/companyYear";
+import { assetService } from "@/services/assetService";
+import { companyTaxService } from "@/services/companyTaxService";
 import {
   FigureRow, OverviewCard, PeriodTabs, ReportList, StackedBarChart, TaxStrip, YearPill,
   last12Months, trend, usePeriodSlice, type MonthRow, type ReportRow,
@@ -157,12 +161,14 @@ export default function ReportsTab() {
 // company's figures. Overview of income and expenses, profit, the company tax
 // estimate with VAT owed, then the reports that apply to a company. Payroll,
 // dividends tax and the ITR14 pack join the list as they're built (Phases 4–5).
+// The year's figures are the company's own financial year, the same sums as
+// company Home and provisional tax (lib/companyFigures.ts).
 function CompanyReports({ company }: { company: Company }) {
   const router = useRouter();
   const { user } = useAuthStore();
   const { activeTaxYear } = useExpenseStore();
   const [months, setMonths] = useState<MonthRow[]>([]);
-  const [fig, setFig] = useState<{ income: number; deductions: number; receipts: number } | null>(null);
+  const [fig, setFig] = useState<{ income: number; deductions: number; receipts: number; allowances: number } | null>(null);
   const [vat, setVat] = useState<{ label: string; owed: number; due: Date } | null>(null);
   const [refreshing, setRefreshing] = useState(false);
   const vatRegistered = !!company.vat_number;
@@ -183,18 +189,15 @@ function CompanyReports({ company }: { company: Company }) {
         const input = expenses.reduce((s, e) => s + claimableInputVat(e), 0);
         return { label: vatPeriodLabel(next.period), owed: output - input, due: next.due };
       };
-      const [inc, exp, allIncome, allExpenses, v] = await Promise.all([
-        incomeService.getTotals(user.id, activeTaxYear),
-        expenseService.getTotals(user.id, activeTaxYear, vatRegistered),
-        incomeService.getIncome(user.id, activeTaxYear),
-        expenseService.getExpenses(user.id, activeTaxYear),
+      const year = companyYearForLabel(company.year_end_month, activeTaxYear);
+      const [t, allowances, allIncome, allExpenses, v] = await Promise.all([
+        companyTaxService.yearTotals(user.id, company, year),
+        assetService.allowancesForYear(company, year).catch(() => 0),
+        incomeService.getIncome(user.id),
+        expenseService.getAllExpenses(user.id),
         vatLoad(),
       ]);
-      setFig({
-        income: inc.totalIncome,
-        deductions: exp.totalDeductions,
-        receipts: allExpenses.filter((e) => !!e.receipt_url).length,
-      });
+      setFig({ income: t.income, deductions: t.deductions, receipts: t.receipts, allowances });
       // Income without VAT; a VAT vendor's expenses without the VAT it claims back.
       setMonths(last12Months((m) => ({
         income: allIncome.filter((i) => i.date.startsWith(m)).reduce((s, i) => s + incomeExVat(i), 0),
@@ -208,7 +211,7 @@ function CompanyReports({ company }: { company: Company }) {
     } finally {
       setRefreshing(false);
     }
-  }, [user, activeTaxYear, vatRegistered, vatCategory]);
+  }, [user, activeTaxYear, vatRegistered, vatCategory, company]);
   useFocusEffect(useCallback(() => { load(); }, [load]));
 
   const p = usePeriodSlice(months, activeTaxYear);
@@ -223,9 +226,10 @@ function CompanyReports({ company }: { company: Company }) {
   const tProfit = trend(pInc - pExp, prevInc - prevExp);
 
   // Same sums as the company Home (C2).
-  const sbc = fig ? sbcResult(company, fig.income) : null;
+  const ct = fig ? companyTaxFor(fig, company, fig.allowances) : null;
+  const sbc = ct?.sbc ?? null;
   const loss = company.assessed_loss ?? 0;
-  const tax = fig && sbc ? companyTaxEstimate(Math.max(fig.income - fig.deductions - loss, 0), sbc) : null;
+  const tax = ct ? ct.tax : null;
   const dueDay = (d: Date) => d.toLocaleDateString("en-ZA", { day: "numeric", month: "short" });
   const go = (route: string) => () => router.push(route as any);
 
@@ -248,6 +252,10 @@ function CompanyReports({ company }: { company: Company }) {
     });
   }
   rows.push(
+    { icon: "calendar", tone: "primary", title: "Provisional tax", sub: "IRP6, paid twice a year", aside: tax != null ? rands(tax) : undefined, asideTone: "muted", onPress: go("/company-provisional-tax") },
+    { icon: "briefcase.fill", tone: "teal", title: "Things you own", sub: "What the company claims on them", aside: fig && fig.allowances > 0 ? rands(fig.allowances) : undefined, asideTone: "good", onPress: go("/assets") },
+    { icon: "dollarsign.circle.fill", tone: "gold", title: "Dividends", sub: "Dividends tax and the DTR01", onPress: go("/dividends") },
+    { icon: "calendar", tone: "teal", title: "SARS dates", sub: "Only the dates for this company", onPress: go("/sars-dates") },
     { icon: "dollarsign.circle.fill", tone: "gold", title: "Income", sub: "Money the company earned", onPress: go("/income-history") },
     { icon: "list.bullet", tone: "primary", title: "Expenses", sub: "Every expense, with its category", onPress: go("/expense-history") },
     { icon: "doc.zipper", tone: "teal", title: "Receipt photos", sub: "Download them all", onPress: go("/export-receipts") },
@@ -294,7 +302,7 @@ function CompanyReports({ company }: { company: Company }) {
                 ...(vat ? [{ value: rands(Math.abs(vat.owed)), label: vat.owed >= 0 ? "VAT owed" : "VAT back" }] : []),
                 { value: String(fig.receipts), label: "Receipts" },
               ]}
-              onPress={go("/sbc-check")}
+              onPress={go("/company-provisional-tax")}
             />
             <ReportList rows={rows} />
           </>

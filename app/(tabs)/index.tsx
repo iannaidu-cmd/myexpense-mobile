@@ -22,13 +22,17 @@ import { answeredFor, canClaimTravel, type TravelClaim } from "@/lib/travelCheck
 import { loadTravelClaim, sideIncomeTotals } from "@/services/travelClaimService";
 import { isEnabled } from "@/lib/featureFlags";
 import { effectiveEarningType, heroPaletteFor } from "@/lib/roles";
-import { sarsDatesFor, type SarsDate } from "@/lib/sarsDates";
+import { companySarsDatesFor, sarsDatesFor, type SarsDate } from "@/lib/sarsDates";
+import { companyTaxFor } from "@/lib/companyFigures";
+import { companyYearForLabel } from "@/lib/companyYear";
+import { assetService } from "@/services/assetService";
+import { companyTaxService } from "@/services/companyTaxService";
 import { seasonalPopup, SeasonalPopupKind } from "@/lib/seasonalPopups";
 import { incomeToCheckForVat, incomeVatCheckDoneKey, incomeVatCheckPopupKey } from "@/lib/itr12Summary";
-import { INCOME_VAT_CHECK_TAX_YEAR, claimableInputVat } from "@/lib/vat";
+import { INCOME_VAT_CHECK_TAX_YEAR } from "@/lib/vat";
 import { CompanyCards, WorkspaceButton, WorkspaceSwitcher } from "@/components/CompanyHome";
 import { CompanyTeamTiles, MemberHome } from "@/components/TeamHome";
-import { companyTaxBasis, companyTaxEstimate, sbcResult } from "@/lib/companyTax";
+import { companyTaxBasis, sbcResult } from "@/lib/companyTax";
 import { useActiveCompany, useCompanyStore } from "@/stores/companyStore";
 import { colour, radius, space, typography } from "@/tokens";
 import { AppReleaseInfo, Expense, TaxLiabilityEstimate } from "@/types/database";
@@ -307,7 +311,7 @@ export default function HomeScreen() {
   const isCompany = isEmployer && !!company;
   const workspaceKey = isCompany ? company!.id : "personal";
   const [switcherOpen, setSwitcherOpen] = useState(false);
-  const [companyFig, setCompanyFig] = useState<{ deductions: number; vatOwed: number } | null>(null);
+  const [companyFig, setCompanyFig] = useState<{ deductions: number; vatOwed: number; allowances: number } | null>(null);
   const palette = heroPaletteFor(isCompany ? "employer" : role === "employer" ? "self_employed" : earningType);
   const irp5Entries = useIRP5Store((s) => s.entries);
   const loadIRP5 = useIRP5Store((s) => s.load);
@@ -425,13 +429,20 @@ export default function HomeScreen() {
         });
       }
       if (profile?.full_name) setFirstName(profile.full_name.split(" ")[0]);
-      // Company SARS dates come with part 5 (C15); the personal reminders stay
-      // as they are while a company is open.
-      if (phase2 && !isCompany) {
+      // SARS dates: the person's own, or with a company open the company's
+      // (C15). Reminders cover both, so switching workspace drops none.
+      if (phase2) {
         const prefs = await getNotificationPrefs();
-        const dates = prefs.sarsDeadlines ? sarsDatesFor({ earningType: role, hasSideIncome }) : [];
-        setSarsDates(dates);
-        scheduleSarsDateReminders(dates);
+        const own = prefs.sarsDeadlines ? sarsDatesFor({ earningType: role, hasSideIncome }) : [];
+        const co = prefs.sarsDeadlines && isCompany
+          ? companySarsDatesFor({
+              yearEndMonth: company!.year_end_month,
+              hasPayroll: !!company!.staff_band && company!.staff_band !== "just_me",
+              vatCategory: company!.vat_number ? company!.vat_category : null,
+            })
+          : [];
+        setSarsDates(isCompany ? co : own);
+        scheduleSarsDateReminders([...own, ...co]);
       }
       if (isEmployee) {
         loadIRP5();
@@ -457,9 +468,16 @@ export default function HomeScreen() {
       setRecentIncome(recentInc);
       setTaxLiability(liabilityEstimate);
       if (isCompany) {
-        const rows = await expenseService.getExpenses(user.id, activeTaxYear).catch(() => []);
-        const inputVat = rows.reduce((t, e) => t + claimableInputVat(e), 0);
-        setCompanyFig({ deductions: totals.totalDeductions, vatOwed: incomeTotals.totalVat - inputVat });
+        // The company's own financial year, the same sums as Reports,
+        // provisional tax and the ITR14 pack (lib/companyFigures.ts).
+        const year = companyYearForLabel(company!.year_end_month, activeTaxYear);
+        const [t, allowances] = await Promise.all([
+          companyTaxService.yearTotals(user.id, company!, year),
+          assetService.allowancesForYear(company!, year).catch(() => 0),
+        ]);
+        setTotalIncome(t.income);
+        setTotalExpenses(t.expenses);
+        setCompanyFig({ deductions: t.deductions, vatOwed: t.outputVat - t.inputVat, allowances });
       } else {
         setCompanyFig(null);
       }
@@ -485,7 +503,7 @@ export default function HomeScreen() {
         loadDataRef.current(true);
       }
     }
-  }, [user?.id, activeTaxYear, phase2, role, isEmployee, loadIRP5, employeeScreens, loadTravelAnswers, sideIncomeOn, hasSideIncome, isCompany, workspaceKey, company?.vat_number]);
+  }, [user?.id, activeTaxYear, phase2, role, isEmployee, loadIRP5, employeeScreens, loadTravelAnswers, sideIncomeOn, hasSideIncome, isCompany, workspaceKey, company]);
   useEffect(() => { loadDataRef.current = loadData; }, [loadData]);
 
   // Fire when auth initialises (user changes null → User)
@@ -667,8 +685,8 @@ export default function HomeScreen() {
   // C2 hero: company tax on income less deductible expenses and last year's
   // assessed loss, on the small business rates when it may qualify.
   const sbc = isCompany ? sbcResult(company!, totalIncome) : null;
-  const companyTax = isCompany && sbc && companyFig
-    ? companyTaxEstimate(Math.max(totalIncome - companyFig.deductions - (company!.assessed_loss ?? 0), 0), sbc)
+  const companyTax = isCompany && companyFig
+    ? companyTaxFor({ income: totalIncome, deductions: companyFig.deductions }, company!, companyFig.allowances).tax
     : 0;
 
   return (
@@ -801,9 +819,8 @@ export default function HomeScreen() {
 
               <TouchableOpacity
                 activeOpacity={0.8}
-                disabled={isCompany}
                 onPress={() =>
-                  router.push((taxLiability ? "/tax-liability-summary" : "/tax-liability-inputs") as any)
+                  router.push((isCompany ? "/company-provisional-tax" : taxLiability ? "/tax-liability-summary" : "/tax-liability-inputs") as any)
                 }
               >
                 <View style={{ flexDirection: "row", alignItems: "center", gap: 8, marginBottom: 10 }}>
@@ -1008,6 +1025,7 @@ export default function HomeScreen() {
                 onScan={() => router.push("/scan-receipt-camera" as any)}
               />
               <CompanyTeamTiles company={company!} />
+              <NextSarsDateCard dates={sarsDates} />
             </>) : isEmployee ? (
               <EmployeeCards
                 irp5Count={irp5ThisYear}

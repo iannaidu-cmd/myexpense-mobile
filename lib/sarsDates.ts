@@ -1,4 +1,5 @@
 import { lastBusinessDayOnOrBefore } from "@/lib/publicHolidays";
+import { lastFinishedVatPeriod, shiftVatPeriod, vatPeriodLabel, vatReturnDue } from "@/lib/vatPeriod";
 
 // SARS filing-season dates — the ONE place these live. Screens, popups and
 // notifications all read from here; never write 13 Jul / 23 Oct / 22 Jan
@@ -286,4 +287,171 @@ export function sarsDatesFor({ earningType, hasSideIncome = false, today = new D
 /** Whole days from today until `date` (0 = today). */
 export function daysUntil(date: Date, today: Date = new Date()): number {
   return Math.round((midnight(date).getTime() - midnight(today).getTime()) / 86_400_000);
+}
+
+// ─── Company SARS dates (Phase 2, part 5: C15) ────────────────────────────────
+// Only the dates that apply to one company, from its year end and what it is
+// registered for. Sources: SARS tax calendar, PAYE, VAT, provisional tax and
+// dividends tax pages, checked 10 Dec 2026.
+//
+// - Provisional tax (IRP6): 1st payment on the last day of the 6th month of
+//   the financial year, 2nd on its last day. Optional top-up: 7 months after
+//   a February year end (30 September), 6 months after any other.
+// - ITR14: within 12 months of year end.
+// - EMP201: by the 7th of each month, for the month before.
+// - EMP501: interim by 31 October (March to August), annual by 31 May.
+// - VAT201: last business day of the month after the VAT period (eFiling).
+// - Dividends tax: last business day of the month after the dividend is paid.
+// Every due date on a weekend or public holiday moves to the business day
+// before it. Monthly and two-monthly returns show for the next 90 days only,
+// so the list isn't twelve EMP201s long.
+// ─────────────────────────────────────────────────────────────────────────────
+
+/** How far ahead monthly and two-monthly returns are listed. */
+export const COMPANY_REPEAT_DAYS = 90;
+
+export type CompanyDatesInput = {
+  yearEndMonth: number;
+  /** Has staff on payroll: EMP201 and EMP501 apply. */
+  hasPayroll: boolean;
+  /** VAT category when VAT registered with two-monthly periods. */
+  vatCategory?: "A" | "B" | null;
+  /** Unpaid dividends tax, one date each. */
+  dividendsTax?: { id: string; due: Date; detail: string }[];
+  today?: Date;
+};
+
+const SHORT_MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+const LONG_MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
+
+/** Last day of the month `offset` months after `month0` (0-based) of `year`. */
+const monthEnd = (year: number, month0: number, offset = 0) => new Date(year, month0 + offset + 1, 0);
+
+function companyYearDates(yearEndMonth: number, endYear: number): SarsDate[] {
+  const m0 = yearEndMonth - 1; // year-end month, 0-based
+  const end = monthEnd(endYear, m0);
+  const startYear = endYear - 1;
+  const ty = `${startYear}/${String(endYear).slice(-2)}`;
+  const feb = yearEndMonth === 2;
+  return [
+    {
+      id: `co-irp6-1-${endYear}`,
+      kind: "payment",
+      // Six months into the year: the year starts the month after year end.
+      date: lastBusinessDayOnOrBefore(monthEnd(startYear, m0, 6)),
+      title: "1st provisional payment (IRP6)",
+      detail: `Company tax for ${ty}`,
+    },
+    {
+      id: `co-irp6-2-${endYear}`,
+      kind: "payment",
+      date: lastBusinessDayOnOrBefore(end),
+      title: "2nd provisional payment (IRP6)",
+      detail: `Company tax for ${ty}`,
+    },
+    {
+      id: `co-irp6-3-${endYear}`,
+      kind: "topup",
+      date: lastBusinessDayOnOrBefore(monthEnd(endYear, m0, feb ? 7 : 6)),
+      title: "Top-up payment, if you owe more",
+      detail: `Optional, for ${ty}`,
+    },
+    {
+      id: `co-ye-${endYear}`,
+      kind: "year_end",
+      date: end,
+      title: "Financial year ends",
+      detail: `Expenses up to this date count for ${ty}`,
+    },
+    {
+      id: `co-itr14-${endYear}`,
+      kind: "return",
+      date: lastBusinessDayOnOrBefore(monthEnd(endYear, m0, 12)),
+      title: "Company tax return (ITR14)",
+      detail: `For the year that ended ${SHORT_MONTHS[m0]} ${endYear}`,
+    },
+  ];
+}
+
+function emp501Dates(year: number): SarsDate[] {
+  return [
+    {
+      id: `co-emp501-annual-${year}`,
+      kind: "return",
+      date: lastBusinessDayOnOrBefore(new Date(year, 4, 31)),
+      title: "Payroll year-end check (EMP501)",
+      detail: `Staff IRP5s for March ${year - 1} to Feb ${year}`,
+    },
+    {
+      id: `co-emp501-interim-${year}`,
+      kind: "return",
+      date: lastBusinessDayOnOrBefore(new Date(year, 9, 31)),
+      title: "Payroll mid-year check (EMP501)",
+      detail: `March to August ${year}`,
+    },
+  ];
+}
+
+/** EMP201 for the month before `month0` of `year`, due by the 7th. */
+function emp201Date(year: number, month0: number): SarsDate {
+  const forMonth = new Date(year, month0 - 1, 1);
+  return {
+    id: `co-emp201-${forMonth.getFullYear()}-${forMonth.getMonth() + 1}`,
+    kind: "return",
+    date: lastBusinessDayOnOrBefore(new Date(year, month0, 7)),
+    title: "Payroll return (EMP201)",
+    detail: `PAYE, UIF and SDL for ${LONG_MONTHS[forMonth.getMonth()]}`,
+  };
+}
+
+/** Upcoming SARS dates for one company over the next 12 months, soonest first. */
+export function companySarsDatesFor({
+  yearEndMonth,
+  hasPayroll,
+  vatCategory = null,
+  dividendsTax = [],
+  today = new Date(),
+}: CompanyDatesInput): SarsDate[] {
+  const from = midnight(today);
+  const until = new Date(from.getFullYear() + 1, from.getMonth(), from.getDate());
+  const repeatUntil = new Date(from.getFullYear(), from.getMonth(), from.getDate() + COMPANY_REPEAT_DAYS);
+  const y = from.getFullYear();
+
+  const all: SarsDate[] = [];
+  for (const endYear of [y - 1, y, y + 1, y + 2]) all.push(...companyYearDates(yearEndMonth, endYear));
+  if (hasPayroll) {
+    for (const yr of [y, y + 1]) all.push(...emp501Dates(yr));
+    for (let k = 0; k <= 4; k++) {
+      const d = emp201Date(y, from.getMonth() + k);
+      if (d.date! < repeatUntil) all.push(d);
+    }
+  }
+  if (vatCategory) {
+    let p = lastFinishedVatPeriod(vatCategory, from);
+    for (let k = 0; k < 3; k++, p = shiftVatPeriod(p, 1)) {
+      const due = vatReturnDue(p);
+      if (due >= repeatUntil) break;
+      all.push({
+        id: `co-vat-${p.end}`,
+        kind: "return",
+        date: due,
+        title: "VAT return (VAT201)",
+        detail: `${vatPeriodLabel(p)}, on eFiling`,
+      });
+    }
+  }
+  for (const d of dividendsTax) {
+    all.push({ id: `co-dwt-${d.id}`, kind: "payment", date: lastBusinessDayOnOrBefore(d.due), title: "Dividends tax", detail: d.detail });
+  }
+
+  const seen = new Set<string>();
+  return all
+    .filter((d) => d.date && d.date >= from && d.date < until)
+    .sort((a, b) => a.date!.getTime() - b.date!.getTime() || a.title.localeCompare(b.title))
+    .filter((d) => (seen.has(d.id) ? false : (seen.add(d.id), true)));
+}
+
+/** Dividends tax is due by the last business day of the month after payment. */
+export function dividendsTaxDue(paidOn: Date): Date {
+  return lastBusinessDayOnOrBefore(new Date(paidOn.getFullYear(), paidOn.getMonth() + 2, 0));
 }

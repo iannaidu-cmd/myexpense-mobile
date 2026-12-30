@@ -6,6 +6,10 @@
 // preference: it schedules a push reminder for each date and shows the next
 // date on Home.
 // Opens from Me > Notifications and the Home "Next SARS date" card.
+//
+// With a company open (Phase 2, part 5: C15) it lists that company's dates
+// instead: provisional tax, ITR14, payroll returns when it has staff, VAT
+// when registered, and dividends tax still to pay. Rows open their screen.
 // ─────────────────────────────────────────────────────────────────────────────
 
 import { MXBackHeader } from "@/components/MXBackHeader";
@@ -16,6 +20,7 @@ import {
   fmtShortDate,
   SARS_DATES_CHECKED,
   SARS_DATES_SOURCE,
+  companySarsDatesFor,
   sarsDatesFor,
   type SarsDate,
   type SarsDateKind,
@@ -29,9 +34,13 @@ import {
 } from "@/services/notificationService";
 import { profileService } from "@/services/profileService";
 import { useAuthStore } from "@/stores/authStore";
+import { yearEndLabel } from "@/lib/companyYear";
+import { companyTaxService } from "@/services/companyTaxService";
+import { useActiveCompany } from "@/stores/companyStore";
 import { colour, radius, space } from "@/tokens";
+import { useRouter } from "expo-router";
 import React, { useEffect, useMemo, useState } from "react";
-import { ScrollView, StatusBar, Switch, Text, View } from "react-native";
+import { ScrollView, StatusBar, Switch, Text, TouchableOpacity, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 
 const COMING_UP_DAYS = 90;
@@ -69,11 +78,22 @@ function DateBox({ date, bg, monthColour }: { date: Date | null; bg: string; mon
   );
 }
 
-function DateRow({ item, isNext }: { item: SarsDate; isNext: boolean }) {
+/** The screen a company date opens (C15). */
+function companyRoute(id: string): string | null {
+  if (id.startsWith("co-irp6-")) return "/company-provisional-tax";
+  if (id.startsWith("co-vat-")) return "/vat-summary";
+  if (id.startsWith("co-dwt-")) return "/dividends";
+  return null;
+}
+
+function DateRow({ item, isNext, onPress }: { item: SarsDate; isNext: boolean; onPress?: () => void }) {
   const days = item.date ? daysUntil(item.date) : null;
   const box = BOX[item.kind];
   return (
-    <View
+    <TouchableOpacity
+      disabled={!onPress}
+      onPress={onPress}
+      activeOpacity={0.85}
       accessible
       accessibilityLabel={`${item.title}, ${item.date ? fmtShortDate(item.date) : "to be confirmed"}. ${item.detail}`}
       style={{
@@ -102,7 +122,7 @@ function DateRow({ item, isNext }: { item: SarsDate; isNext: boolean }) {
           {daysLeftLabel(days)}
         </Text>
       )}
-    </View>
+    </TouchableOpacity>
   );
 }
 
@@ -120,7 +140,40 @@ export default function SarsDatesScreen() {
   const [fullName, setFullName] = useState("");
   const [remind, setRemind] = useState(true);
 
-  const dates = useMemo(() => sarsDatesFor({ earningType: role, hasSideIncome }), [role, hasSideIncome]);
+  const router = useRouter();
+  const openCompany = useActiveCompany();
+  const company = role === "employer" ? openCompany : null;
+  const [dividendsDue, setDividendsDue] = useState<{ id: string; due: Date; detail: string }[]>([]);
+  useEffect(() => {
+    if (!company) return;
+    companyTaxService
+      .dividends(company.id)
+      .then((l) =>
+        setDividendsDue(
+          l
+            .filter((d) => d.tax_amount > 0 && !d.tax_paid_on)
+            .map((d) => ({ id: d.id, due: new Date(`${d.tax_due_on}T00:00:00`), detail: `On the dividend paid to ${d.recipient_name}` })),
+        ),
+      )
+      .catch(() => {});
+  }, [company]);
+
+  const dates = useMemo(
+    () =>
+      company
+        ? companySarsDatesFor({
+            yearEndMonth: company.year_end_month,
+            hasPayroll: !!company.staff_band && company.staff_band !== "just_me",
+            vatCategory: company.vat_number ? company.vat_category : null,
+            dividendsTax: dividendsDue,
+          })
+        : sarsDatesFor({ earningType: role, hasSideIncome }),
+    [company, dividendsDue, role, hasSideIncome],
+  );
+  const open = (d: SarsDate) => {
+    const route = company ? companyRoute(d.id) : null;
+    return route ? () => router.push(route as any) : undefined;
+  };
 
   useEffect(() => {
     getNotificationPrefs().then((p) => setRemind(p.sarsDeadlines));
@@ -154,21 +207,23 @@ export default function SarsDatesScreen() {
   const laterTitle = laterYears.size === 1 ? `Later in ${[...laterYears][0]}` : "Later";
   const nextId = dates.find((d) => d.date)?.id;
 
-  const subtitle = [fullName, EARNING_CHOICES[role].label].filter(Boolean).join(" · ");
+  const subtitle = company
+    ? `${company.name} · ${yearEndLabel(company.year_end_month)}`
+    : [fullName, EARNING_CHOICES[role].label].filter(Boolean).join(" · ");
 
   return (
     <SafeAreaView edges={["top"]} style={{ flex: 1, backgroundColor: colour.background }}>
       <StatusBar barStyle="dark-content" />
-      <MXBackHeader title="Your SARS dates" subtitle={subtitle} />
+      <MXBackHeader title={company ? "SARS dates" : "Your SARS dates"} subtitle={subtitle} />
       <ScrollView contentContainerStyle={{ paddingHorizontal: space.lg, paddingBottom: space["5xl"] }} showsVerticalScrollIndicator={false}>
         {comingUp.length > 0 && <SectionTitle>Coming up</SectionTitle>}
         {comingUp.map((d) => (
-          <DateRow key={d.id} item={d} isNext={d.id === nextId} />
+          <DateRow key={d.id} item={d} isNext={d.id === nextId} onPress={open(d)} />
         ))}
 
         {later.length > 0 && <SectionTitle>{laterTitle}</SectionTitle>}
         {later.map((d) => (
-          <DateRow key={d.id} item={d} isNext={d.id === nextId} />
+          <DateRow key={d.id} item={d} isNext={d.id === nextId} onPress={open(d)} />
         ))}
 
         <View
@@ -198,7 +253,7 @@ export default function SarsDatesScreen() {
         </View>
 
         <Text style={{ fontSize: 12.5, lineHeight: 18, color: colour.textSub, marginTop: space.lg }}>
-          From the {SARS_DATES_SOURCE}, checked {SARS_DATES_CHECKED}. A date on a weekend or public holiday moves to
+          From the {company ? "SARS tax calendar, PAYE, VAT and provisional tax pages" : SARS_DATES_SOURCE}, checked {SARS_DATES_CHECKED}. A date on a weekend or public holiday moves to
           the business day before it.
         </Text>
       </ScrollView>
