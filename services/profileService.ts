@@ -32,6 +32,8 @@ export interface UpdateProfile {
   has_side_income?: boolean | null;
   turnover_tax_answers?: Record<string, boolean | null> | null;
   turnover_tax_registered_on?: string | null;
+  turnover_business_started_on?: string | null;
+  turnover_tax_applied_on?: string | null;
 }
 
 export const profileService = {

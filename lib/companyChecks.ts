@@ -24,7 +24,6 @@ import { TURNOVER_TAX_LIMIT } from "@/lib/taxRules";
 
 export const TURNOVER_CHECK_SOURCE = "SARS turnover tax guide";
 export const TURNOVER_CHECK_CHECKED = "30 Dec 2026";
-export const TURNOVER_REGISTER_SOURCE = "SARS how to register for turnover tax";
 export const TURNOVER_TAX_URL = "https://www.sars.gov.za/types-of-tax/turnover-tax/";
 export const TURNOVER_REGISTER_URL = "https://www.sars.gov.za/types-of-tax/turnover-tax/how-to-register/";
 

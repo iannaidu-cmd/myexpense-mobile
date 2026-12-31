@@ -23,6 +23,10 @@ export interface Profile {
   turnover_tax_answers?: Record<string, boolean | null> | null;
   /** Phase 2 (F3): "YYYY-MM-DD" the person registered for turnover tax; null = not registered. */
   turnover_tax_registered_on?: string | null;
+  /** Phase 2 (F2): "YYYY-MM-DD" the business started trading. */
+  turnover_business_started_on?: string | null;
+  /** Phase 2 (F2): "YYYY-MM-DD" the turnover tax application was sent to SARS. */
+  turnover_tax_applied_on?: string | null;
   /** "YYYY-MM-DD" — drives age-based rebate selection in lib/taxLiability.ts. */
   date_of_birth: string | null;
   medical_aid_monthly: number | null;

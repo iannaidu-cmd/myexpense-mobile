@@ -14,7 +14,6 @@ import {
   TURNOVER_ALLOWED_SHARES,
   TURNOVER_CHECK_CHECKED,
   TURNOVER_CHECK_SOURCE,
-  TURNOVER_REGISTER_SOURCE,
   TURNOVER_REGISTER_URL,
   turnoverResult,
   type CheckResult,
@@ -24,6 +23,7 @@ import { companyTaxFor } from "@/lib/companyFigures";
 import { turnoverTaxEstimate } from "@/lib/companyTax";
 import { MONTH_NAMES, companyYearForLabel } from "@/lib/companyYear";
 import { safeBack } from "@/lib/navigation";
+import { SOQS_TURNOVER_URL, TURNOVER_HOW_TO_REGISTER_SOURCE, TURNOVER_REGISTER_CHECKED } from "@/lib/turnoverRegister";
 import { localISODate } from "@/lib/dateInput";
 import { assetService } from "@/services/assetService";
 import { companyTaxService } from "@/services/companyTaxService";
@@ -126,7 +126,8 @@ export default function TurnoverTaxCheckScreen() {
 
   if (stage === "register") {
     const steps = [
-      "Register on the SARS Online Query System (SOQS) or with a TT01 form.",
+      "Register online on the SARS Online Query System (SOQS), or fill in a TT01 form.",
+      "Email a signed TT01 to SARS at contactus@sars.gov.za, or take it to an appointment at a SARS branch.",
       "Do it before the new tax year starts.",
       "A new company has two months from when it started trading.",
     ];
@@ -144,8 +145,9 @@ export default function TurnoverTaxCheckScreen() {
         <Text style={{ fontSize: 13.5, color: colour.textSub, lineHeight: 20 }}>
           If sales go over R2.3 million, the company must leave turnover tax and register for VAT.
         </Text>
-        <SourceLine source={TURNOVER_REGISTER_SOURCE} checked={TURNOVER_CHECK_CHECKED} />
-        <PrimaryButton label="Open the SARS page" onPress={() => Linking.openURL(TURNOVER_REGISTER_URL)} />
+        <SourceLine source={TURNOVER_HOW_TO_REGISTER_SOURCE} checked={TURNOVER_REGISTER_CHECKED} />
+        <PrimaryButton label="Open SOQS" onPress={() => Linking.openURL(SOQS_TURNOVER_URL)} />
+        <SecondaryButton label="Open the SARS page" onPress={() => Linking.openURL(TURNOVER_REGISTER_URL)} />
         <SecondaryButton label={saving ? "Saving..." : "I have registered"} onPress={() => !saving && registered()} />
       </>,
     );

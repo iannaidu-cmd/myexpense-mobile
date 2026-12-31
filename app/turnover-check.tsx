@@ -13,11 +13,8 @@ import {
   TURNOVER_ALLOWED_SHARES,
   TURNOVER_CHECK_CHECKED,
   TURNOVER_CHECK_SOURCE,
-  TURNOVER_REGISTER_SOURCE,
-  TURNOVER_REGISTER_URL,
   type CheckResult,
 } from "@/lib/companyChecks";
-import { localISODate } from "@/lib/dateInput";
 import { safeBack } from "@/lib/navigation";
 import {
   TURNOVER_ASSET_DISPOSAL_LIMIT,
@@ -45,10 +42,10 @@ import { useExpenseStore } from "@/stores/expenseStore";
 import { colour, space } from "@/tokens";
 import { useFocusEffect, useRouter } from "expo-router";
 import React, { useCallback, useState } from "react";
-import { ActivityIndicator, Linking, ScrollView, StatusBar, Text, View } from "react-native";
+import { ActivityIndicator, ScrollView, StatusBar, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 
-type Stage = 0 | 1 | 2 | "result" | "register";
+type Stage = 0 | 1 | 2 | "result";
 
 const millions = (n: number) => `R${n / 1_000_000} million`;
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
@@ -102,8 +99,7 @@ export default function TurnoverCheckScreen() {
   );
 
   const back = () => {
-    if (stage === "register") setStage(registeredOn ? 0 : "result");
-    else if (stage === "result") setStage(2);
+    if (stage === "result") setStage(2);
     else if (stage === 0) safeBack(router);
     else setStage((stage - 1) as Stage);
   };
@@ -131,19 +127,15 @@ export default function TurnoverCheckScreen() {
       </Card>,
     );
 
-  const saveRegistered = async (on: string | null) => {
+  // Leaving turnover tax clears the registration and the sent date.
+  const leaveTurnoverTax = async () => {
     if (!user) return;
     setSaving(true);
     try {
-      await profileService.updateProfile(user.id, { turnover_tax_registered_on: on });
-      setRegisteredOn(on);
-      showNotice({
-        title: on
-          ? "Saved. Your tax estimate now uses turnover tax."
-          : "Saved. Your tax estimate now uses normal income tax.",
-      });
-      if (on) router.replace("/(tabs)" as any);
-      else setStage(0);
+      await profileService.updateProfile(user.id, { turnover_tax_registered_on: null, turnover_tax_applied_on: null });
+      setRegisteredOn(null);
+      showNotice({ title: "Saved. Your tax estimate now uses normal income tax." });
+      setStage(0);
     } catch {
       showNotice({ title: "Couldn't save", message: "Please check your internet connection and try again." });
     } finally {
@@ -151,27 +143,8 @@ export default function TurnoverCheckScreen() {
     }
   };
 
-  const registerSteps = (
-    <>
-      <Card>
-        {[
-          "Register on the SARS Online Query System (SOQS) or with a TT01 form.",
-          "An existing business registers before the new tax year starts (1 March).",
-          "A new business has two months from the day it started.",
-        ].map((s, i) => (
-          <View key={i} style={{ flexDirection: "row", gap: 12, paddingVertical: 8 }}>
-            <Text style={{ fontSize: 15, fontWeight: "800", color: colour.primary, width: 16 }}>{i + 1}</Text>
-            <Text style={{ flex: 1, fontSize: 14.5, color: colour.text, lineHeight: 21 }}>{s}</Text>
-          </View>
-        ))}
-        <SourceLine source={TURNOVER_REGISTER_SOURCE} checked={TURNOVER_CHECK_CHECKED} />
-      </Card>
-      <PrimaryButton label="Open the SARS page" onPress={() => Linking.openURL(TURNOVER_REGISTER_URL)} />
-    </>
-  );
-
   // F2-7: already registered.
-  if (registeredOn && stage !== "register") {
+  if (registeredOn) {
     return shell(
       <>
         <Card>
@@ -187,17 +160,18 @@ export default function TurnoverCheckScreen() {
         {para(
           `If your sales go over ${millions(TURNOVER_TAX_LIMIT)}, you must leave turnover tax and register for VAT. SARS removes you from the start of the month after you stop qualifying.`,
         )}
-        {registerSteps}
+        {para("Once you leave turnover tax, SARS does not let you register for it again.")}
+        <SecondaryButton label="See my registration details" onPress={() => router.push("/turnover-register" as any)} />
         <SecondaryButton
           label={saving ? "Saving..." : "I am no longer on turnover tax"}
-          onPress={() => !saving && saveRegistered(null)}
+          onPress={() => !saving && leaveTurnoverTax()}
         />
       </>,
     );
   }
 
   // F2-1: nothing to compare yet.
-  if (summary.sales <= 0 && stage !== "register") {
+  if (summary.sales <= 0) {
     return shell(
       <Card>
         <Text style={{ fontSize: 18, fontWeight: "800", color: colour.text }}>Add your income to compare</Text>
@@ -208,19 +182,6 @@ export default function TurnoverCheckScreen() {
           <PrimaryButton label="Add income" onPress={() => router.push("/add-income" as any)} />
         </View>
       </Card>,
-    );
-  }
-
-  if (stage === "register") {
-    return shell(
-      <>
-        {heading("How to register")}
-        {registerSteps}
-        <SecondaryButton
-          label={saving ? "Saving..." : "I am registered for turnover tax"}
-          onPress={() => !saving && saveRegistered(localISODate(new Date()))}
-        />
-      </>,
     );
   }
 
@@ -318,11 +279,8 @@ export default function TurnoverCheckScreen() {
         )}
         {para("Interest, rent and other investment income are still taxed the normal way, outside turnover tax.")}
         <SourceLine source={TURNOVER_CHECK_SOURCE} checked={TURNOVER_CHECK_CHECKED} />
-        <PrimaryButton label="How to register" onPress={() => setStage("register")} />
-        <SecondaryButton
-          label={saving ? "Saving..." : "I am registered for turnover tax"}
-          onPress={() => !saving && saveRegistered(localISODate(new Date()))}
-        />
+        <PrimaryButton label="Register for turnover tax" onPress={() => router.push("/turnover-register" as any)} />
+        <SecondaryButton label="Not now" onPress={() => safeBack(router)} />
       </>,
     );
   }

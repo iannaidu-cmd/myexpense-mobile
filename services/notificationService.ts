@@ -447,3 +447,30 @@ export function setupNotificationResponseHandler(
   });
   return { remove: () => sub.remove() };
 }
+
+// ─── Turnover tax registration reminders (Phase 2, F2) ───────────────────────
+// 14 and 3 days before the last day to send the turnover tax application,
+// while it hasn't been sent. Pass null to cancel them (sent, registered, or
+// no longer wanted). Never throws.
+const TURNOVER_REGISTER_IDS = ["turnover-register-14", "turnover-register-3"];
+
+export async function scheduleTurnoverRegisterReminders(due: Date | null): Promise<void> {
+  try {
+    await Promise.all(TURNOVER_REGISTER_IDS.map((id) => Notifications.cancelScheduledNotificationAsync(id).catch(() => {})));
+    if (!due) return;
+    const { reminderDates } = await import("@/lib/turnoverRegister");
+    for (const r of reminderDates(due)) {
+      await Notifications.scheduleNotificationAsync({
+        identifier: r.id,
+        content: {
+          title: r.daysBefore === 3 ? "Turnover tax: 3 days left to register" : "Turnover tax: 2 weeks left to register",
+          body: `Send your turnover tax application to SARS by ${fmtShortDate(due)}.`,
+          data: { route: "/turnover-register" },
+        },
+        trigger: { type: Notifications.SchedulableTriggerInputTypes.DATE, date: r.at },
+      });
+    }
+  } catch (e) {
+    console.warn("Turnover tax reminders not scheduled:", e);
+  }
+}
