@@ -45,8 +45,7 @@ export type TaxBreakId =
   | "working_abroad"
   | "selling_home"
   | "gifts"
-  | "estate"
-  | "owe_sars";
+  | "estate";
 
 export interface TaxBreakRow {
   id: TaxBreakId;
@@ -69,7 +68,13 @@ export const PERSONAL_BREAKS: TaxBreakRow[] = [
   { id: "selling_home", icon: "house.fill", title: "Selling your home", sub: "Profit that is tax-free" },
   { id: "gifts", icon: "gift.fill", title: "Giving money or gifts", sub: "How much you can give each year" },
   { id: "estate", icon: "doc.text.fill", title: "Tax when someone dies", sub: "Estate duty" },
-  { id: "owe_sars", icon: "calendar", title: "Owe SARS money?", sub: "Paying over time" },
+];
+
+/** Guided steps for things done at SARS (app/sars-guide.tsx). */
+export const SARS_STEP_ROWS: { id: "vat" | "provisional" | "payment_plan"; icon: string; title: string; sub: string }[] = [
+  { id: "vat", icon: "doc.text.fill", title: "Register for VAT", sub: "When you must, and how" },
+  { id: "provisional", icon: "calendar", title: "Provisional tax", sub: "Paying tax during the year" },
+  { id: "payment_plan", icon: "creditcard.fill", title: "Owe SARS money?", sub: "Paying over time" },
 ];
 
 /** Business first for freelancers and sole proprietors, personal first for
@@ -133,7 +138,6 @@ const SARS = {
   cgt: "https://www.sars.gov.za/tax-rates/income-tax/capital-gains-tax-cgt/",
   donations: "https://www.sars.gov.za/types-of-tax/donations-tax/",
   estate: "https://www.sars.gov.za/types-of-tax/estate-duty/",
-  debt: "https://www.sars.gov.za/debt-management/",
 } as const;
 
 export const TAX_BREAK_URLS = SARS;
@@ -278,20 +282,6 @@ export function taxBreakDetail(id: Exclude<TaxBreakId, "turnover">, ctx: TaxBrea
         source: "SARS estate duty page",
         checked,
         url: SARS.estate,
-        linkLabel: "Open the SARS page",
-      };
-    case "owe_sars":
-      return {
-        title: "Owe SARS money?",
-        figures: [],
-        points: [
-          "If you cannot pay, you can ask SARS to let you pay over time.",
-          "In some cases SARS may accept less than the full amount. SARS decides each case.",
-          "A registered tax practitioner can apply for you.",
-        ],
-        source: "SARS debt management page",
-        checked,
-        url: SARS.debt,
         linkLabel: "Open the SARS page",
       };
     case "equipment":

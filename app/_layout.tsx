@@ -567,6 +567,7 @@ function RootLayout() {
           <Stack.Screen name="tax-break" options={{ headerShown: false }} />
           <Stack.Screen name="turnover-check" options={{ headerShown: false }} />
           <Stack.Screen name="turnover-register" options={{ headerShown: false }} />
+          <Stack.Screen name="sars-guide" options={{ headerShown: false }} />
         <Stack.Screen
           name="notifications-settings"
           options={{ headerShown: false }}

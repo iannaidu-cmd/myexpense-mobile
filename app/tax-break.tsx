@@ -32,7 +32,6 @@ const DETAIL_IDS: Exclude<TaxBreakId, "turnover">[] = [
   "selling_home",
   "gifts",
   "estate",
-  "owe_sars",
 ];
 
 export default function TaxBreakScreen() {

@@ -44,6 +44,7 @@ import { useActiveCompany, useCompanyStore } from "@/stores/companyStore";
 import { useExpenseStore } from "@/stores/expenseStore";
 import { colour, radius, space, typography } from "@/tokens";
 import { useFocusEffect, useRouter } from "expo-router";
+import { isEnabled } from "@/lib/featureFlags";
 import { useAppForeground } from "@/hooks/use-app-foreground";
 import React, { useCallback, useMemo, useState } from "react";
 import {
@@ -640,6 +641,15 @@ export default function VATSummaryScreen() {
               <Text style={{ fontSize: 10, color: colour.onNoir2, marginTop: 4, opacity: 0.8 }}>
                 Salary from a job doesn't count towards this.
               </Text>
+              {isEnabled("phase2_breaks") && !company && !vatRegistered && (
+                <Text
+                  onPress={() => router.push("/sars-guide?id=vat" as any)}
+                  accessibilityRole="link"
+                  style={{ fontSize: 12.5, fontWeight: "700", color: colour.primary, marginTop: space.sm }}
+                >
+                  How to register for VAT
+                </Text>
+              )}
             </View>
           );
         })()}

@@ -97,6 +97,8 @@ const MAPPING = {
   "arrow.up.right": "north-east",
   "exclamationmark.triangle": "warning",
   "percent": "percent",
+  "chart.line.uptrend.xyaxis": "trending-up",
+  "gift.fill": "card-giftcard",
   "laptopcomputer": "laptop",
   "graduationcap.fill": "school",
   "chevron.down": "keyboard-arrow-down",

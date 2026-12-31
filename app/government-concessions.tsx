@@ -10,7 +10,7 @@ import {
   SBC_BRACKETS,
   TFSA_ANNUAL_CAP,
 } from "@/lib/taxRules";
-import { breakGroups, type TaxBreakRow } from "@/lib/taxBreaks";
+import { SARS_STEP_ROWS, breakGroups, type TaxBreakRow } from "@/lib/taxBreaks";
 import { salesSummary, turnoverStatusLabel, type PersonalTurnoverAnswers } from "@/lib/turnoverPersonal";
 import { incomeService } from "@/services/incomeService";
 import { profileService } from "@/services/profileService";
@@ -202,7 +202,7 @@ function RoleTaxBreaks({ role }: { role: "employee" | "employer" | "self_employe
 // Business first for freelancers and sole proprietors, personal first for
 // employees. Only the turnover tax check has a status; the others open an
 // explanation (app/tax-break.tsx).
-function BreakRow({ row, status, last, onPress }: { row: TaxBreakRow; status?: string; last: boolean; onPress: () => void }) {
+function BreakRow({ row, status, last, onPress }: { row: Pick<TaxBreakRow, "icon" | "title" | "sub">; status?: string; last: boolean; onPress: () => void }) {
   return (
     <TouchableOpacity
       onPress={onPress}
@@ -281,6 +281,22 @@ function GroupedTaxBreaks({ role }: { role: "employee" | "employer" | "self_empl
           </View>
         </View>
       ))}
+      <View style={{ marginBottom: space.lg }}>
+        <Text style={{ fontSize: 13, fontWeight: "700", color: colour.textSub, marginBottom: space.xs }}>Steps to take with SARS</Text>
+        <View style={{
+          backgroundColor: colour.white, borderRadius: radius.md, borderWidth: 1, borderColor: colour.borderLight,
+          paddingHorizontal: space.md,
+        }}>
+          {SARS_STEP_ROWS.map((r, i) => (
+            <BreakRow
+              key={r.id}
+              row={r}
+              last={i === SARS_STEP_ROWS.length - 1}
+              onPress={() => router.push(`/sars-guide?id=${r.id}` as any)}
+            />
+          ))}
+        </View>
+      </View>
     </>
   );
 }
