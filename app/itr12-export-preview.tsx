@@ -17,7 +17,7 @@ import { expenseService } from "@/services/expenseService";
 import { incomeService } from "@/services/incomeService";
 import { generateITR12PDF } from "@/services/pdfExportService";
 import { profileService } from "@/services/profileService";
-import { taxLiabilityService } from "@/services/taxLiabilityService";
+import { phase2Business, taxLiabilityService } from "@/services/taxLiabilityService";
 import { loadVehicleLogbook } from "@/services/vehicleLogbookService";
 import { vehicleClaimNote } from "@/lib/vehicleClaim";
 import { useAuthStore } from "@/stores/authStore";
@@ -98,7 +98,9 @@ export default function ITR12ExportPreviewScreen() {
           { code: "4034", label: "Not claimed from medical aid", amount: med.notClaimed },
         ].filter((m) => m.amount > 0),
       );
-      setResult(businessResult(buildIncome(incomeEntries), exp));
+      // Phase 2 (F12): stock on hand; zero without the flag.
+      const p2 = await phase2Business(user.id, taxYear, undefined).catch(() => null);
+      setResult(businessResult(buildIncome(incomeEntries), exp, p2 ? { opening: p2.opening, closing: p2.closing } : undefined));
       setHomeOfficeSetupLabel(setupClaim?.description ?? null);
       setTaxLiability(liabilityEstimate);
     } catch (e) {

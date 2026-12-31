@@ -457,11 +457,20 @@ export interface BusinessResult {
   taxableRands: number;
 }
 
+/** Stock on hand at the start and end of the tax year (F12, s22). */
+export interface StockOnHand {
+  opening: number;
+  closing: number;
+}
+
 /** The ITR12 business section worked down the page, in whole rands. */
-export function businessResult(income: IncomeSummary, expenditure: ExpenditureSummary): BusinessResult {
+export function businessResult(income: IncomeSummary, expenditure: ExpenditureSummary, stock?: StockOnHand): BusinessResult {
   const turnoverRands = toRands(income.turnover);
-  // Cost of Sales is the stock and materials logged (F12); 0 for everyone else.
-  const costOfSalesRands = toRands(expenditure.costOfSales?.amount ?? 0);
+  // Cost of Sales (F12): stock at the start of the year, plus stock and
+  // materials bought, less stock still on hand at the end. 0 for everyone else.
+  const costOfSalesRands = toRands(
+    (stock?.opening ?? 0) + (expenditure.costOfSales?.amount ?? 0) - (stock?.closing ?? 0),
+  );
   const grossProfitRands = turnoverRands - costOfSalesRands;
   const accountingRands = grossProfitRands - expenditure.totalRands;
   // A vehicle sale recoupment isn't in turnover, so it is added back.

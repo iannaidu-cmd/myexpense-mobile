@@ -49,6 +49,21 @@ export interface TaxLiabilityInput {
    * or 0 for everyone without one, which changes nothing.
    */
   assessedLossBroughtForward?: number;
+  /**
+   * SARS ring-fenced the loss (s20A, on the ITA34): it can only come off
+   * profit from the same business (tradeProfit), not salary or other income.
+   */
+  assessedLossRingFenced?: boolean;
+  /** Profit from the business alone (no salary), for a ring-fenced loss.
+   *  Omitted = businessTaxableIncome. */
+  tradeProfit?: number;
+  /**
+   * Phase 2: salary and other pay (remuneration). The retirement limit is
+   * 27.5% of the higher of remuneration and taxable income (s11F), and a
+   * loss from last year doesn't lower remuneration. Omitted = 0, which
+   * leaves the limit on taxable income as before.
+   */
+  remuneration?: number;
   /** PAYE withheld or provisional tax paid to date for this tax year — include
    * any tax already withheld on the lump sum below (e.g. via a SARS tax
    * directive), since taxAlreadyPaid is one combined "total tax paid" figure. */
@@ -221,10 +236,16 @@ export function calculateTaxLiability(input: TaxLiabilityInput): TaxLiabilityRes
   // Last year's loss (F12) comes off income first. 0 for everyone else.
   const lossBroughtForward = Math.max(0, input.assessedLossBroughtForward ?? 0);
   const incomeBeforeLoss = input.businessTaxableIncome + input.otherTaxableIncome;
-  const assessedLossUsed = Math.min(lossBroughtForward, Math.max(0, incomeBeforeLoss));
+  // A ring-fenced loss only comes off the business's own profit (s20A).
+  const lossCanCome = input.assessedLossRingFenced
+    ? Math.min(Math.max(0, input.tradeProfit ?? input.businessTaxableIncome), Math.max(0, incomeBeforeLoss))
+    : Math.max(0, incomeBeforeLoss);
+  const assessedLossUsed = Math.min(lossBroughtForward, lossCanCome);
   const assessedLossLeft = lossBroughtForward - assessedLossUsed;
   const income = incomeBeforeLoss - assessedLossUsed;
-  const incomeForRaCap = income;
+  // s11F: the higher of remuneration and taxable income before the
+  // retirement deduction (after last year's loss).
+  const incomeForRaCap = Math.max(Math.max(0, input.remuneration ?? 0), income);
   const retirementAnnuityCap = raDeductionCap(incomeForRaCap, input.taxYear);
   const retirementAnnuityDeductible = Math.min(
     Math.max(input.retirementAnnuityContributions, 0),

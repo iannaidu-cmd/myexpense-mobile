@@ -19,6 +19,7 @@ import {
   buildExpenditure,
   buildIncome,
   businessResult,
+  type StockOnHand,
   canonicalCategory,
   classifyIncome,
   filingChecks,
@@ -34,7 +35,7 @@ import { loadVehicleLogbook } from "@/services/vehicleLogbookService";
 import type { VehicleLogbook } from "@/lib/vehicleClaim";
 import { incomeService } from "@/services/incomeService";
 import { profileService } from "@/services/profileService";
-import { taxLiabilityService } from "@/services/taxLiabilityService";
+import { phase2Business, taxLiabilityService } from "@/services/taxLiabilityService";
 import { colour } from "@/tokens";
 import type { Expense, TaxLiabilityEstimate } from "@/types/database";
 import * as Print from "expo-print";
@@ -123,10 +124,25 @@ interface BuildOpts {
   taxLiabilityEstimate: TaxLiabilityEstimate | null;
   /** Vehicle running costs claim this logbook share (lib/vehicleClaim.ts). */
   logbook?: VehicleLogbook;
+  /** Phase 2 (F12): stock on hand at the start and end of the year. */
+  stock?: StockOnHand;
   /** Registered for turnover tax this year (Phase 2, F3): business income
    *  and expenses go on the TT03, so the pack keeps only what stays on the
    *  ITR12 (other income, retirement annuity and medical). */
   turnoverTax?: boolean;
+}
+
+/** How Cost of Sales was worked out, under the field in the pack. */
+function costOfSalesNote(bought: { amount: number; count: number }, stock?: StockOnHand): string {
+  const parts: string[] = [];
+  if (stock && stock.opening > 0) parts.push(`stock at the start of the year ${fmtZAR(stock.opening)}`);
+  if (bought.amount > 0) parts.push(`plus stock and materials you logged ${fmtZAR(bought.amount)} (${bought.count} ${bought.count === 1 ? "item" : "items"})`);
+  if (stock && stock.closing > 0) parts.push(`less stock still on hand at the end of the year ${fmtZAR(stock.closing)}`);
+  const how = parts.join(", ").replace(/^plus /, "");
+  const tail = stock && stock.closing > 0
+    ? ""
+    : " If you still had stock on the last day of the tax year, add it under Stock you still have in Tax refund or bill.";
+  return how.charAt(0).toUpperCase() + how.slice(1) + "." + tail;
 }
 
 export function buildITR12HTML(opts: BuildOpts): string {
@@ -145,7 +161,8 @@ export function buildITR12HTML(opts: BuildOpts): string {
 
   const expenditure = buildExpenditure(expenses, vatRegistered, homeOfficeSetup?.amount ?? 0, logbook);
   const income = buildIncome(turnoverTax ? opts.income.filter((i) => classifyIncome(i) !== "turnover") : opts.income);
-  const result = businessResult(income, expenditure);
+  const result = businessResult(income, expenditure, turnoverTax ? undefined : opts.stock);
+  const stock = turnoverTax ? undefined : opts.stock;
   const checks = filingChecks(expenses, logbook);
   const yoa = yearOfAssessment(taxYear);
   const period = assessmentPeriod(taxYear);
@@ -171,8 +188,8 @@ export function buildITR12HTML(opts: BuildOpts): string {
       <thead><tr><th>ITR12 field</th><th class="num">Enter in eFiling</th></tr></thead>
       <tbody>
         ${row("Turnover / Sales", result.turnoverRands > 0 ? fmtRands(result.turnoverRands) : blank, vatRegistered ? "Business income you logged in MyExpense, without the VAT you charged" : "Business income you logged in MyExpense")}
-        ${result.costOfSalesRands > 0
-          ? row("Cost of Sales", fmtRands(result.costOfSalesRands), `Stock and materials you logged (${expenditure.costOfSales.count} ${expenditure.costOfSales.count === 1 ? "item" : "items"}). Take off the cost of stock you still had on the last day of the tax year.`)
+        ${result.costOfSalesRands !== 0
+          ? row("Cost of Sales", (result.costOfSalesRands < 0 ? "-" : "") + fmtRands(Math.abs(result.costOfSalesRands)), costOfSalesNote(expenditure.costOfSales, stock))
           : row("Cost of Sales", blank, "Only if you buy stock to resell")}
         ${result.grossProfitRands < 0
           ? row("Gross Loss", fmtRands(Math.abs(result.grossProfitRands)))
@@ -500,13 +517,15 @@ export async function generateITR12PDF(opts: PDFExportOptions): Promise<void> {
 
   // The tax liability estimate is optional (most users won't have filled in
   // the calculator) — a fetch failure there shouldn't block the export.
-  const [profile, expenses, income, taxLiabilityEstimate, setupClaim, logbook] = await Promise.all([
+  const [profile, expenses, income, taxLiabilityEstimate, setupClaim, logbook, p2] = await Promise.all([
     profileService.getProfile(userId),
     expenseService.getExpenses(userId, taxYear),
     incomeService.getIncome(userId, taxYear),
     taxLiabilityService.getEstimate(userId, taxYear).catch(() => null),
     expenseService.getHomeOfficeSetupClaim(userId, taxYear),
     loadVehicleLogbook(userId, taxYear),
+    // Phase 2 (F12): stock on hand; zero without the flag.
+    phase2Business(userId, taxYear, undefined).catch(() => null),
   ]);
 
   const html = buildITR12HTML({
@@ -530,6 +549,7 @@ export async function generateITR12PDF(opts: PDFExportOptions): Promise<void> {
     taxLiabilityEstimate,
     logbook,
     turnoverTax,
+    stock: p2 ? { opening: p2.opening, closing: p2.closing } : undefined,
   });
 
   const { uri } = await Print.printToFileAsync({ html, base64: false });

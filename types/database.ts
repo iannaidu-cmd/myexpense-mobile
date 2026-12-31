@@ -134,6 +134,11 @@ export interface TaxLiabilityEstimate {
   /** Phase 2 (F12): assessed loss carried forward on last year's ITA34.
    *  NULL when not entered. */
   assessed_loss_brought_forward?: number | null;
+  /** Phase 2 (F12): SARS ring-fenced that loss (s20A). NULL = not answered. */
+  assessed_loss_ring_fenced?: boolean | null;
+  /** Phase 2 (F12): cost of stock still on hand on the last day of the tax
+   *  year. Next year's opening stock. NULL when not entered. */
+  closing_stock?: number | null;
   /** Phase 2 working abroad (B7b), NULL until answered. */
   days_abroad?: number | null;
   longest_stretch_abroad?: number | null;
@@ -163,6 +168,8 @@ export interface NewTaxLiabilityEstimate {
   donations_ytd?: number | null;
   /** Phase 2 (F12). Undefined = not sent, so the saved value is kept. */
   assessed_loss_brought_forward?: number | null;
+  assessed_loss_ring_fenced?: boolean | null;
+  closing_stock?: number | null;
   retirement_severance_lump_sum: number;
   prior_retirement_severance_lump_sums: number;
   actual_lump_sum_tax?: number | null;

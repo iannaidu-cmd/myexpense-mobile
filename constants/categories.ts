@@ -91,9 +91,41 @@ export const COMPANY_CATEGORIES: Category[] = [
 ];
 
 /**
+ * Most used first: how many expenses use each category across MyExpense
+ * (counted 31 Dec 2026, people's own expenses, not companies). The three F12
+ * costs had no use yet, so they follow the used ones; Retirement Annuity
+ * had none either and stays last. Used for the Phase 2 list only.
+ */
+export const CATEGORY_ORDER_BY_USE: string[] = [
+  "Personal / Other",
+  "Meals & Entertainment",
+  "Vehicle Expenses",
+  "Travel & Transport",
+  "Telephone & Internet",
+  "Equipment & Tools",
+  "Bank Charges",
+  "Software & Subscriptions",
+  "Utilities",
+  "Marketing & Advertising",
+  "Home Office",
+  "Professional Fees",
+  "Training & Education",
+  "Repairs & Maintenance",
+  "Medical",
+  "Insurance",
+  "Rent",
+  "Interest & Finance Charges",
+  STAFF_COSTS_CATEGORY,
+  STOCK_CATEGORY,
+  BAD_DEBTS_CATEGORY,
+  "Retirement Annuity",
+];
+
+/**
  * The picker list for the open workspace. With phase2_breaks on, a person's
- * list gets the three F12 business costs after the other business costs.
- * Bad debts is left out where no income can be picked (receipts, bank lines).
+ * list adds the three F12 business costs and is sorted most used first
+ * (CATEGORY_ORDER_BY_USE). Bad debts is left out where no income can be
+ * picked (receipts, bank lines).
  */
 export function categoriesForWorkspace(
   companyOpen: boolean,
@@ -103,6 +135,9 @@ export function categoriesForWorkspace(
   if (companyOpen) return COMPANY_CATEGORIES;
   if (!breaks) return CATEGORIES;
   const extra = PERSONAL_BUSINESS_CATEGORIES.filter((c) => opts.badDebts !== false || c.label !== BAD_DEBTS_CATEGORY);
-  const at = CATEGORIES.findIndex((c) => c.label === "Medical");
-  return [...CATEGORIES.slice(0, at), ...extra, ...CATEGORIES.slice(at)];
+  const rank = (label: string) => {
+    const i = CATEGORY_ORDER_BY_USE.indexOf(label);
+    return i === -1 ? CATEGORY_ORDER_BY_USE.length : i;
+  };
+  return [...CATEGORIES, ...extra].sort((a, b) => rank(a.label) - rank(b.label));
 }

@@ -3,6 +3,7 @@
 import {
   BAD_DEBTS_CATEGORY,
   CATEGORIES,
+  CATEGORY_ORDER_BY_USE,
   COMPANY_CATEGORIES,
   STAFF_COSTS_CATEGORY,
   STOCK_CATEGORY,
@@ -22,11 +23,17 @@ describe("category lists", () => {
     expect(labels(CATEGORIES)).not.toContain(STAFF_COSTS_CATEGORY);
   });
 
-  it("adds the three costs before Medical with the flag", () => {
+  it("lists the most used first with the flag, new costs after the used ones", () => {
     const l = labels(categoriesForWorkspace(false, true));
-    const at = l.indexOf("Medical");
-    expect(l.slice(at - 3, at)).toEqual([STAFF_COSTS_CATEGORY, STOCK_CATEGORY, BAD_DEBTS_CATEGORY]);
+    expect(l).toEqual(CATEGORY_ORDER_BY_USE);
     expect(l).toHaveLength(CATEGORIES.length + 3);
+    expect(l.slice(0, 3)).toEqual(["Personal / Other", "Meals & Entertainment", "Vehicle Expenses"]);
+    expect(l.slice(-4)).toEqual([STAFF_COSTS_CATEGORY, STOCK_CATEGORY, BAD_DEBTS_CATEGORY, "Retirement Annuity"]);
+  });
+
+  it("has every category in the usage order", () => {
+    const all = [...labels(CATEGORIES), STAFF_COSTS_CATEGORY, STOCK_CATEGORY, BAD_DEBTS_CATEGORY].sort();
+    expect([...CATEGORY_ORDER_BY_USE].sort()).toEqual(all);
   });
 
   it("can leave Bad debts out (receipts, editing other costs)", () => {
@@ -168,5 +175,67 @@ describe("loss from last year", () => {
     // 27.5% of the 200 000 left after the loss.
     expect(r.retirementAnnuityDeductible).toBe(55_000);
     expect(r.taxableIncome).toBe(145_000);
+  });
+});
+
+describe("loss order check (worked example)", () => {
+  const input = (o: Partial<TaxLiabilityInput> = {}): TaxLiabilityInput => ({
+    taxYear: "2026/27",
+    businessTaxableIncome: 400_000,
+    otherTaxableIncome: 0,
+    dateOfBirth: null,
+    retirementAnnuityContributions: 40_000,
+    medicalAidDependants: 0,
+    donationsYtd: 50_000,
+    taxAlreadyPaid: 0,
+    retirementSeveranceLumpSum: 0,
+    priorRetirementSeveranceLumpSums: 0,
+    assessedLossBroughtForward: 50_000,
+    ...o,
+  });
+
+  it("takes the loss off first, then the retirement limit, then 10% for donations", () => {
+    const r = calculateTaxLiability(input());
+    expect(r.assessedLossUsed).toBe(50_000);
+    expect(r.retirementAnnuityCap).toBe(96_250);
+    expect(r.retirementAnnuityDeductible).toBe(40_000);
+    expect(r.donationsDeductible).toBe(31_000);
+    expect(r.taxableIncome).toBe(279_000);
+  });
+
+  it("bases the retirement limit on salary when that is higher (the loss doesn't lower salary)", () => {
+    const r = calculateTaxLiability(input({ retirementAnnuityContributions: 200_000, remuneration: 400_000 }));
+    expect(r.retirementAnnuityCap).toBe(110_000);
+  });
+
+  it("only takes a ring-fenced loss off the business's own profit", () => {
+    const r = calculateTaxLiability(input({
+      businessTaxableIncome: 330_000,
+      tradeProfit: 30_000,
+      remuneration: 300_000,
+      assessedLossRingFenced: true,
+      retirementAnnuityContributions: 0,
+      donationsYtd: 0,
+    }));
+    expect(r.assessedLossUsed).toBe(30_000);
+    expect(r.assessedLossLeft).toBe(20_000);
+    expect(r.taxableIncome).toBe(300_000);
+  });
+});
+
+describe("stock on hand", () => {
+  const exp = (category: string, amount: number) => ({ category, amount, is_deductible: true });
+  const income = buildIncome([{ amount: 200_000, source: "Client", category: null }]);
+
+  it("adds opening stock and takes off closing stock", () => {
+    const e = buildExpenditure([exp(STOCK_CATEGORY, 40_000)], false);
+    const r = businessResult(income, e, { opening: 10_000, closing: 15_000 });
+    expect(r.costOfSalesRands).toBe(35_000);
+    expect(r.grossProfitRands).toBe(165_000);
+  });
+
+  it("counts last year's stock even with nothing bought this year", () => {
+    const e = buildExpenditure([], false);
+    expect(businessResult(income, e, { opening: 8_000, closing: 0 }).costOfSalesRands).toBe(8_000);
   });
 });

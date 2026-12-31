@@ -1,4 +1,6 @@
-import { annualMedicalContributions, medicalTotals } from "@/lib/itr12Summary";
+import { isEnabled } from "@/lib/featureFlags";
+import { annualMedicalContributions, classifyIncome, medicalTotals } from "@/lib/itr12Summary";
+import { incomeExVat } from "@/lib/vat";
 import { supabase } from "@/lib/supabase";
 import { calculateTaxLiability, type TaxLiabilityInput } from "@/lib/taxLiability";
 import { expenseService } from "@/services/expenseService";
@@ -15,6 +17,52 @@ export interface RecalculateEstimateInputs extends NewTaxLiabilityEstimate {
   extraRetirementContributions?: number;
   dateOfBirth: string | null;
   medicalAidDependants: number;
+  /** Phase 2 (F12): salary and other pay, for the retirement limit. */
+  remuneration?: number;
+  /** Phase 2 (F12): business profit without salary, for a ring-fenced loss. */
+  tradeProfit?: number;
+}
+
+/** "2026/27" → "2025/26". */
+export function priorTaxYear(taxYear: string): string {
+  const start = parseInt(taxYear.split("/")[0], 10) - 1;
+  return `${start}/${String((start + 1) % 100).padStart(2, "0")}`;
+}
+
+export interface Phase2Business {
+  /** Stock on hand at the start of the year (last year's closing stock). */
+  opening: number;
+  /** Stock on hand on the last day of this year. */
+  closing: number;
+  /** closing - opening: added to business income (s22). */
+  stockChange: number;
+  /** Salary and other employment income for the year, without VAT. */
+  remuneration?: number;
+}
+
+/**
+ * Phase 2 (F12) figures for the estimate: the stock change and salary for
+ * the year. All zero, and remuneration left out, without phase2_breaks, so
+ * the live estimate is unchanged. Pass closingStock to use a value that
+ * isn't saved yet (the tax inputs screen); undefined reads the saved one.
+ */
+export async function phase2Business(
+  userId: string,
+  taxYear: string,
+  closingStock: number | null | undefined,
+): Promise<Phase2Business> {
+  if (!isEnabled("phase2_breaks")) return { opening: 0, closing: 0, stockChange: 0 };
+  const [prior, income, current] = await Promise.all([
+    taxLiabilityService.getEstimate(userId, priorTaxYear(taxYear)).catch(() => null),
+    incomeService.getIncome(userId, taxYear),
+    closingStock === undefined ? taxLiabilityService.getEstimate(userId, taxYear).catch(() => null) : Promise.resolve(null),
+  ]);
+  const opening = Math.max(0, Number(prior?.closing_stock ?? 0));
+  const closing = Math.max(0, Number((closingStock === undefined ? current?.closing_stock : closingStock) ?? 0));
+  const remuneration = income
+    .filter((i) => classifyIncome(i) === "employment")
+    .reduce((s, i) => s + incomeExVat(i), 0);
+  return { opening, closing, stockChange: closing - opening, remuneration };
 }
 
 // Medical inputs for the calculator, from the profile's monthly medical aid
@@ -65,6 +113,9 @@ export const taxLiabilityService = {
       medicalAidDependants: inputs.medicalAidDependants,
       donationsYtd: inputs.donations_ytd ?? 0,
       assessedLossBroughtForward: inputs.assessed_loss_brought_forward ?? 0,
+      assessedLossRingFenced: inputs.assessed_loss_ring_fenced ?? false,
+      tradeProfit: inputs.tradeProfit,
+      remuneration: inputs.remuneration,
       taxAlreadyPaid: inputs.tax_already_paid,
       retirementSeveranceLumpSum: inputs.retirement_severance_lump_sum,
       priorRetirementSeveranceLumpSums: inputs.prior_retirement_severance_lump_sums,
@@ -87,6 +138,10 @@ export const taxLiabilityService = {
       ...(inputs.assessed_loss_brought_forward !== undefined && {
         assessed_loss_brought_forward: inputs.assessed_loss_brought_forward,
       }),
+      ...(inputs.assessed_loss_ring_fenced !== undefined && {
+        assessed_loss_ring_fenced: inputs.assessed_loss_ring_fenced,
+      }),
+      ...(inputs.closing_stock !== undefined && { closing_stock: inputs.closing_stock }),
       retirement_severance_lump_sum: inputs.retirement_severance_lump_sum,
       prior_retirement_severance_lump_sums: inputs.prior_retirement_severance_lump_sums,
       actual_lump_sum_tax: inputs.actual_lump_sum_tax ?? null,
@@ -140,10 +195,13 @@ export const taxLiabilityService = {
     // counts as tax already paid. Zero / unchanged for everyone else.
     const adj = await employeeEstimateAdjustments(userId, taxYear, existing.tax_already_paid, existing);
     const deductions = deductionsFor(expenseTotals, adj);
+    // Phase 2 (F12): stock on hand changes Cost of Sales. 0 for everyone else.
+    const p2 = await phase2Business(userId, taxYear, existing.closing_stock ?? null);
     const businessTaxableIncome = Math.max(
       0,
-      incomeTotals.totalIncome - deductions - adj.travelClaim - adj.foreignExempt,
+      incomeTotals.totalIncome - deductions - adj.travelClaim - adj.foreignExempt + p2.stockChange,
     );
+    const tradeProfit = Math.max(0, businessTaxableIncome - (p2.remuneration ?? 0));
     const taxAlreadyPaid = adj.taxAlreadyPaid;
 
     const input: TaxLiabilityInput = {
@@ -156,6 +214,9 @@ export const taxLiabilityService = {
       medicalAidDependants: profile?.medical_aid_dependants ?? 0,
       donationsYtd: existing.donations_ytd ?? 0,
       assessedLossBroughtForward: existing.assessed_loss_brought_forward ?? 0,
+      assessedLossRingFenced: existing.assessed_loss_ring_fenced ?? false,
+      tradeProfit,
+      remuneration: p2.remuneration,
       taxAlreadyPaid,
       retirementSeveranceLumpSum: existing.retirement_severance_lump_sum,
       priorRetirementSeveranceLumpSums: existing.prior_retirement_severance_lump_sums,
@@ -176,6 +237,10 @@ export const taxLiabilityService = {
       tax_already_paid: taxAlreadyPaid,
       donations_ytd: existing.donations_ytd,
       assessed_loss_brought_forward: existing.assessed_loss_brought_forward ?? undefined,
+      assessed_loss_ring_fenced: existing.assessed_loss_ring_fenced ?? undefined,
+      closing_stock: existing.closing_stock ?? undefined,
+      tradeProfit,
+      remuneration: p2.remuneration,
       retirement_severance_lump_sum: existing.retirement_severance_lump_sum,
       prior_retirement_severance_lump_sums: existing.prior_retirement_severance_lump_sums,
       actual_lump_sum_tax: existing.actual_lump_sum_tax,
