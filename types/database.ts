@@ -88,6 +88,8 @@ export interface Expense {
   /** ITR12 field picked for categories that span several fields (Professional
    *  Fees, Home Office); see SARS_FIELD_TYPES in lib/itr12Summary.ts. */
   sars_field?: string | null;
+  /** Phase 2 (F12): the income entry a "Bad debts" expense writes off. */
+  bad_debt_income_id?: string | null;
   created_at: string;
   updated_at: string;
 }
@@ -129,6 +131,9 @@ export interface TaxLiabilityEstimate {
   retirement_annuity_contributions: number;
   tax_already_paid: number;
   donations_ytd: number | null;
+  /** Phase 2 (F12): assessed loss carried forward on last year's ITA34.
+   *  NULL when not entered. */
+  assessed_loss_brought_forward?: number | null;
   /** Phase 2 working abroad (B7b), NULL until answered. */
   days_abroad?: number | null;
   longest_stretch_abroad?: number | null;
@@ -156,6 +161,8 @@ export interface NewTaxLiabilityEstimate {
   retirement_annuity_contributions: number;
   tax_already_paid: number;
   donations_ytd?: number | null;
+  /** Phase 2 (F12). Undefined = not sent, so the saved value is kept. */
+  assessed_loss_brought_forward?: number | null;
   retirement_severance_lump_sum: number;
   prior_retirement_severance_lump_sums: number;
   actual_lump_sum_tax?: number | null;
@@ -188,6 +195,8 @@ export interface NewExpense {
   business_use_pct?: number | null;
   vehicle_id?: string | null;
   sars_field?: string | null;
+  /** Only sent for a bad debt (app/bad-debt.tsx). */
+  bad_debt_income_id?: string | null;
 }
 
 export interface UpdateExpense extends Partial<NewExpense> {
@@ -233,6 +242,11 @@ export const ITR12_CATEGORIES: Record<
   Medical:                      { field: "Medical section",                code: "4005/4020/4034", section: "Medical credits – S6A/S6B" },
   "Retirement Annuity":         { field: "Total contributions",            code: "4006", section: "RA – Pg 23" },
   "Personal / Other":           { field: "Not Deductible",                 code: "",     section: "" },
+  // Phase 2 (F12). Stock and materials goes in Cost of Sales, above the
+  // expenditure fields (lib/itr12Summary.ts buildExpenditure).
+  "Staff costs":                { field: "Salaries and Wages",             code: "",     section: "S11(a) – Pg 11-12" },
+  "Stock and materials":        { field: "Cost of Sales",                  code: "",     section: "S11(a)/S22 – Pg 11-12" },
+  "Bad debts":                  { field: "Bad Debts",                      code: "",     section: "S11(i) – Pg 11-12" },
 };
 
 export const CATEGORY_LIST = Object.keys(ITR12_CATEGORIES);

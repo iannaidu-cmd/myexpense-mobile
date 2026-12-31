@@ -245,6 +245,8 @@ export const expenseService = {
         business_use_pct: expense.business_use_pct ?? null,
         vehicle_id: expense.vehicle_id ?? null,
         sars_field: expense.sars_field ?? null,
+        // Sent only for a bad debt, so other inserts are unchanged.
+        ...(expense.bad_debt_income_id ? { bad_debt_income_id: expense.bad_debt_income_id } : {}),
         company_id: workspaceCompanyId(),
       })
       .select()

@@ -41,6 +41,14 @@ export interface TaxLiabilityInput {
    * income before donations (lib/taxRules.ts DONATIONS_DEDUCTION_SHARE).
    */
   donationsYtd: number;
+  /**
+   * Phase 2 (F12): the assessed loss carried forward on last year's SARS
+   * assessment (ITA34). Set off against this year's income before the
+   * retirement and donations limits are worked out, as SARS sets off a
+   * balance of assessed loss (s20) in working out taxable income. Omitted
+   * or 0 for everyone without one, which changes nothing.
+   */
+  assessedLossBroughtForward?: number;
   /** PAYE withheld or provisional tax paid to date for this tax year — include
    * any tax already withheld on the lump sum below (e.g. via a SARS tax
    * directive), since taxAlreadyPaid is one combined "total tax paid" figure. */
@@ -90,6 +98,10 @@ export interface TaxLiabilityResult {
   taxYear: string;
   retirementAnnuityDeductible: number;
   retirementAnnuityCap: number;
+  /** Part of last year's loss used this year (0 when none). */
+  assessedLossUsed: number;
+  /** Part of last year's loss still to use after this year. */
+  assessedLossLeft: number;
   /** Section 18A donations allowed this year (capped at 10%). */
   donationsDeductible: number;
   taxableIncome: number;
@@ -206,7 +218,13 @@ export function calculateTaxLiability(input: TaxLiabilityInput): TaxLiabilityRes
   // S11F cap: 27.5% of the greater of remuneration or taxable income. v1 has
   // no separate "remuneration" input — freelancers' combined business + other
   // income stands in for it, which collapses to the same figure here.
-  const incomeForRaCap = input.businessTaxableIncome + input.otherTaxableIncome;
+  // Last year's loss (F12) comes off income first. 0 for everyone else.
+  const lossBroughtForward = Math.max(0, input.assessedLossBroughtForward ?? 0);
+  const incomeBeforeLoss = input.businessTaxableIncome + input.otherTaxableIncome;
+  const assessedLossUsed = Math.min(lossBroughtForward, Math.max(0, incomeBeforeLoss));
+  const assessedLossLeft = lossBroughtForward - assessedLossUsed;
+  const income = incomeBeforeLoss - assessedLossUsed;
+  const incomeForRaCap = income;
   const retirementAnnuityCap = raDeductionCap(incomeForRaCap, input.taxYear);
   const retirementAnnuityDeductible = Math.min(
     Math.max(input.retirementAnnuityContributions, 0),
@@ -218,7 +236,7 @@ export function calculateTaxLiability(input: TaxLiabilityInput): TaxLiabilityRes
   // everyone else donationsYtd is 0 and this stays 0.
   const beforeDonations = Math.max(
     0,
-    input.businessTaxableIncome + input.otherTaxableIncome - retirementAnnuityDeductible,
+    income - retirementAnnuityDeductible,
   );
   const donationsDeductible = Math.min(
     Math.max(input.donationsYtd ?? 0, 0),
@@ -227,7 +245,7 @@ export function calculateTaxLiability(input: TaxLiabilityInput): TaxLiabilityRes
 
   const taxableIncome = Math.max(
     0,
-    input.businessTaxableIncome + input.otherTaxableIncome - retirementAnnuityDeductible - donationsDeductible,
+    income - retirementAnnuityDeductible - donationsDeductible,
   );
 
   const grossTax = computeGrossTax(taxableIncome, yearData.brackets);
@@ -263,6 +281,8 @@ export function calculateTaxLiability(input: TaxLiabilityInput): TaxLiabilityRes
   return {
     taxYear: input.taxYear,
     retirementAnnuityDeductible,
+    assessedLossUsed,
+    assessedLossLeft,
     retirementAnnuityCap,
     donationsDeductible,
     taxableIncome,

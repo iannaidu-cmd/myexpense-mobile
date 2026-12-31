@@ -122,6 +122,7 @@ describe("income", () => {
     const exp1 = buildExpenditure([exp("Bank Charges", 100.4)], false);
     expect(businessResult(income, exp1)).toEqual({
       turnoverRands: 1001,
+      costOfSalesRands: 0,
       grossProfitRands: 1001,
       expenditureRands: 100,
       accountingRands: 901,

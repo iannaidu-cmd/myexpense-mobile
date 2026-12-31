@@ -4,6 +4,7 @@ import { MXHeader } from "@/components/MXHeader";
 import { MXInput } from "@/components/MXInput";
 import { MXTabBar } from "@/components/MXTabBar";
 import { IconSymbol } from "@/components/ui/icon-symbol";
+import { isEnabled } from "@/lib/featureFlags";
 import { displayDateToISO, formatDateInputDDMMYYYY, isoToDisplayDate } from "@/lib/dateInput";
 import { firstError, validateDateOfBirth, validateNonNegativeAmount } from "@/lib/validation";
 import { expenseService } from "@/services/expenseService";
@@ -185,6 +186,9 @@ export default function TaxLiabilityInputsScreen() {
   const [lumpSumEntries, setLumpSumEntries] = useState<LumpSumEntryState[]>([emptyLumpSumEntry(0)]);
   const nextLumpSumId = useRef(1);
   const [priorLumpSums, setPriorLumpSums] = useState("");
+  // Phase 2 (F12): last year's assessed loss, from the ITA34.
+  const showLoss = isEnabled("phase2_breaks");
+  const [assessedLoss, setAssessedLoss] = useState("");
 
   // Accordion state for the staged wizard — starts expanded for whichever
   // sections are still empty, collapsed for ones already filled. Set once
@@ -258,6 +262,7 @@ export default function TaxLiabilityInputsScreen() {
         setPriorLumpSums(
           existing.prior_retirement_severance_lump_sums ? String(existing.prior_retirement_severance_lump_sums) : "",
         );
+        setAssessedLoss(existing.assessed_loss_brought_forward ? String(existing.assessed_loss_brought_forward) : "");
         setRaPrefilled(false);
         setPaidPrefilled(false);
       } else {
@@ -287,6 +292,7 @@ export default function TaxLiabilityInputsScreen() {
     const raNorm = raContributions.trim() || "0";
     const paidNorm = taxAlreadyPaid.trim() || "0";
     const priorLumpSumsNorm = priorLumpSums.trim() || "0";
+    const assessedLossNorm = assessedLoss.trim() || "0";
 
     const normalisedLumpSumEntries = lumpSumEntries.map((entry) => ({
       ...entry,
@@ -316,6 +322,7 @@ export default function TaxLiabilityInputsScreen() {
       validateNonNegativeAmount(paidNorm, "Tax already paid"),
       ...lumpSumErrors,
       validateNonNegativeAmount(priorLumpSumsNorm, "Earlier retirement or severance lump sums"),
+      showLoss ? validateNonNegativeAmount(assessedLossNorm, "Loss from last year") : null,
     );
     if (error) {
       showNotice({ title: "Check your entries", message: error });
@@ -351,6 +358,10 @@ export default function TaxLiabilityInputsScreen() {
         tax_already_paid: adj.taxAlreadyPaid,
         // Donations are saved on the Deductions screen (Phase 2); keep them.
         donations_ytd: savedRow?.donations_ytd ?? null,
+        // Only Phase 2 builds send it; others keep whatever is saved.
+        assessed_loss_brought_forward: showLoss
+          ? (parseFloat(assessedLossNorm) > 0 ? parseFloat(assessedLossNorm) : null)
+          : undefined,
         retirement_severance_lump_sum: parseFloat(primaryLumpSum.amountNorm),
         prior_retirement_severance_lump_sums: parseFloat(priorLumpSumsNorm),
         actual_lump_sum_tax: primaryLumpSum.useActualTax ? parseFloat(primaryLumpSum.actualTaxNorm) : null,
@@ -383,9 +394,10 @@ export default function TaxLiabilityInputsScreen() {
   const retirementAnnuityDone = raContributions.trim() !== "";
   const lumpSumDone = lumpSumEntries.some((e) => e.amount.trim() !== "") || priorLumpSums.trim() !== "";
   const taxPaidDone = taxAlreadyPaid.trim() !== "";
-  const sectionsDone = [personalDone, true, otherIncomeDone, medicalAidDone, retirementAnnuityDone, lumpSumDone, taxPaidDone]
+  const lossDone = assessedLoss.trim() !== "";
+  const sectionsDone = [personalDone, true, otherIncomeDone, medicalAidDone, retirementAnnuityDone, lumpSumDone, taxPaidDone, ...(showLoss ? [lossDone] : [])]
     .filter(Boolean).length;
-  const totalSections = 7;
+  const totalSections = showLoss ? 8 : 7;
 
   // Expand whatever's still empty, collapse whatever's already filled — once,
   // right after the initial load finishes (see the accordion state comment
@@ -400,6 +412,7 @@ export default function TaxLiabilityInputsScreen() {
       retirementAnnuity: !retirementAnnuityDone,
       lumpSum: !lumpSumDone,
       taxPaid: !taxPaidDone,
+      loss: !lossDone,
     });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [loading]);
@@ -697,6 +710,29 @@ export default function TaxLiabilityInputsScreen() {
                 }
               />
             </AccordionSection>
+
+            {showLoss && (
+              <AccordionSection
+                title="Loss from last year you can still use"
+                summary={assessedLoss.trim() ? `R ${assessedLoss}` : undefined}
+                done={lossDone}
+                stepNumber={8}
+                expanded={!!expanded.loss}
+                onToggle={() => toggleSection("loss")}
+              >
+                <MXInput
+                  label="Loss from last year you can still use"
+                  value={assessedLoss}
+                  onChangeText={setAssessedLoss}
+                  placeholder="0"
+                  keyboardType="decimal-pad"
+                  hint="On your SARS assessment (ITA34) for last year, shown as the assessed loss carried forward. Leave it empty if there is none."
+                />
+                <Text style={{ ...typography.hintText, color: colour.textSub, marginTop: space.sm }}>
+                  This lowers the income you pay tax on in your Home estimate, tax summary and ITR12 pack. You don&apos;t type it into your ITR12: SARS takes it off from its own records.
+                </Text>
+              </AccordionSection>
+            )}
 
             <MXButton
               label="Calculate my estimate"

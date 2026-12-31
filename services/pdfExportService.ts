@@ -24,7 +24,7 @@ import {
   filingChecks,
   RETIREMENT_ANNUITY_CATEGORY,
   maskCardNumbers,
-  sarsFieldFor,
+  itr12FieldFor,
   yearOfAssessment,
   type FilingCheck,
 } from "@/lib/itr12Summary";
@@ -171,9 +171,13 @@ export function buildITR12HTML(opts: BuildOpts): string {
       <thead><tr><th>ITR12 field</th><th class="num">Enter in eFiling</th></tr></thead>
       <tbody>
         ${row("Turnover / Sales", result.turnoverRands > 0 ? fmtRands(result.turnoverRands) : blank, vatRegistered ? "Business income you logged in MyExpense, without the VAT you charged" : "Business income you logged in MyExpense")}
-        ${row("Cost of Sales", blank, "Only if you buy stock to resell")}
-        ${row("Gross Profit", result.grossProfitRands > 0 ? fmtRands(result.grossProfitRands) : blank)}
-        <tr class="total-row"><td>Total</td><td class="num">${fmtRands(result.grossProfitRands)}</td></tr>
+        ${result.costOfSalesRands > 0
+          ? row("Cost of Sales", fmtRands(result.costOfSalesRands), `Stock and materials you logged (${expenditure.costOfSales.count} ${expenditure.costOfSales.count === 1 ? "item" : "items"}). Take off the cost of stock you still had on the last day of the tax year.`)
+          : row("Cost of Sales", blank, "Only if you buy stock to resell")}
+        ${result.grossProfitRands < 0
+          ? row("Gross Loss", fmtRands(Math.abs(result.grossProfitRands)))
+          : row("Gross Profit", result.grossProfitRands > 0 ? fmtRands(result.grossProfitRands) : blank)}
+        <tr class="total-row"><td>Total</td><td class="num">${fmtRands(Math.abs(result.grossProfitRands))}</td></tr>
       </tbody>
     </table>
     ${elsewhere.length ? `<div class="aside">${elsewhere.join(" ")}</div>` : ""}`;
@@ -277,6 +281,7 @@ export function buildITR12HTML(opts: BuildOpts): string {
         const label = liability > 0 ? "Estimated amount owing to SARS" : liability < 0 ? "Estimated refund" : "Nothing owing and no refund";
         const extras: string[] = [];
         if (Number(taxLiabilityEstimate.other_taxable_income) > 0) extras.push(`adds other income of ${fmtZAR(taxLiabilityEstimate.other_taxable_income)}`);
+        if (Number(taxLiabilityEstimate.assessed_loss_brought_forward ?? 0) > 0) extras.push(`takes off the loss from last year of ${fmtZAR(Number(taxLiabilityEstimate.assessed_loss_brought_forward))} on your SARS assessment (you don't type this in: SARS takes it off from its own records)`);
         if (Number(taxLiabilityEstimate.retirement_annuity_contributions) > 0) extras.push(`takes off retirement annuity contributions of up to ${fmtZAR(taxLiabilityEstimate.retirement_annuity_contributions)}`);
         const how = extras.length ? `It ${extras.join(" and ")}, so it won't match the Taxable Profit above. ` : "";
         return `
@@ -345,7 +350,7 @@ export function buildITR12HTML(opts: BuildOpts): string {
 
         const trs = rows
           .map((e) => {
-            const field = e.is_deductible ? sarsFieldFor(e) : null;
+            const field = e.is_deductible ? itr12FieldFor(e) : null;
             const cat = canonicalCategory(e.category);
             const medical = isMedicalCategory(cat);
             const medCode = medical ? validSarsField(MEDICAL_CATEGORY, e.sars_field) ?? MEDICAL_TYPES[0].field : null;

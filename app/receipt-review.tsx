@@ -9,6 +9,7 @@ import { MXTabBar } from "@/components/MXTabBar";
 import { SuccessModal } from "@/components/SuccessModal";
 import { IconSymbol } from "@/components/ui/icon-symbol";
 import { CATEGORIES , categoriesForWorkspace } from "@/constants/categories";
+import { isEnabled } from "@/lib/featureFlags";
 import { getActiveCompanyId } from "@/lib/workspace";
 import { expenseService } from "@/services/expenseService";
 import { useAuthStore } from "@/stores/authStore";
@@ -36,7 +37,8 @@ import {
 import { SafeAreaView } from "react-native-safe-area-context";
 
 // Derived from shared canonical list — do not define names inline here.
-const CATEGORIES_FOR_PICKER_FOR = (companyOpen: boolean) => categoriesForWorkspace(companyOpen).map((c) => ({
+// A bad debt isn't a receipt: it's made on the Bad debt screen (F12).
+const CATEGORIES_FOR_PICKER_FOR = (companyOpen: boolean) => categoriesForWorkspace(companyOpen, isEnabled("phase2_breaks"), { badDebts: false }).map((c) => ({
   name: c.label,
   code: c.code,
   deductible: c.deductible,

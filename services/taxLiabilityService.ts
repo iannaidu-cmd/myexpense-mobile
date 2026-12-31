@@ -64,6 +64,7 @@ export const taxLiabilityService = {
       retirementAnnuityContributions: inputs.retirement_annuity_contributions + (inputs.extraRetirementContributions ?? 0),
       medicalAidDependants: inputs.medicalAidDependants,
       donationsYtd: inputs.donations_ytd ?? 0,
+      assessedLossBroughtForward: inputs.assessed_loss_brought_forward ?? 0,
       taxAlreadyPaid: inputs.tax_already_paid,
       retirementSeveranceLumpSum: inputs.retirement_severance_lump_sum,
       priorRetirementSeveranceLumpSums: inputs.prior_retirement_severance_lump_sums,
@@ -81,6 +82,11 @@ export const taxLiabilityService = {
       retirement_annuity_contributions: inputs.retirement_annuity_contributions,
       tax_already_paid: inputs.tax_already_paid,
       donations_ytd: inputs.donations_ytd ?? null,
+      // Sent only when given (Phase 2 tax inputs), so live saves are unchanged
+      // and an upsert without it keeps the saved value.
+      ...(inputs.assessed_loss_brought_forward !== undefined && {
+        assessed_loss_brought_forward: inputs.assessed_loss_brought_forward,
+      }),
       retirement_severance_lump_sum: inputs.retirement_severance_lump_sum,
       prior_retirement_severance_lump_sums: inputs.prior_retirement_severance_lump_sums,
       actual_lump_sum_tax: inputs.actual_lump_sum_tax ?? null,
@@ -149,6 +155,7 @@ export const taxLiabilityService = {
       retirementAnnuityContributions: existing.retirement_annuity_contributions + adj.retirementFromWork,
       medicalAidDependants: profile?.medical_aid_dependants ?? 0,
       donationsYtd: existing.donations_ytd ?? 0,
+      assessedLossBroughtForward: existing.assessed_loss_brought_forward ?? 0,
       taxAlreadyPaid,
       retirementSeveranceLumpSum: existing.retirement_severance_lump_sum,
       priorRetirementSeveranceLumpSums: existing.prior_retirement_severance_lump_sums,
@@ -168,6 +175,7 @@ export const taxLiabilityService = {
       retirement_annuity_contributions: existing.retirement_annuity_contributions,
       tax_already_paid: taxAlreadyPaid,
       donations_ytd: existing.donations_ytd,
+      assessed_loss_brought_forward: existing.assessed_loss_brought_forward ?? undefined,
       retirement_severance_lump_sum: existing.retirement_severance_lump_sum,
       prior_retirement_severance_lump_sums: existing.prior_retirement_severance_lump_sums,
       actual_lump_sum_tax: existing.actual_lump_sum_tax,

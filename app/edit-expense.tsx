@@ -2,7 +2,8 @@ import { showNotice } from "@/components/NoticeHost";
 import { MXHeader } from "@/components/MXHeader";
 import { MXTabBar } from "@/components/MXTabBar";
 import { SuccessModal } from "@/components/SuccessModal";
-import { CATEGORIES , categoriesForWorkspace } from "@/constants/categories";
+import { BAD_DEBTS_CATEGORY, CATEGORIES , categoriesForWorkspace } from "@/constants/categories";
+import { isEnabled } from "@/lib/featureFlags";
 import { getActiveCompanyId } from "@/lib/workspace";
 import { displayDateToISO, formatDateInputDDMMYYYY, isoToDisplayDate } from "@/lib/dateInput";
 import {
@@ -41,7 +42,9 @@ import { safeBack } from "@/lib/navigation";
 // receipt-review, and category-breakdown so a saved expense's category always
 // resolves to the same picker entry (this list used to be a wholly separate,
 // hand-written set of names that shared none with the canonical list).
-const ITR12_CATEGORIES_FOR = (companyOpen: boolean) => categoriesForWorkspace(companyOpen).map((c) => ({
+// Bad debts (F12) is only listed for an expense saved as one: a new bad debt
+// is made on the Bad debt screen, against an income entry.
+const ITR12_CATEGORIES_FOR = (companyOpen: boolean, badDebts: boolean) => categoriesForWorkspace(companyOpen, isEnabled("phase2_breaks"), { badDebts }).map((c) => ({
   name: c.label,
   section: c.code,
   deductible: c.deductible,
@@ -52,9 +55,10 @@ const isPhoneCategory = (c: string | null | undefined) => c === "Telephone & Int
 
 export default function EditExpenseScreen() {
   // C11: the company list while a company is open.
-  const ITR12_CATEGORIES = ITR12_CATEGORIES_FOR(!!getActiveCompanyId());
   const router = useRouter();
   const { id } = useLocalSearchParams<{ id: string }>();
+  const [savedAsBadDebt, setSavedAsBadDebt] = useState(false);
+  const ITR12_CATEGORIES = ITR12_CATEGORIES_FOR(!!getActiveCompanyId(), savedAsBadDebt);
 
   const [loadingExpense, setLoadingExpense] = useState(true);
   const [saving, setSaving] = useState(false);
@@ -95,6 +99,7 @@ export default function EditExpenseScreen() {
         setVendor(expense.vendor ?? "");
         setDate(expense.expense_date ? isoToDisplayDate(expense.expense_date) : "");
         setCategory(expense.category ?? "");
+        setSavedAsBadDebt(expense.category === BAD_DEBTS_CATEGORY && !getActiveCompanyId());
         setOriginalCategory(expense.category ?? "");
         setNotes(expense.notes ?? "");
         setSarsField(expense.sars_field ?? null);

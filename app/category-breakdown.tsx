@@ -58,6 +58,10 @@ const CATEGORY_META: Record<
   "Vehicle Expenses":           { icon: "car.fill",             color: C.navyDark,     itr12Code: "Page 24" },
   "Retirement Annuity":         { icon: "chart.bar.fill",       color: C.primary300,   itr12Code: "S11F" },
   "Personal / Other":           { icon: "person.fill",          color: C.textDisabled, itr12Code: "N/A" },
+  // Phase 2 (F12)
+  "Staff costs":                { icon: "person.badge.fill",    color: C.midNavy2,     itr12Code: "S11(a)" },
+  "Stock and materials":        { icon: "briefcase.fill",       color: C.accentDeep,   itr12Code: "S11(a)/S22" },
+  "Bad debts":                  { icon: "exclamationmark.circle", color: C.dangerMid,  itr12Code: "S11(i)" },
 };
 
 const DEFAULT_META = { icon: "briefcase.fill", color: C.primary, itr12Code: "S11(a)" };

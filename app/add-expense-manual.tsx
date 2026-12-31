@@ -9,7 +9,8 @@ import { MXHeader } from "@/components/MXHeader";
 import { MXTabBar } from "@/components/MXTabBar";
 import { SuccessModal } from "@/components/SuccessModal";
 import { IconSymbol } from "@/components/ui/icon-symbol";
-import { CATEGORIES , categoriesForWorkspace } from "@/constants/categories";
+import { BAD_DEBTS_CATEGORY, CATEGORIES , categoriesForWorkspace } from "@/constants/categories";
+import { isEnabled } from "@/lib/featureFlags";
 import { getActiveCompanyId } from "@/lib/workspace";
 import { FREE_USE_LIMIT, FREE_USES_DONE_MESSAGE, FREE_USES_DONE_TITLE } from "@/constants/freeTier";
 import { countFreeUses } from "@/services/freeUsageService";
@@ -122,7 +123,9 @@ function UnderlineInput({
 }
 
 // Derived from shared canonical list — names must match category-breakdown and receipt-review.
-const ITR12_CATEGORIES_FOR = (companyOpen: boolean) => categoriesForWorkspace(companyOpen).map((c) => ({
+// Phase 2 (F12): a person's list adds Staff costs, Stock and materials and
+// Bad debts. Bad debts opens its own screen to pick the income it writes off.
+const ITR12_CATEGORIES_FOR = (companyOpen: boolean) => categoriesForWorkspace(companyOpen, isEnabled("phase2_breaks")).map((c) => ({
   label: c.label,
   icon: c.icon,
   code: c.code,
@@ -705,8 +708,12 @@ export default function AddExpenseScreen() {
                 <TouchableOpacity
                   key={cat.label}
                   onPress={() => {
-                    setCategory(cat.label);
                     setShowCatPicker(false);
+                    if (cat.label === BAD_DEBTS_CATEGORY && !getActiveCompanyId()) {
+                      router.push("/bad-debt" as any);
+                      return;
+                    }
+                    setCategory(cat.label);
                   }}
                   style={{
                     flexDirection: "row",

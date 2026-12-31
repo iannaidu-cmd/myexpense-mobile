@@ -66,6 +66,22 @@ export const COMPANY_ONLY_CATEGORIES: Category[] = [
   { label: "Bad debts",                   icon: "exclamationmark.circle",code: "S11(i)",       deductible: true, examples: "Money a client owes that you won't get, already counted as income" },
 ];
 
+// ─── Business costs for people (Phase 2, F12) ─────────────────────────────────
+// Three costs a person who works for themselves can claim, shown only with
+// the phase2_breaks flag. On the ITR12 (business section): staff costs go in
+// "Salaries and Wages", bad debts in "Bad Debts", and stock and materials in
+// "Cost of Sales" above Gross Profit (lib/itr12Summary.ts). A bad debt is
+// always written off against income already added (app/bad-debt.tsx).
+export const STAFF_COSTS_CATEGORY = "Staff costs";
+export const STOCK_CATEGORY = "Stock and materials";
+export const BAD_DEBTS_CATEGORY = "Bad debts";
+
+export const PERSONAL_BUSINESS_CATEGORIES: Category[] = [
+  { label: STAFF_COSTS_CATEGORY, icon: "person.badge.fill",      code: "S11(a)",     deductible: true, examples: "Wages you pay staff, UIF, the skills levy (SDL) and staff training" },
+  { label: STOCK_CATEGORY,       icon: "briefcase.fill",         code: "S11(a)/S22", deductible: true, examples: "Goods you resell and materials used to make or deliver your work" },
+  { label: BAD_DEBTS_CATEGORY,   icon: "exclamationmark.circle", code: "S11(i)",     deductible: true, examples: "Invoices you already counted as income that will not be paid" },
+];
+
 const NOT_FOR_COMPANIES = new Set(["Home Office", "Medical", "Retirement Annuity"]);
 
 export const COMPANY_CATEGORIES: Category[] = [
@@ -74,7 +90,19 @@ export const COMPANY_CATEGORIES: Category[] = [
   ...CATEGORIES.filter((c) => c.label === NON_DEDUCTIBLE_LABEL),
 ];
 
-/** The picker list for the open workspace. */
-export function categoriesForWorkspace(companyOpen: boolean): Category[] {
-  return companyOpen ? COMPANY_CATEGORIES : CATEGORIES;
+/**
+ * The picker list for the open workspace. With phase2_breaks on, a person's
+ * list gets the three F12 business costs after the other business costs.
+ * Bad debts is left out where no income can be picked (receipts, bank lines).
+ */
+export function categoriesForWorkspace(
+  companyOpen: boolean,
+  breaks = false,
+  opts: { badDebts?: boolean } = {},
+): Category[] {
+  if (companyOpen) return COMPANY_CATEGORIES;
+  if (!breaks) return CATEGORIES;
+  const extra = PERSONAL_BUSINESS_CATEGORIES.filter((c) => opts.badDebts !== false || c.label !== BAD_DEBTS_CATEGORY);
+  const at = CATEGORIES.findIndex((c) => c.label === "Medical");
+  return [...CATEGORIES.slice(0, at), ...extra, ...CATEGORIES.slice(at)];
 }

@@ -5,14 +5,17 @@ import { InfoBanner } from "@/components/InfoBanner";
 import { MXHeader } from "@/components/MXHeader";
 import { MXTabBar } from "@/components/MXTabBar";
 import { IconSymbol } from "@/components/ui/icon-symbol";
+import { BAD_DEBTS_CATEGORY, STAFF_COSTS_CATEGORY, STOCK_CATEGORY } from "@/constants/categories";
+import { incomeName } from "@/lib/badDebts";
 import { isEnabled } from "@/lib/featureFlags";
 import { RETIREMENT_ANNUITY_CATEGORY, canonicalCategory } from "@/lib/itr12Summary";
-import { taxYearForDate } from "@/lib/taxRules";
+import { estimateTaxSaving, taxYearForDate } from "@/lib/taxRules";
 import { onTurnoverTaxFor } from "@/lib/tt03";
 import { profileService } from "@/services/profileService";
 import { expenseService } from "@/services/expenseService";
 import { incomeService } from "@/services/incomeService";
 import { cancelReceiptReminders } from "@/services/notificationService";
+import { taxLiabilityService } from "@/services/taxLiabilityService";
 import { useAuthStore } from "@/stores/authStore";
 import { colour, radius, space, typography } from "@/tokens";
 import { ACTIVE_TAX_YEAR } from "@/types/database";
@@ -256,6 +259,8 @@ function ReceiptViewer({
 }
 
 // ─── Main screen ──────────────────────────────────────────────────────────────
+const F12_CATEGORIES = new Set([STAFF_COSTS_CATEGORY, STOCK_CATEGORY, BAD_DEBTS_CATEGORY]);
+
 export default function ExpenseDetailScreen() {
   const router = useRouter();
   const { user } = useAuthStore();
@@ -290,6 +295,33 @@ export default function ExpenseDetailScreen() {
         setLoading(false);
       });
   }, [id]);
+
+  // F12: Staff costs, Stock and materials and Bad debts show the tax they
+  // save as an estimate (never "refund"), and a bad debt shows its income.
+  const [linkedIncome, setLinkedIncome] = useState<string | null>(null);
+  const [taxSaved, setTaxSaved] = useState<number | null>(null);
+  useEffect(() => {
+    if (!user || !expense || !isEnabled("phase2_breaks")) return;
+    if (!expense.is_deductible || (expense as { company_id?: string | null }).company_id) return;
+    if (!F12_CATEGORIES.has(expense.category)) return;
+    if (expense.bad_debt_income_id) {
+      incomeService.getIncomeById(expense.bad_debt_income_id).then((i) => setLinkedIncome(incomeName(i))).catch(() => {});
+    }
+    (async () => {
+      const year = expense.tax_year ?? taxYearForDate(expense.expense_date);
+      const profile = await profileService.getProfile(user.id);
+      const vatRegistered = profile?.vat_registered ?? false;
+      const [estimate, income, totals] = await Promise.all([
+        taxLiabilityService.getEstimate(user.id, year).catch(() => null),
+        incomeService.getTotals(user.id, year),
+        expenseService.getTotals(user.id, year, vatRegistered),
+      ]);
+      const claimed = Number(expense.amount) - (vatRegistered ? Number(expense.vat_amount ?? 0) : 0);
+      // Income SARS taxes with this cost already taken off.
+      const after = estimate ? Number(estimate.taxable_income) : Math.max(0, income.totalIncome - totals.totalDeductions);
+      setTaxSaved(estimateTaxSaving(claimed, after + claimed, year));
+    })().catch(() => {});
+  }, [user, expense]);
 
   const handleDelete = () => setShowDeleteConfirm(true);
 
@@ -381,6 +413,7 @@ export default function ExpenseDetailScreen() {
     !expense.company_id &&
     canonicalCategory(expense.category) !== RETIREMENT_ANNUITY_CATEGORY &&
     onTurnoverTaxFor(registeredOn, taxYearForDate(expense.expense_date));
+  const showTaxSaved = taxSaved !== null && !noTurnoverEffect;
   const itr12Code = expense.itr12_code ?? "S11(a)";
   const hasReceipt = !!storagePath || !!expense.receipt_url;
 
@@ -475,17 +508,19 @@ export default function ExpenseDetailScreen() {
           >
             <View>
               <Text style={{ ...typography.eyebrow, color: colour.onNoir2, textTransform: "uppercase" }}>
-                {noTurnoverEffect ? "Does not lower turnover tax" : expense.is_deductible ? "Tax claimable" : "Not deductible"}
+                {noTurnoverEffect ? "Does not lower turnover tax" : showTaxSaved ? "Lowers the income you pay tax on" : expense.is_deductible ? "Tax claimable" : "Not deductible"}
               </Text>
               <Text style={{ fontSize: 11.5, fontWeight: "500", color: "rgba(255,255,255,0.5)", marginTop: 4 }}>
                 {noTurnoverEffect
                   ? "You are registered for turnover tax. Keep the slip anyway."
+                  : showTaxSaved
+                  ? "Tax saved. Estimate at your current tax rate. SARS does not pay this back to you."
                   : expense.is_deductible ? `ITR12 · full amount` : "Cannot be claimed on your ITR12"}
               </Text>
             </View>
             {expense.is_deductible && !noTurnoverEffect && (
               <Text style={{ ...typography.claimValue, color: colour.brandTeal }}>
-                {fmt(claimable)}
+                {fmt(showTaxSaved ? taxSaved : claimable)}
               </Text>
             )}
           </View>
@@ -513,6 +548,7 @@ export default function ExpenseDetailScreen() {
           }}
         >
           <Row label="Category" value={expense.category ?? "—"} />
+          {linkedIncome ? <Row label="Linked income" value={linkedIncome} /> : null}
           <Row label="Vendor" value={expense.vendor ?? "—"} />
           <Row label="Date" value={formatDate(expense.expense_date)} />
           <Row label="Tax year" value={expense.tax_year ?? ACTIVE_TAX_YEAR} />
