@@ -1074,7 +1074,7 @@ export default function HomeScreen() {
               <Text style={{ fontSize: 14, fontWeight: "600", color: colour.text, letterSpacing: -0.2 }}>
                 Recent
               </Text>
-              <TouchableOpacity onPress={() => router.push("/expense-history" as any)}>
+              <TouchableOpacity onPress={() => router.push((isEnabled("phase2_breaks") && !isCompany ? "/recent-activity-feed" : "/expense-history") as any)}>
                 <Text style={{ fontSize: 12, fontWeight: "600", color: colour.primary }}>See all</Text>
               </TouchableOpacity>
             </View>

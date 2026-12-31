@@ -483,10 +483,6 @@ function RootLayout() {
         <Stack.Screen name="provisional-tax" options={{ headerShown: false }} />
         <Stack.Screen name="income-history" options={{ headerShown: false }} />
         <Stack.Screen name="income-detail" options={{ headerShown: false }} />
-        <Stack.Screen
-          name="income-vs-expenses"
-          options={{ headerShown: false }}
-        />
         {/* ── Expense Management ── */}
         <Stack.Screen name="add-expense-manual" options={{ headerShown: false }} />
         <Stack.Screen name="expense-detail" options={{ headerShown: false }} />
