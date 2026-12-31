@@ -16,6 +16,7 @@ import {
   type CheckResult,
 } from "@/lib/companyChecks";
 import { safeBack } from "@/lib/navigation";
+import { onTurnoverTaxFor } from "@/lib/tt03";
 import {
   TURNOVER_ASSET_DISPOSAL_LIMIT,
   TURNOVER_PROFESSIONAL_SHARE,
@@ -161,6 +162,9 @@ export default function TurnoverCheckScreen() {
           `If your sales go over ${millions(TURNOVER_TAX_LIMIT)}, you must leave turnover tax and register for VAT. SARS removes you from the start of the month after you stop qualifying.`,
         )}
         {para("Once you leave turnover tax, SARS does not let you register for it again.")}
+        {onTurnoverTaxFor(registeredOn, activeTaxYear) && (
+          <PrimaryButton label="See my turnover tax summary" onPress={() => router.push("/turnover-tax-summary" as any)} />
+        )}
         <SecondaryButton label="See my registration details" onPress={() => router.push("/turnover-register" as any)} />
         <SecondaryButton
           label={saving ? "Saving..." : "I am no longer on turnover tax"}

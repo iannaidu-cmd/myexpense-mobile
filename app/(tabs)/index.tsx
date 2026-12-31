@@ -9,6 +9,8 @@ import { UpdateAvailableBanner } from "@/components/UpdateAvailableBanner";
 import { appVersionService } from "@/services/appVersionService";
 import { expenseService } from "@/services/expenseService";
 import { incomeService } from "@/services/incomeService";
+import { turnoverTaxService } from "@/services/turnoverTaxService";
+import { onTurnoverTaxFor } from "@/lib/tt03";
 import { mileageService } from "@/services/mileageService";
 import { updateWeeklySummary } from "@/services/notificationService";
 import { getNotificationPrefs, scheduleSarsDateReminders } from "@/services/notificationService";
@@ -366,6 +368,9 @@ export default function HomeScreen() {
   const [recentExpenses, setRecentExpenses] = useState<Expense[]>([]);
   const [recentIncome, setRecentIncome] = useState<any[]>([]);
   const [taxLiability, setTaxLiability] = useState<TaxLiabilityEstimate | null>(null);
+  // F3: registered for turnover tax this tax year. The hero shows the year's
+  // turnover tax instead of the income tax estimate (phase2_breaks only).
+  const [turnoverHero, setTurnoverHero] = useState<{ tax: number; sales: number } | null>(null);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [showRefreshHint, setShowRefreshHint] = useState(false);
@@ -430,6 +435,14 @@ export default function HomeScreen() {
         });
       }
       if (profile?.full_name) setFirstName(profile.full_name.split(" ")[0]);
+      if (isEnabled("phase2_breaks") && !isCompany && onTurnoverTaxFor(profile?.turnover_tax_registered_on, activeTaxYear)) {
+        turnoverTaxService
+          .load(user.id, activeTaxYear)
+          .then((t) => setTurnoverHero(t.onTurnoverTax && t.year.tax != null ? { tax: t.year.tax, sales: t.year.sales.sales } : null))
+          .catch(() => setTurnoverHero(null));
+      } else {
+        setTurnoverHero(null);
+      }
       // SARS dates: the person's own, or with a company open the company's
       // (C15). Reminders cover both, so switching workspace drops none.
       if (phase2) {
@@ -823,7 +836,7 @@ export default function HomeScreen() {
               <TouchableOpacity
                 activeOpacity={0.8}
                 onPress={() =>
-                  router.push((isCompany ? "/company-provisional-tax" : taxLiability ? "/tax-liability-summary" : "/tax-liability-inputs") as any)
+                  router.push((isCompany ? "/company-provisional-tax" : turnoverHero ? "/turnover-tax-summary" : taxLiability ? "/tax-liability-summary" : "/tax-liability-inputs") as any)
                 }
               >
                 <View style={{ flexDirection: "row", alignItems: "center", gap: 8, marginBottom: 10 }}>
@@ -831,7 +844,7 @@ export default function HomeScreen() {
                     ? { width: 7, height: 7, borderRadius: 3.5, backgroundColor: palette.dot }
                     : { width: 6, height: 6, borderRadius: 3, backgroundColor: colour.primary }} />
                   <Text style={{ fontSize: 12, color: colour.onNoir2, fontWeight: "500" }}>
-                    {isCompany ? "Company tax this year" : taxLiability
+                    {isCompany ? "Company tax this year" : turnoverHero ? "Turnover tax this year" : taxLiability
                       ? taxLiability.final_liability > 0
                         ? (isEmployee ? "You may owe SARS" : "You owe SARS")
                         : taxLiability.final_liability < 0
@@ -839,7 +852,7 @@ export default function HomeScreen() {
                           : "No amount owing or refund"
                       : "Your tax position"}
                   </Text>
-                  {phase2 && (taxLiability || isCompany) && (
+                  {phase2 && (taxLiability || isCompany || turnoverHero) && (
                     <Text style={{ fontSize: 12, color: colour.onNoir2, fontWeight: "600", marginLeft: 6 }}>Estimate</Text>
                   )}
                 </View>
@@ -847,6 +860,10 @@ export default function HomeScreen() {
                 {isCompany ? (
                   <Text style={{ fontSize: 56, lineHeight: 58, letterSpacing: -2.5, fontWeight: "800", marginBottom: 6, color: colour.onNoir }}>
                     R {Math.round(companyTax).toLocaleString("en-ZA")}
+                  </Text>
+                ) : turnoverHero ? (
+                  <Text style={{ fontSize: 56, lineHeight: 58, letterSpacing: -2.5, fontWeight: "800", marginBottom: 6, color: colour.onNoir }}>
+                    R {Math.round(turnoverHero.tax).toLocaleString("en-ZA")}
                   </Text>
                 ) : taxLiability ? (
                   <Text style={{
@@ -871,13 +888,19 @@ export default function HomeScreen() {
                   </Text>
                 )}
 
-                {phase2 && taxLiability && !isCompany && (
+                {turnoverHero && !isCompany && (
+                  <Text style={{ fontSize: 12, color: colour.onNoir2, fontWeight: "500", marginBottom: 14 }}>
+                    {`On sales of R ${Math.round(turnoverHero.sales).toLocaleString("en-ZA")}`}
+                  </Text>
+                )}
+
+                {phase2 && taxLiability && !isCompany && !turnoverHero && (
                   <Text style={{ fontSize: 12, color: colour.onNoir2, fontWeight: "500", marginBottom: 14 }}>
                     {`Worked out from your records for ${activeTaxYear}`}
                   </Text>
                 )}
 
-                {!taxLiability && !isCompany && (
+                {!taxLiability && !isCompany && !turnoverHero && (
                   <Text style={{ fontSize: 12, color: colour.onNoir2, fontWeight: "400", marginBottom: 20, opacity: 0.7 }}>
                     {`tap to enter your income, rebates & tax paid · ${activeTaxYear}`}
                   </Text>

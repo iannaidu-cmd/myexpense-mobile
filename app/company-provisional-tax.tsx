@@ -7,14 +7,13 @@
 // A company on turnover tax sees "Turnover tax payments": two TT02 payments,
 // no top-up and no IRP6 figures. Paid marks are saved by period (1, 2, 3),
 // so they carry over whichever way the payments are named.
-import { SourceLine, TextField } from "@/components/CompanyUi";
-import { DateRow } from "@/components/DateRow";
-import { Card, OptionRow, PrimaryButton, SecondaryButton, rand } from "@/components/EmployeeUi";
+import { SourceLine } from "@/components/CompanyUi";
+import { Card, PrimaryButton, SecondaryButton, rand } from "@/components/EmployeeUi";
+import { MarkAsPaid } from "@/components/MarkAsPaid";
 import { MXHeader } from "@/components/MXHeader";
 import { showNotice } from "@/components/NoticeHost";
 import { TT02_CHECKED, TT02_EXPLAINER, TT02_SOURCE, companyTaxFor, periodName, provisionalPlan, type ProvisionalPlan } from "@/lib/companyFigures";
 import { companyYearForLabel, type CompanyYear } from "@/lib/companyYear";
-import { localISODate } from "@/lib/dateInput";
 import { safeBack } from "@/lib/navigation";
 import { companySarsDatesFor, fmtShortDate, SARS_DATES_CHECKED } from "@/lib/sarsDates";
 import { companyTaxService, type ProvisionalPayment } from "@/services/companyTaxService";
@@ -112,7 +111,11 @@ export default function CompanyProvisionalTaxScreen() {
     return (
       <MarkAsPaid
         period={marking}
-        turnover={turnover}
+        choices={((turnover ? [1, 2] : [1, 2, 3]) as Period[]).map((p) => ({
+          period: p,
+          title: p === 3 ? "Top-up payment" : turnover ? periodName(p, true) : `${p === 1 ? "1st" : "2nd"} provisional payment`,
+        }))}
+        hint={turnover ? "The payment reference number from your TT02." : "On your eFiling payment confirmation."}
         suggested={amountOf(marking)}
         existing={payments.find((p) => p.period === marking) ?? null}
         onBack={() => setMarking(null)}
@@ -253,74 +256,5 @@ function Figure({ label, value, last }: { label: string; value: string; last?: b
       <Text style={{ flex: 1, fontSize: 14, color: colour.textSub }}>{label}</Text>
       <Text style={{ fontSize: 14.5, fontWeight: "700", color: colour.text }}>{value}</Text>
     </View>
-  );
-}
-
-function MarkAsPaid({
-  period, turnover, suggested, existing, onBack, onSave,
-}: {
-  period: Period;
-  turnover: boolean;
-  suggested: number;
-  existing: ProvisionalPayment | null;
-  onBack: () => void;
-  onSave: (v: { period: Period; amount: number; paidOn: string; reference: string | null }) => Promise<void>;
-}) {
-  const [which, setWhich] = useState<Period>(period);
-  const [amount, setAmount] = useState(String(Math.round(existing?.amount ?? suggested) || ""));
-  const [paidOn, setPaidOn] = useState(existing?.paid_on ?? localISODate(new Date()));
-  const [reference, setReference] = useState(existing?.payment_reference ?? "");
-  const [saving, setSaving] = useState(false);
-  const value = Number(amount);
-  const ok = Number.isFinite(value) && value > 0 && value <= 9_999_999_999.99;
-
-  return (
-    <SafeAreaView edges={["top"]} style={{ flex: 1, backgroundColor: colour.background }}>
-      <StatusBar barStyle="dark-content" />
-      <MXHeader title="Mark as paid" showBack onBack={onBack} />
-      <ScrollView contentContainerStyle={{ padding: space.lg, paddingBottom: space["5xl"] }} keyboardShouldPersistTaps="handled">
-        <Text style={{ fontSize: 13.5, fontWeight: "600", color: colour.text, marginBottom: 8 }}>Which payment</Text>
-        {((turnover ? [1, 2] : [1, 2, 3]) as Period[]).map((p) => (
-          <OptionRow
-            key={p}
-            option={{ value: p, title: p === 3 ? "Top-up payment" : turnover ? periodName(p, true) : `${p === 1 ? "1st" : "2nd"} provisional payment` }}
-            selected={which === p}
-            onPress={() => setWhich(p)}
-          />
-        ))}
-        <View style={{ height: space.sm }} />
-        <TextField
-          label="Amount paid"
-          value={amount}
-          onChange={(t) => setAmount(t.replace(/[^0-9.]/g, ""))}
-          keyboardType="decimal-pad"
-          placeholder="0"
-        />
-        <DateRow label="Date paid" value={paidOn} onChange={setPaidOn} />
-        <View style={{ height: space.md }} />
-        <TextField
-          label="SARS payment reference"
-          hint={turnover ? "The payment reference number from your TT02." : "On your eFiling payment confirmation."}
-          value={reference}
-          onChange={setReference}
-          autoCapitalize="characters"
-          maxLength={40}
-        />
-        <PrimaryButton
-          label={saving ? "Saving..." : "Save"}
-          disabled={!ok || saving}
-          onPress={async () => {
-            setSaving(true);
-            try {
-              await onSave({ period: which, amount: value, paidOn, reference: reference || null });
-            } catch {
-              showNotice({ title: "Couldn't save the payment", message: "Please check your internet connection and try again." });
-            } finally {
-              setSaving(false);
-            }
-          }}
-        />
-      </ScrollView>
-    </SafeAreaView>
   );
 }

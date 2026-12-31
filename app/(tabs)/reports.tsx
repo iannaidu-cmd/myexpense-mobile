@@ -13,6 +13,7 @@ import { taxLiabilityService } from "@/services/taxLiabilityService";
 import { useAuthStore } from "@/stores/authStore";
 import { EmployeeTaxPack } from "@/components/EmployeeTaxPack";
 import { isEnabled } from "@/lib/featureFlags";
+import { onTurnoverTaxFor } from "@/lib/tt03";
 import { effectiveEarningType } from "@/lib/roles";
 import { useExpenseStore } from "@/stores/expenseStore";
 import type { TaxLiabilityEstimate } from "@/types/database";
@@ -347,6 +348,8 @@ function ReportsTabScreen() {
 
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
+  // F3: on turnover tax this year, "Tax summary" opens the turnover tax summary.
+  const [onTurnover, setOnTurnover] = useState(false);
   const [selectedPeriod, setSelectedPeriod] = useState<Period>("6M");
   const [monthlyData, setMonthlyData] = useState<MonthRow[]>([]);
   const [fyDeductions, setFyDeductions] = useState(0);
@@ -382,6 +385,7 @@ function ReportsTabScreen() {
       try {
         const profile = await profileService.getProfile(user.id);
         const vatRegistered = profile?.vat_registered ?? false;
+        setOnTurnover(isEnabled("phase2_breaks") && onTurnoverTaxFor(profile?.turnover_tax_registered_on, activeTaxYear));
         const [expenseTotals, allExpenses, allIncome, mileageTrips, byCategory, liabilityEstimate, , logbook] =
           await Promise.all([
             expenseService.getTotals(user.id, activeTaxYear, vatRegistered),
@@ -815,7 +819,14 @@ function ReportsTabScreen() {
 
             {/* ── 4b2. Tax tools ───────────────────────────────────────────── */}
             <SectionLabel>Tax tools</SectionLabel>
-            <LinkGroup links={TAX_TOOLS_LINKS} onPress={(route) => router.push(route as any)} />
+            <LinkGroup
+              links={onTurnover
+                ? TAX_TOOLS_LINKS.map((l) => l.route === "/tax-summary"
+                  ? { ...l, sub: "Turnover tax and payments", route: "/turnover-tax-summary" }
+                  : l)
+                : TAX_TOOLS_LINKS}
+              onPress={(route) => router.push(route as any)}
+            />
 
             {/* ── 4c. VAT (noir, elevated) ─────────────────────────────────── */}
             <TouchableOpacity

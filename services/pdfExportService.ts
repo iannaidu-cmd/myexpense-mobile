@@ -20,7 +20,9 @@ import {
   buildIncome,
   businessResult,
   canonicalCategory,
+  classifyIncome,
   filingChecks,
+  RETIREMENT_ANNUITY_CATEGORY,
   maskCardNumbers,
   sarsFieldFor,
   yearOfAssessment,
@@ -121,16 +123,30 @@ interface BuildOpts {
   taxLiabilityEstimate: TaxLiabilityEstimate | null;
   /** Vehicle running costs claim this logbook share (lib/vehicleClaim.ts). */
   logbook?: VehicleLogbook;
+  /** Registered for turnover tax this year (Phase 2, F3): business income
+   *  and expenses go on the TT03, so the pack keeps only what stays on the
+   *  ITR12 (other income, retirement annuity and medical). */
+  turnoverTax?: boolean;
 }
 
 export function buildITR12HTML(opts: BuildOpts): string {
-  const { profile, taxYear, expenses, homeOfficeSetup, includeVAT, includePersonal, summaryOnly, taxLiabilityEstimate } = opts;
+  const { profile, taxYear, includeVAT, includePersonal, summaryOnly } = opts;
   const vatRegistered = profile.vat_registered;
+  // On turnover tax the business section belongs on the TT03, not here.
+  const turnoverTax = !!opts.turnoverTax;
+  const expenses = turnoverTax
+    ? opts.expenses.filter((e) => canonicalCategory(e.category) === RETIREMENT_ANNUITY_CATEGORY || isMedicalCategory(e.category))
+    : opts.expenses;
+  const homeOfficeSetup = turnoverTax ? null : opts.homeOfficeSetup;
+  const logbook = turnoverTax ? undefined : opts.logbook;
+  // The saved estimate is normal income tax on the business too, so it is
+  // left out on turnover tax.
+  const taxLiabilityEstimate = turnoverTax ? null : opts.taxLiabilityEstimate;
 
-  const expenditure = buildExpenditure(expenses, vatRegistered, homeOfficeSetup?.amount ?? 0, opts.logbook);
-  const income = buildIncome(opts.income);
+  const expenditure = buildExpenditure(expenses, vatRegistered, homeOfficeSetup?.amount ?? 0, logbook);
+  const income = buildIncome(turnoverTax ? opts.income.filter((i) => classifyIncome(i) !== "turnover") : opts.income);
   const result = businessResult(income, expenditure);
-  const checks = filingChecks(expenses, opts.logbook);
+  const checks = filingChecks(expenses, logbook);
   const yoa = yearOfAssessment(taxYear);
   const period = assessmentPeriod(taxYear);
 
@@ -437,6 +453,7 @@ export function buildITR12HTML(opts: BuildOpts): string {
   <div class="content">
     <div class="intro">On eFiling, open the <strong>Local Business, Trade and Professional Income</strong> section of your ITR12 and copy each amount below into the box with the same name. eFiling only takes whole rands, so the amounts to enter have no cents.</div>
 
+    ${turnoverTax ? `<div class="aside">You are registered for turnover tax for this tax year. Your business income and expenses go on the TT03 turnover tax return, not on the ITR12, so they are left out here. Download the TT03 worksheet from your tax summary in MyExpense.</div>` : ""}
     ${overviewHTML}
     ${incomeHTML}
     ${expenditureHTML}
@@ -469,10 +486,12 @@ export interface PDFExportOptions {
   includeVAT?: boolean;
   includePersonal?: boolean;
   summaryOnly?: boolean;
+  /** Registered for turnover tax for this tax year (Phase 2, F3). */
+  turnoverTax?: boolean;
 }
 
 export async function generateITR12PDF(opts: PDFExportOptions): Promise<void> {
-  const { userId, taxYear, includeVAT = false, includePersonal = false, summaryOnly = false } = opts;
+  const { userId, taxYear, includeVAT = false, includePersonal = false, summaryOnly = false, turnoverTax = false } = opts;
 
   // The tax liability estimate is optional (most users won't have filled in
   // the calculator) — a fetch failure there shouldn't block the export.
@@ -505,6 +524,7 @@ export async function generateITR12PDF(opts: PDFExportOptions): Promise<void> {
     summaryOnly,
     taxLiabilityEstimate,
     logbook,
+    turnoverTax,
   });
 
   const { uri } = await Print.printToFileAsync({ html, base64: false });

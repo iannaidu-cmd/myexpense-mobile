@@ -5,7 +5,11 @@ import { InfoBanner } from "@/components/InfoBanner";
 import { MXHeader } from "@/components/MXHeader";
 import { MXTabBar } from "@/components/MXTabBar";
 import { IconSymbol } from "@/components/ui/icon-symbol";
+import { isEnabled } from "@/lib/featureFlags";
+import { RETIREMENT_ANNUITY_CATEGORY, canonicalCategory } from "@/lib/itr12Summary";
 import { taxYearForDate } from "@/lib/taxRules";
+import { onTurnoverTaxFor } from "@/lib/tt03";
+import { profileService } from "@/services/profileService";
 import { expenseService } from "@/services/expenseService";
 import { incomeService } from "@/services/incomeService";
 import { cancelReceiptReminders } from "@/services/notificationService";
@@ -264,6 +268,14 @@ export default function ExpenseDetailScreen() {
   const [viewerVisible, setViewerVisible] = useState(false);
   const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
   const [showConvertConfirm, setShowConvertConfirm] = useState(false);
+  // F3: registered for turnover tax in this expense's tax year. Business
+  // expenses don't lower turnover tax; retirement annuity still lowers
+  // income tax on other income.
+  const [registeredOn, setRegisteredOn] = useState<string | null>(null);
+  useEffect(() => {
+    if (!user || !isEnabled("phase2_breaks")) return;
+    profileService.getProfile(user.id).then((p) => setRegisteredOn(p?.turnover_tax_registered_on ?? null)).catch(() => {});
+  }, [user]);
 
   useEffect(() => {
     if (!id) return;
@@ -364,6 +376,11 @@ export default function ExpenseDetailScreen() {
   const isWearAndTear = !!expense.wear_and_tear_vehicle_id;
 
   const claimable = expense.is_deductible ? Number(expense.amount) : 0;
+  const noTurnoverEffect =
+    !!expense.is_deductible &&
+    !expense.company_id &&
+    canonicalCategory(expense.category) !== RETIREMENT_ANNUITY_CATEGORY &&
+    onTurnoverTaxFor(registeredOn, taxYearForDate(expense.expense_date));
   const itr12Code = expense.itr12_code ?? "S11(a)";
   const hasReceipt = !!storagePath || !!expense.receipt_url;
 
@@ -458,13 +475,15 @@ export default function ExpenseDetailScreen() {
           >
             <View>
               <Text style={{ ...typography.eyebrow, color: colour.onNoir2, textTransform: "uppercase" }}>
-                {expense.is_deductible ? "Tax claimable" : "Not deductible"}
+                {noTurnoverEffect ? "Does not lower turnover tax" : expense.is_deductible ? "Tax claimable" : "Not deductible"}
               </Text>
               <Text style={{ fontSize: 11.5, fontWeight: "500", color: "rgba(255,255,255,0.5)", marginTop: 4 }}>
-                {expense.is_deductible ? `ITR12 · full amount` : "Cannot be claimed on your ITR12"}
+                {noTurnoverEffect
+                  ? "You are registered for turnover tax. Keep the slip anyway."
+                  : expense.is_deductible ? `ITR12 · full amount` : "Cannot be claimed on your ITR12"}
               </Text>
             </View>
-            {expense.is_deductible && (
+            {expense.is_deductible && !noTurnoverEffect && (
               <Text style={{ ...typography.claimValue, color: colour.brandTeal }}>
                 {fmt(claimable)}
               </Text>
