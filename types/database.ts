@@ -134,6 +134,9 @@ export interface TaxLiabilityEstimate {
   /** Phase 2 (F12): assessed loss carried forward on last year's ITA34.
    *  NULL when not entered. */
   assessed_loss_brought_forward?: number | null;
+  /** Phase 2 extra: the part of other_taxable_income that is interest earned
+   *  in South Africa (for the interest exemption). NULL when not entered. */
+  other_interest?: number | null;
   /** Phase 2 (F12): SARS ring-fenced that loss (s20A). NULL = not answered. */
   assessed_loss_ring_fenced?: boolean | null;
   /** Phase 2 (F12): cost of stock still on hand on the last day of the tax
@@ -170,6 +173,7 @@ export interface NewTaxLiabilityEstimate {
   assessed_loss_brought_forward?: number | null;
   assessed_loss_ring_fenced?: boolean | null;
   closing_stock?: number | null;
+  other_interest?: number | null;
   retirement_severance_lump_sum: number;
   prior_retirement_severance_lump_sums: number;
   actual_lump_sum_tax?: number | null;

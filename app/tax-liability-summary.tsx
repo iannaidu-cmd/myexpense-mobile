@@ -205,6 +205,9 @@ export default function TaxLiabilitySummaryScreen() {
               {foreignExempt > 0 ? ` ${fmt(foreignExempt)} you earned working abroad is left out, as it may be tax-free.` : ""}
             </Text>
             <Row label="Other income" value={fmt(otherIncome)} />
+            {result.interestExempt > 0 && (
+              <Row label="Less: Tax-free interest" value={`− ${fmt(result.interestExempt)}`} neg />
+            )}
             {result.assessedLossUsed > 0 && (
               <>
                 <Row label="Less: Loss from last year" value={`− ${fmt(result.assessedLossUsed)}`} neg />

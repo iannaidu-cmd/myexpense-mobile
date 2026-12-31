@@ -12,6 +12,7 @@ import {
   retirementSeveranceLumpSumTax,
   taxDataForYear,
   DONATIONS_DEDUCTION_SHARE,
+  interestExemption,
 } from "@/lib/taxRules";
 
 export interface TaxLiabilityInput {
@@ -64,6 +65,12 @@ export interface TaxLiabilityInput {
    * leaves the limit on taxable income as before.
    */
   remuneration?: number;
+  /**
+   * Phase 2: interest earned in South Africa that is inside business or
+   * other income. Up to the yearly amount is tax-free (s10(1)(i)) and comes
+   * off first. Omitted = 0, which changes nothing.
+   */
+  localInterest?: number;
   /** PAYE withheld or provisional tax paid to date for this tax year — include
    * any tax already withheld on the lump sum below (e.g. via a SARS tax
    * directive), since taxAlreadyPaid is one combined "total tax paid" figure. */
@@ -113,6 +120,8 @@ export interface TaxLiabilityResult {
   taxYear: string;
   retirementAnnuityDeductible: number;
   retirementAnnuityCap: number;
+  /** Tax-free part of South African interest (0 when none). */
+  interestExempt: number;
   /** Part of last year's loss used this year (0 when none). */
   assessedLossUsed: number;
   /** Part of last year's loss still to use after this year. */
@@ -235,7 +244,10 @@ export function calculateTaxLiability(input: TaxLiabilityInput): TaxLiabilityRes
   // income stands in for it, which collapses to the same figure here.
   // Last year's loss (F12) comes off income first. 0 for everyone else.
   const lossBroughtForward = Math.max(0, input.assessedLossBroughtForward ?? 0);
-  const incomeBeforeLoss = input.businessTaxableIncome + input.otherTaxableIncome;
+  // Tax-free interest isn't taxable income, so it comes off first. 0 for
+  // everyone without interest.
+  const interestExempt = interestExemption(input.localInterest ?? 0, ageAtTaxYearEnd(input.dateOfBirth, input.taxYear));
+  const incomeBeforeLoss = input.businessTaxableIncome + input.otherTaxableIncome - interestExempt;
   // A ring-fenced loss only comes off the business's own profit (s20A).
   const lossCanCome = input.assessedLossRingFenced
     ? Math.min(Math.max(0, input.tradeProfit ?? input.businessTaxableIncome), Math.max(0, incomeBeforeLoss))
@@ -302,6 +314,7 @@ export function calculateTaxLiability(input: TaxLiabilityInput): TaxLiabilityRes
   return {
     taxYear: input.taxYear,
     retirementAnnuityDeductible,
+    interestExempt,
     assessedLossUsed,
     assessedLossLeft,
     retirementAnnuityCap,

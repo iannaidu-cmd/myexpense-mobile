@@ -10,8 +10,9 @@ import { firstError, validateDateOfBirth, validateNonNegativeAmount } from "@/li
 import { expenseService } from "@/services/expenseService";
 import { incomeService } from "@/services/incomeService";
 import { profileService } from "@/services/profileService";
-import { phase2Business, priorTaxYear, taxLiabilityService } from "@/services/taxLiabilityService";
+import { phase2Business, phase2LocalInterest, priorTaxYear, taxLiabilityService } from "@/services/taxLiabilityService";
 import { STOCK_CATEGORY } from "@/constants/categories";
+import { INTEREST_EXEMPTION_FROM_65, INTEREST_EXEMPTION_UNDER_65 } from "@/lib/taxRules";
 import { useAuthStore } from "@/stores/authStore";
 import { useExpenseStore } from "@/stores/expenseStore";
 import { irp5TotalPAYE, useIRP5Store } from "@/stores/irp5Store";
@@ -31,6 +32,8 @@ import {
   View,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
+
+const rand = (n: number) => `R ${n.toLocaleString("en-ZA")}`;
 
 // ─── Tax Liability — Inputs ───────────────────────────────────────────────────
 // Collects everything lib/taxLiability.ts needs beyond logged income/expenses:
@@ -191,6 +194,8 @@ export default function TaxLiabilityInputsScreen() {
   const showLoss = isEnabled("phase2_breaks");
   const [assessedLoss, setAssessedLoss] = useState("");
   const [lossRingFenced, setLossRingFenced] = useState(false);
+  // Interest earned in South Africa inside "Other income" (interest exemption).
+  const [otherInterest, setOtherInterest] = useState("");
   // Stock on hand on the last day of the year (s22). Asked only when stock
   // was logged this year or there was stock on hand at the start of it.
   const [closingStock, setClosingStock] = useState("");
@@ -276,6 +281,7 @@ export default function TaxLiabilityInputsScreen() {
         );
         setAssessedLoss(existing.assessed_loss_brought_forward ? String(existing.assessed_loss_brought_forward) : "");
         setLossRingFenced(!!existing.assessed_loss_ring_fenced);
+        setOtherInterest(existing.other_interest ? String(existing.other_interest) : "");
         setClosingStock(existing.closing_stock != null ? String(existing.closing_stock) : "");
         setRaPrefilled(false);
         setPaidPrefilled(false);
@@ -308,6 +314,7 @@ export default function TaxLiabilityInputsScreen() {
     const priorLumpSumsNorm = priorLumpSums.trim() || "0";
     const assessedLossNorm = assessedLoss.trim() || "0";
     const closingStockNorm = closingStock.trim() || "0";
+    const otherInterestNorm = otherInterest.trim() || "0";
 
     const normalisedLumpSumEntries = lumpSumEntries.map((entry) => ({
       ...entry,
@@ -339,6 +346,10 @@ export default function TaxLiabilityInputsScreen() {
       validateNonNegativeAmount(priorLumpSumsNorm, "Earlier retirement or severance lump sums"),
       showLoss ? validateNonNegativeAmount(assessedLossNorm, "Loss from last year") : null,
       showStock ? validateNonNegativeAmount(closingStockNorm, "Stock you still had") : null,
+      showLoss ? validateNonNegativeAmount(otherInterestNorm, "Interest earned in South Africa") : null,
+      showLoss && parseFloat(otherInterestNorm) > parseFloat(otherIncomeNorm)
+        ? "Interest earned in South Africa can't be more than your other income."
+        : null,
     );
     if (error) {
       showNotice({ title: "Check your entries", message: error });
@@ -383,8 +394,10 @@ export default function TaxLiabilityInputsScreen() {
           : undefined,
         assessed_loss_ring_fenced: showLoss ? (parseFloat(assessedLossNorm) > 0 ? lossRingFenced : null) : undefined,
         closing_stock: showStock ? (closingStock.trim() ? parseFloat(closingStockNorm) : null) : undefined,
+        other_interest: showLoss ? (parseFloat(otherInterestNorm) > 0 ? parseFloat(otherInterestNorm) : null) : undefined,
         remuneration: p2.remuneration,
-        tradeProfit: Math.max(0, businessTaxableIncome - (p2.remuneration ?? 0)),
+        tradeProfit: Math.max(0, businessTaxableIncome - (p2.remuneration ?? 0) - (p2.otherSection ?? 0)),
+        localInterest: phase2LocalInterest(p2, parseFloat(otherInterestNorm), parseFloat(otherIncomeNorm)),
         retirement_severance_lump_sum: parseFloat(primaryLumpSum.amountNorm),
         prior_retirement_severance_lump_sums: parseFloat(priorLumpSumsNorm),
         actual_lump_sum_tax: primaryLumpSum.useActualTax ? parseFloat(primaryLumpSum.actualTaxNorm) : null,
@@ -544,6 +557,16 @@ export default function TaxLiabilityInputsScreen() {
                 keyboardType="decimal-pad"
                 hint="Money you earned that is NOT already in this app — for example rental income, or money from another country. If you already added a salary using Add Income or Add IRP5 Income, do not add it again here."
               />
+              {showLoss && otherIncome.trim() !== "" && parseFloat(otherIncome) > 0 && (
+                <MXInput
+                  label="Of this, interest earned in South Africa"
+                  value={otherInterest}
+                  onChangeText={setOtherInterest}
+                  placeholder="0"
+                  keyboardType="decimal-pad"
+                  hint={`Interest from South African banks and investments. The first ${rand(INTEREST_EXEMPTION_UNDER_65)} a year is tax-free (${rand(INTEREST_EXEMPTION_FROM_65)} from age 65). Interest you added with Add Income is counted already.`}
+                />
+              )}
             </AccordionSection>
 
             <AccordionSection

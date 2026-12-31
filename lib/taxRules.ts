@@ -281,6 +281,20 @@ export const TURNOVER_PROFESSIONAL_SHARE = 0.2;
 /** The individual tax year the TURNOVER_TAX_BRACKETS above are for. Other
  *  years get no turnover tax figure rather than a wrong one. */
 export const TURNOVER_TAX_RATES_YEAR = "2026/27";
+// ─── Interest exemption (Phase 2 extra) ──────────────────────────────────────
+// Interest earned in South Africa is tax-free up to a yearly amount, which
+// depends on age on the last day of the tax year (s10(1)(i)). Foreign
+// interest doesn't get it. Unchanged in Budget 2026.
+// Amounts: INTEREST_EXEMPTION_UNDER_65 and INTEREST_EXEMPTION_FROM_65 below.
+export const INTEREST_EXEMPTION_SOURCE = "SARS, Interest and dividends (tax rates)";
+export const INTEREST_EXEMPTION_CHECKED = "31 Dec 2026";
+
+/** The tax-free part of South African interest for the year. */
+export function interestExemption(interest: number, age: number | null): number {
+  const cap = age !== null && age >= 65 ? INTEREST_EXEMPTION_FROM_65 : INTEREST_EXEMPTION_UNDER_65;
+  return Math.min(Math.max(0, interest), cap);
+}
+
 export const TURNOVER_TAX_SOURCE = "SARS turnover tax rates, 2027 tax year";
 export const TURNOVER_TAX_CHECKED = "23 Dec 2026";
 

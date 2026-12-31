@@ -21,6 +21,8 @@ export interface RecalculateEstimateInputs extends NewTaxLiabilityEstimate {
   remuneration?: number;
   /** Phase 2 (F12): business profit without salary, for a ring-fenced loss. */
   tradeProfit?: number;
+  /** Phase 2 extra: South African interest in income, for the exemption. */
+  localInterest?: number;
 }
 
 /** "2026/27" → "2025/26". */
@@ -38,6 +40,26 @@ export interface Phase2Business {
   stockChange: number;
   /** Salary and other employment income for the year, without VAT. */
   remuneration?: number;
+  /** Interest added as income this year ("Interest Received"). */
+  interest?: number;
+  /** Rent, interest, dividends and the like added as income: not business
+   *  profit, so kept out of a ring-fenced loss. */
+  otherSection?: number;
+}
+
+const INTEREST_SOURCE = /Interest Received/i;
+
+/** South African interest for the exemption: interest added as income plus
+ *  the interest part of typed other income (never more than that figure).
+ *  Undefined without phase2_breaks, so the live estimate is unchanged. */
+export function phase2LocalInterest(
+  p2: Phase2Business,
+  otherInterest: number | null | undefined,
+  otherTaxableIncome: number,
+): number | undefined {
+  if (p2.interest === undefined) return undefined;
+  const typed = Math.min(Math.max(0, Number(otherInterest ?? 0)), Math.max(0, Number(otherTaxableIncome)));
+  return p2.interest + typed;
 }
 
 /**
@@ -59,10 +81,11 @@ export async function phase2Business(
   ]);
   const opening = Math.max(0, Number(prior?.closing_stock ?? 0));
   const closing = Math.max(0, Number((closingStock === undefined ? current?.closing_stock : closingStock) ?? 0));
-  const remuneration = income
-    .filter((i) => classifyIncome(i) === "employment")
-    .reduce((s, i) => s + incomeExVat(i), 0);
-  return { opening, closing, stockChange: closing - opening, remuneration };
+  const sum = (rows: typeof income) => rows.reduce((s, i) => s + incomeExVat(i), 0);
+  const remuneration = sum(income.filter((i) => classifyIncome(i) === "employment"));
+  const otherSection = sum(income.filter((i) => classifyIncome(i) === "otherSection"));
+  const interest = sum(income.filter((i) => INTEREST_SOURCE.test(`${i.source ?? ""} ${i.category ?? ""}`)));
+  return { opening, closing, stockChange: closing - opening, remuneration, interest, otherSection };
 }
 
 // Medical inputs for the calculator, from the profile's monthly medical aid
@@ -116,6 +139,7 @@ export const taxLiabilityService = {
       assessedLossRingFenced: inputs.assessed_loss_ring_fenced ?? false,
       tradeProfit: inputs.tradeProfit,
       remuneration: inputs.remuneration,
+      localInterest: inputs.localInterest,
       taxAlreadyPaid: inputs.tax_already_paid,
       retirementSeveranceLumpSum: inputs.retirement_severance_lump_sum,
       priorRetirementSeveranceLumpSums: inputs.prior_retirement_severance_lump_sums,
@@ -142,6 +166,7 @@ export const taxLiabilityService = {
         assessed_loss_ring_fenced: inputs.assessed_loss_ring_fenced,
       }),
       ...(inputs.closing_stock !== undefined && { closing_stock: inputs.closing_stock }),
+      ...(inputs.other_interest !== undefined && { other_interest: inputs.other_interest }),
       retirement_severance_lump_sum: inputs.retirement_severance_lump_sum,
       prior_retirement_severance_lump_sums: inputs.prior_retirement_severance_lump_sums,
       actual_lump_sum_tax: inputs.actual_lump_sum_tax ?? null,
@@ -201,7 +226,8 @@ export const taxLiabilityService = {
       0,
       incomeTotals.totalIncome - deductions - adj.travelClaim - adj.foreignExempt + p2.stockChange,
     );
-    const tradeProfit = Math.max(0, businessTaxableIncome - (p2.remuneration ?? 0));
+    const tradeProfit = Math.max(0, businessTaxableIncome - (p2.remuneration ?? 0) - (p2.otherSection ?? 0));
+    const localInterest = phase2LocalInterest(p2, existing.other_interest, existing.other_taxable_income);
     const taxAlreadyPaid = adj.taxAlreadyPaid;
 
     const input: TaxLiabilityInput = {
@@ -217,6 +243,7 @@ export const taxLiabilityService = {
       assessedLossRingFenced: existing.assessed_loss_ring_fenced ?? false,
       tradeProfit,
       remuneration: p2.remuneration,
+      localInterest,
       taxAlreadyPaid,
       retirementSeveranceLumpSum: existing.retirement_severance_lump_sum,
       priorRetirementSeveranceLumpSums: existing.prior_retirement_severance_lump_sums,
@@ -239,8 +266,10 @@ export const taxLiabilityService = {
       assessed_loss_brought_forward: existing.assessed_loss_brought_forward ?? undefined,
       assessed_loss_ring_fenced: existing.assessed_loss_ring_fenced ?? undefined,
       closing_stock: existing.closing_stock ?? undefined,
+      other_interest: existing.other_interest ?? undefined,
       tradeProfit,
       remuneration: p2.remuneration,
+      localInterest,
       retirement_severance_lump_sum: existing.retirement_severance_lump_sum,
       prior_retirement_severance_lump_sums: existing.prior_retirement_severance_lump_sums,
       actual_lump_sum_tax: existing.actual_lump_sum_tax,
