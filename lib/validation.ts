@@ -3,7 +3,7 @@
 // Returns null on success, or an error string to show the user.
 // ─────────────────────────────────────────────────────────────────────────────
 
-import { CATEGORIES, COMPANY_ONLY_CATEGORIES, PERSONAL_BUSINESS_CATEGORIES } from "@/constants/categories";
+import { CATEGORIES, COMPANY_ONLY_CATEGORIES, PERSONAL_BUSINESS_CATEGORIES, RENTAL_CATEGORY } from "@/constants/categories";
 
 // SARS max realistic annual expense — hard ceiling
 export const MAX_AMOUNT = 9_999_999.99;
@@ -200,7 +200,7 @@ export function validateSource(value: string): string | null {
 // "Retirement Annuity" entirely, stale labels like "Telephone & Cell"
 // instead of "Telephone & Internet"), which silently blocked logging an RA
 // expense from the main Add Expense tab.
-const VALID_EXPENSE_CATEGORIES = new Set([...CATEGORIES, ...COMPANY_ONLY_CATEGORIES, ...PERSONAL_BUSINESS_CATEGORIES].map((c) => c.label));
+const VALID_EXPENSE_CATEGORIES = new Set([...[...CATEGORIES, ...COMPANY_ONLY_CATEGORIES, ...PERSONAL_BUSINESS_CATEGORIES].map((c) => c.label), RENTAL_CATEGORY]);
 
 export function validateCategory(value: string): string | null {
   if (!value) return "Category is required.";

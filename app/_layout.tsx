@@ -566,6 +566,9 @@ function RootLayout() {
           <Stack.Screen name="sars-guide" options={{ headerShown: false }} />
           <Stack.Screen name="turnover-tax-summary" options={{ headerShown: false }} />
           <Stack.Screen name="bad-debt" options={{ headerShown: false }} />
+          <Stack.Screen name="rental-properties" options={{ headerShown: false }} />
+          <Stack.Screen name="rental-property" options={{ headerShown: false }} />
+          <Stack.Screen name="rental-entry" options={{ headerShown: false }} />
         <Stack.Screen
           name="notifications-settings"
           options={{ headerShown: false }}

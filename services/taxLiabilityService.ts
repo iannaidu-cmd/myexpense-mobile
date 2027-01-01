@@ -1,6 +1,7 @@
 import { isEnabled } from "@/lib/featureFlags";
 import { annualMedicalContributions, classifyIncome, medicalTotals } from "@/lib/itr12Summary";
 import { incomeExVat } from "@/lib/vat";
+import { rentalCostsTotal } from "@/lib/rental";
 import { supabase } from "@/lib/supabase";
 import { calculateTaxLiability, type TaxLiabilityInput } from "@/lib/taxLiability";
 import { expenseService } from "@/services/expenseService";
@@ -45,6 +46,8 @@ export interface Phase2Business {
   /** Rent, interest, dividends and the like added as income: not business
    *  profit, so kept out of a ring-fenced loss. */
   otherSection?: number;
+  /** Rental property costs (extra 2): already off income, and not trade. */
+  rentalCosts?: number;
 }
 
 const INTEREST_SOURCE = /Interest Received/i;
@@ -74,10 +77,11 @@ export async function phase2Business(
   closingStock: number | null | undefined,
 ): Promise<Phase2Business> {
   if (!isEnabled("phase2_breaks")) return { opening: 0, closing: 0, stockChange: 0 };
-  const [prior, income, current] = await Promise.all([
+  const [prior, income, current, expenses] = await Promise.all([
     taxLiabilityService.getEstimate(userId, priorTaxYear(taxYear)).catch(() => null),
     incomeService.getIncome(userId, taxYear),
     closingStock === undefined ? taxLiabilityService.getEstimate(userId, taxYear).catch(() => null) : Promise.resolve(null),
+    expenseService.getExpenses(userId, taxYear).catch(() => []),
   ]);
   const opening = Math.max(0, Number(prior?.closing_stock ?? 0));
   const closing = Math.max(0, Number((closingStock === undefined ? current?.closing_stock : closingStock) ?? 0));
@@ -85,7 +89,8 @@ export async function phase2Business(
   const remuneration = sum(income.filter((i) => classifyIncome(i) === "employment"));
   const otherSection = sum(income.filter((i) => classifyIncome(i) === "otherSection"));
   const interest = sum(income.filter((i) => INTEREST_SOURCE.test(`${i.source ?? ""} ${i.category ?? ""}`)));
-  return { opening, closing, stockChange: closing - opening, remuneration, interest, otherSection };
+  const rentalCosts = rentalCostsTotal(expenses);
+  return { opening, closing, stockChange: closing - opening, remuneration, interest, otherSection, rentalCosts };
 }
 
 // Medical inputs for the calculator, from the profile's monthly medical aid
@@ -226,7 +231,9 @@ export const taxLiabilityService = {
       0,
       incomeTotals.totalIncome - deductions - adj.travelClaim - adj.foreignExempt + p2.stockChange,
     );
-    const tradeProfit = Math.max(0, businessTaxableIncome - (p2.remuneration ?? 0) - (p2.otherSection ?? 0));
+    // Trade profit leaves out salary and other-section income; rental costs
+    // were taken off with the other deductions, so they are added back here.
+    const tradeProfit = Math.max(0, businessTaxableIncome - (p2.remuneration ?? 0) - (p2.otherSection ?? 0) + (p2.rentalCosts ?? 0));
     const localInterest = phase2LocalInterest(p2, existing.other_interest, existing.other_taxable_income);
     const taxAlreadyPaid = adj.taxAlreadyPaid;
 

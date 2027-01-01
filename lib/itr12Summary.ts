@@ -15,7 +15,7 @@
 //     in the year it is bought; dearer items are spread over several years.
 // ─────────────────────────────────────────────────────────────────────────────
 
-import { CATEGORY_PARTIAL_CAPS, NON_DEDUCTIBLE_LABEL, STOCK_CATEGORY } from "@/constants/categories";
+import { CATEGORY_PARTIAL_CAPS, NON_DEDUCTIBLE_LABEL, RENTAL_CATEGORY, STOCK_CATEGORY } from "@/constants/categories";
 import { medicalTaxCreditForYear } from "@/lib/taxRules";
 import { claimableInputVat, countsTowardVatTurnover, incomeExVat, incomeVat } from "@/lib/vat";
 import { ITR12_CATEGORIES } from "@/types/database";
@@ -222,6 +222,8 @@ export const toRands = (n: number) => Math.round(n);
  *  its expenditure field (sarsFieldFor). Null when it isn't business. */
 export function itr12FieldFor(e: Pick<ExpenseLike, "category" | "wear_and_tear_vehicle_id" | "sars_field">): string | null {
   if (!e.wear_and_tear_vehicle_id && canonicalCategory(e.category) === STOCK_CATEGORY) return COST_OF_SALES_FIELD;
+  // Rental costs go in the rental section (lib/rental.ts), under their own field.
+  if (e.category === RENTAL_CATEGORY) return `Rental: ${e.sars_field || "Other"}`;
   return sarsFieldFor(e);
 }
 
@@ -303,6 +305,8 @@ export function buildExpenditure(
       retirementAnnuity.count += 1;
       continue;
     }
+    // Declared per property in the rental section (lib/rental.ts).
+    if (e.category === RENTAL_CATEGORY) continue;
     if (cat === STOCK_CATEGORY && !e.wear_and_tear_vehicle_id) {
       costOfSales.amount += amount;
       costOfSales.count += 1;

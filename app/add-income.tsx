@@ -579,6 +579,17 @@ export default function AddIncomeScreen() {
             </View>
           )}
 
+          {isEnabled("phase2_breaks") && !company && !isEditing && source === "Rental Income" && (
+            <TouchableOpacity
+              onPress={() => router.push("/rental-properties" as any)}
+              accessibilityRole="button"
+              style={{ marginBottom: space.lg }}
+            >
+              <Text style={{ fontSize: 13.5, color: colour.textSub, lineHeight: 19 }}>
+                Rent from a property you let out? Add it on <Text style={{ color: colour.primary, fontWeight: "700" }}>Rental property</Text> instead, so the property&apos;s costs come off it too.
+              </Text>
+            </TouchableOpacity>
+          )}
           {askProfessional && (
             <View style={{ marginBottom: space.lg }}>
               <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between" }}>

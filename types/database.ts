@@ -90,6 +90,8 @@ export interface Expense {
   sars_field?: string | null;
   /** Phase 2 (F12): the income entry a "Bad debts" expense writes off. */
   bad_debt_income_id?: string | null;
+  /** Phase 2 (extra 2): the rental property a "Rental property" cost is for. */
+  rental_property_id?: string | null;
   created_at: string;
   updated_at: string;
 }
@@ -208,6 +210,8 @@ export interface NewExpense {
   sars_field?: string | null;
   /** Only sent for a bad debt (app/bad-debt.tsx). */
   bad_debt_income_id?: string | null;
+  /** Only sent for a rental cost (services/rentalService.ts). */
+  rental_property_id?: string | null;
 }
 
 export interface UpdateExpense extends Partial<NewExpense> {

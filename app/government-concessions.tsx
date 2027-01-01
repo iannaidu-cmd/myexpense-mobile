@@ -282,6 +282,19 @@ function GroupedTaxBreaks({ role }: { role: "employee" | "employer" | "self_empl
         </View>
       ))}
       <View style={{ marginBottom: space.lg }}>
+        <Text style={{ fontSize: 13, fontWeight: "700", color: colour.textSub, marginBottom: space.xs }}>Your records</Text>
+        <View style={{
+          backgroundColor: colour.white, borderRadius: radius.md, borderWidth: 1, borderColor: colour.borderLight,
+          paddingHorizontal: space.md,
+        }}>
+          <BreakRow
+            row={{ icon: "house.fill", title: "Money from a property", sub: "Rent you earn, less what the property costs" }}
+            last
+            onPress={() => router.push("/rental-properties" as any)}
+          />
+        </View>
+      </View>
+      <View style={{ marginBottom: space.lg }}>
         <Text style={{ fontSize: 13, fontWeight: "700", color: colour.textSub, marginBottom: space.xs }}>Steps to take with SARS</Text>
         <View style={{
           backgroundColor: colour.white, borderRadius: radius.md, borderWidth: 1, borderColor: colour.borderLight,

@@ -5,7 +5,7 @@ import { InfoBanner } from "@/components/InfoBanner";
 import { MXHeader } from "@/components/MXHeader";
 import { MXTabBar } from "@/components/MXTabBar";
 import { IconSymbol } from "@/components/ui/icon-symbol";
-import { BAD_DEBTS_CATEGORY, STAFF_COSTS_CATEGORY, STOCK_CATEGORY } from "@/constants/categories";
+import { BAD_DEBTS_CATEGORY, RENTAL_CATEGORY, STAFF_COSTS_CATEGORY, STOCK_CATEGORY } from "@/constants/categories";
 import { incomeName } from "@/lib/badDebts";
 import { isEnabled } from "@/lib/featureFlags";
 import { RETIREMENT_ANNUITY_CATEGORY, canonicalCategory } from "@/lib/itr12Summary";
@@ -406,6 +406,9 @@ export default function ExpenseDetailScreen() {
 
   // System-managed s11(e) row (services/wearAndTearService.ts).
   const isWearAndTear = !!expense.wear_and_tear_vehicle_id;
+  // Phase 2 (extra 2): a rental property cost is changed on its property screen.
+  const isRentalCost = expense.category === RENTAL_CATEGORY;
+  const rentalHref = expense.rental_property_id ? `/rental-property?id=${expense.rental_property_id}` : "/rental-properties";
 
   const claimable = expense.is_deductible ? Number(expense.amount) : 0;
   const noTurnoverEffect =
@@ -436,7 +439,7 @@ export default function ExpenseDetailScreen() {
         showBack
         right={isWearAndTear ? undefined : (
           <TouchableOpacity
-            onPress={() => router.push(`/edit-expense?id=${expense.id}` as any)}
+            onPress={() => router.push((isRentalCost ? rentalHref : `/edit-expense?id=${expense.id}`) as any)}
             style={{ backgroundColor: colour.white, borderWidth: 1, borderColor: colour.border, borderRadius: radius.pill, paddingHorizontal: space.md, paddingVertical: space.xs }}
           >
             <Text style={{ ...typography.labelS, color: colour.text }}>Edit</Text>
@@ -674,7 +677,22 @@ export default function ExpenseDetailScreen() {
             }}
           />
         )}
-        {!isWearAndTear && (<>
+        {isRentalCost && (
+          <TouchableOpacity
+            onPress={() => router.push(rentalHref as any)}
+            style={{
+              backgroundColor: colour.primary,
+              borderRadius: radius.pill,
+              height: 52,
+              alignItems: "center",
+              justifyContent: "center",
+              marginBottom: space.md,
+            }}
+          >
+            <Text style={{ ...typography.mBtn, color: colour.textOnPrimary }}>Open rental property</Text>
+          </TouchableOpacity>
+        )}
+        {!isWearAndTear && !isRentalCost && (<>
         <TouchableOpacity
           onPress={() => router.push(`/edit-expense?id=${expense.id}` as any)}
           style={{

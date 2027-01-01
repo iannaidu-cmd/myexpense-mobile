@@ -62,6 +62,7 @@ const CATEGORY_META: Record<
   "Staff costs":                { icon: "person.badge.fill",    color: C.midNavy2,     itr12Code: "S11(a)" },
   "Stock and materials":        { icon: "briefcase.fill",       color: C.accentDeep,   itr12Code: "S11(a)/S22" },
   "Bad debts":                  { icon: "exclamationmark.circle", color: C.dangerMid,  itr12Code: "S11(i)" },
+  "Rental property":            { icon: "house.fill",           color: C.accentDeep,   itr12Code: "Rental" },
 };
 
 const DEFAULT_META = { icon: "briefcase.fill", color: C.primary, itr12Code: "S11(a)" };

@@ -30,6 +30,10 @@ import {
   type FilingCheck,
 } from "@/lib/itr12Summary";
 import { workTypeLabel } from "@/lib/workType";
+import { buildRental, isRentalCost, RENTAL_SECTION_TITLE, type RentalProperty } from "@/lib/rental";
+import { isEnabled } from "@/lib/featureFlags";
+import { getActiveCompanyId } from "@/lib/workspace";
+import { rentalService } from "@/services/rentalService";
 import { expenseService, type HomeOfficeSetupClaim } from "@/services/expenseService";
 import { loadVehicleLogbook } from "@/services/vehicleLogbookService";
 import type { VehicleLogbook } from "@/lib/vehicleClaim";
@@ -130,6 +134,9 @@ interface BuildOpts {
    *  and expenses go on the TT03, so the pack keeps only what stays on the
    *  ITR12 (other income, retirement annuity and medical). */
   turnoverTax?: boolean;
+  /** Phase 2 (extra 2): the person's rental properties. Given only with
+   *  phase2_breaks on; adds the Local Rental Income section per property. */
+  rentalProperties?: RentalProperty[];
 }
 
 /** How Cost of Sales was worked out, under the field in the pack. */
@@ -151,7 +158,7 @@ export function buildITR12HTML(opts: BuildOpts): string {
   // On turnover tax the business section belongs on the TT03, not here.
   const turnoverTax = !!opts.turnoverTax;
   const expenses = turnoverTax
-    ? opts.expenses.filter((e) => canonicalCategory(e.category) === RETIREMENT_ANNUITY_CATEGORY || isMedicalCategory(e.category))
+    ? opts.expenses.filter((e) => canonicalCategory(e.category) === RETIREMENT_ANNUITY_CATEGORY || isMedicalCategory(e.category) || isRentalCost(e))
     : opts.expenses;
   const homeOfficeSetup = turnoverTax ? null : opts.homeOfficeSetup;
   const logbook = turnoverTax ? undefined : opts.logbook;
@@ -164,6 +171,8 @@ export function buildITR12HTML(opts: BuildOpts): string {
   const result = businessResult(income, expenditure, turnoverTax ? undefined : opts.stock);
   const stock = turnoverTax ? undefined : opts.stock;
   const checks = filingChecks(expenses, logbook);
+  // Phase 2 (extra 2): rent and its costs, per property. Only with the flag.
+  const rental = opts.rentalProperties ? buildRental(opts.rentalProperties, opts.income, expenses) : [];
   const yoa = yearOfAssessment(taxYear);
   const period = assessmentPeriod(taxYear);
 
@@ -179,8 +188,11 @@ export function buildITR12HTML(opts: BuildOpts): string {
     elsewhere.push(`Employment income of ${fmtZAR(income.employment)} goes on your IRP5/IT3(a) certificates, which SARS fills in for you.`);
   }
   if (income.otherSection > 0) {
-    const parts = Object.entries(income.otherSectionBySource).map(([src, amt]) => `${esc(src)} ${fmtZAR(amt)}`);
-    elsewhere.push(`Other income (${parts.join(", ")}) is declared in its own section of the ITR12, not here.`);
+    const parts = Object.entries(income.otherSectionBySource)
+      .filter(([src]) => !(rental.length && /Rental Income/i.test(src)))
+      .map(([src, amt]) => `${esc(src)} ${fmtZAR(amt)}`);
+    if (parts.length) elsewhere.push(`Other income (${parts.join(", ")}) is declared in its own section of the ITR12, not here.`);
+    if (rental.length) elsewhere.push(`Rent is declared in the ${RENTAL_SECTION_TITLE} section, set out below.`);
   }
   const incomeHTML = `
     <div class="section-title">Income</div>
@@ -251,6 +263,33 @@ export function buildITR12HTML(opts: BuildOpts): string {
         <tr class="total-row"><td>${taxableLabel}</td><td class="num">${fmtRands(Math.abs(result.taxableRands))}</td></tr>
       </tbody>
     </table>`;
+
+  // ── Local Rental Income (its own ITR12 section, one block per property) ──
+  const rentalHTML = rental
+    .map((s) => {
+      const costRows = s.rows
+        .map((r) => {
+          const other = r.field === "Other" && s.otherDescription
+            ? `<div class="desc-other">Description relating to other: <strong>${esc(s.otherDescription)}</strong></div>`
+            : "";
+          return `<tr><td>${esc(r.field)}${other}</td><td class="num">${fmtRands(r.rands)}</td></tr>`;
+        })
+        .join("");
+      return `
+    <div class="section-title">${RENTAL_SECTION_TITLE}: ${esc(s.name)}</div>
+    <table>
+      <thead><tr><th>ITR12 field</th><th class="num">Enter in eFiling</th></tr></thead>
+      <tbody>
+        ${row("Rental Income", s.incomeRands > 0 ? fmtRands(s.incomeRands) : blank, s.propertyId ? "" : "Rent you added on Add income without a property. Split it per property on eFiling if you let more than one.")}
+        ${costRows}
+        <tr class="total-row"><td>Total expenditure</td><td class="num">${fmtRands(s.totalRands)}</td></tr>
+        <tr class="total-row"><td>${s.resultRands < 0 ? "Taxable Loss (4211)" : "Taxable Profit (4210)"}</td><td class="num">${fmtRands(Math.abs(s.resultRands))}</td></tr>
+      </tbody>
+    </table>`;
+    })
+    .join("") + (rental.length
+    ? `<div class="aside">Add one rental section on eFiling for each property. Leave any expenditure field not listed here blank. If SARS ring-fenced your rental losses in an earlier year, say so in the ring-fencing question.</div>`
+    : "");
 
   // ── Retirement annuity (its own ITR12 section) ──
   const raHTML =
@@ -481,6 +520,7 @@ export function buildITR12HTML(opts: BuildOpts): string {
     ${expenditureHTML}
     ${vatHTML}
     ${profitHTML}
+    ${rentalHTML}
     ${raHTML}
     ${medicalHTML}
     ${estimateHTML}
@@ -527,6 +567,10 @@ export async function generateITR12PDF(opts: PDFExportOptions): Promise<void> {
     // Phase 2 (F12): stock on hand; zero without the flag.
     phase2Business(userId, taxYear, undefined).catch(() => null),
   ]);
+  // Phase 2 (extra 2): rental properties, people only, with the flag.
+  const rentalProperties = isEnabled("phase2_breaks") && !getActiveCompanyId()
+    ? await rentalService.list(userId).catch(() => [])
+    : undefined;
 
   const html = buildITR12HTML({
     profile: {
@@ -550,6 +594,7 @@ export async function generateITR12PDF(opts: PDFExportOptions): Promise<void> {
     logbook,
     turnoverTax,
     stock: p2 ? { opening: p2.opening, closing: p2.closing } : undefined,
+    rentalProperties,
   });
 
   const { uri } = await Print.printToFileAsync({ html, base64: false });

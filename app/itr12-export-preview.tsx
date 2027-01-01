@@ -38,6 +38,10 @@ import {
 import { SafeAreaView } from "react-native-safe-area-context";
 import { safeBack } from "@/lib/navigation";
 import { workTypeLabel } from "@/lib/workType";
+import { isEnabled } from "@/lib/featureFlags";
+import { getActiveCompanyId } from "@/lib/workspace";
+import { buildRental, RENTAL_SECTION_TITLE, type RentalSection } from "@/lib/rental";
+import { rentalService } from "@/services/rentalService";
 
 // Whole rands, as eFiling takes them.
 const fmt = (n: number) =>
@@ -69,6 +73,8 @@ export default function ITR12ExportPreviewScreen() {
   const [homeOfficeSetupLabel, setHomeOfficeSetupLabel] = useState<string | null>(null);
   // Caveat when the vehicle claim is an estimate or waiting for a reading.
   const [vehicleNote, setVehicleNote] = useState<string | null>(null);
+  // Phase 2 (extra 2): Local Rental Income, one block per property.
+  const [rental, setRental] = useState<RentalSection[]>([]);
 
   const loadData = useCallback(async () => {
     if (!user) {
@@ -102,6 +108,10 @@ export default function ITR12ExportPreviewScreen() {
       const p2 = await phase2Business(user.id, taxYear, undefined).catch(() => null);
       setResult(businessResult(buildIncome(incomeEntries), exp, p2 ? { opening: p2.opening, closing: p2.closing } : undefined));
       setHomeOfficeSetupLabel(setupClaim?.description ?? null);
+      const properties = isEnabled("phase2_breaks") && !getActiveCompanyId()
+        ? await rentalService.list(user.id).catch(() => null)
+        : null;
+      setRental(properties ? buildRental(properties, incomeEntries, expenses) : []);
       setTaxLiability(liabilityEstimate);
     } catch (e) {
       console.error("ITR12Preview load error:", e);
@@ -158,6 +168,15 @@ export default function ITR12ExportPreviewScreen() {
         `${((result?.accountingRands ?? 0) >= 0 ? "Accounting Profit" : "Accounting Loss").padEnd(30)} ${fmt(Math.abs(result?.accountingRands ?? 0))}`,
         ...((result?.recoupmentRands ?? 0) > 0 ? [`${"Add Back – Recoupment".padEnd(30)} ${fmt(result!.recoupmentRands)}`] : []),
         `${((result?.taxableRands ?? 0) >= 0 ? "Taxable Profit" : "Taxable Loss").padEnd(30)} ${fmt(Math.abs(result?.taxableRands ?? 0))}`,
+        ...rental.flatMap((s) => [
+          "",
+          `${RENTAL_SECTION_TITLE}: ${s.name}`,
+          `${"Rental Income".padEnd(30)} ${fmt(s.incomeRands)}`,
+          ...s.rows.map((r) => `${r.field.padEnd(30)} ${fmt(r.rands)}`),
+          ...(s.otherDescription ? [`Description relating to other: ${s.otherDescription}`] : []),
+          `${"Total expenditure".padEnd(30)} ${fmt(s.totalRands)}`,
+          `${(s.resultRands < 0 ? "Taxable Loss (4211)" : "Taxable Profit (4210)").padEnd(30)} ${fmt(Math.abs(s.resultRands))}`,
+        ]),
         ...(medical.length
           ? ["", "Medical section", ...medical.map((m) => `${`${m.label} (${m.code})`.padEnd(30)} ${fmt(m.amount)}`)]
           : []),
@@ -527,6 +546,39 @@ export default function ITR12ExportPreviewScreen() {
                 </>
               )}
             </View>
+            {rental.map((s) => (
+              <View
+                key={s.propertyId ?? "loose"}
+                style={{
+                  marginHorizontal: space.md,
+                  backgroundColor: colour.white,
+                  borderRadius: radius.md,
+                  borderWidth: 1,
+                  borderColor: colour.borderLight,
+                  padding: space.md,
+                  marginBottom: space.md,
+                }}
+              >
+                <Text style={{ fontSize: 13, fontWeight: "700", color: colour.text, marginBottom: 2 }}>{RENTAL_SECTION_TITLE}: {s.name}</Text>
+                <Text style={{ ...typography.bodyXS, color: colour.textSub, marginBottom: space.sm }}>
+                  Its own section of your ITR12, one for each property.
+                </Text>
+                {[
+                  { label: "Rental Income", value: s.incomeRands },
+                  ...s.rows.map((r) => ({ label: r.field, value: r.rands })),
+                  { label: "Total expenditure", value: s.totalRands },
+                  { label: s.resultRands < 0 ? "Taxable Loss (4211)" : "Taxable Profit (4210)", value: Math.abs(s.resultRands) },
+                ].map((r) => (
+                  <View key={r.label} style={{ flexDirection: "row", justifyContent: "space-between", paddingVertical: 6 }}>
+                    <Text style={{ fontSize: 12, color: colour.text, flex: 1 }}>{r.label}</Text>
+                    <Text style={{ fontSize: 12, fontWeight: "700", color: colour.primary }}>{fmt(r.value)}</Text>
+                  </View>
+                ))}
+                {s.otherDescription && (
+                  <Text style={{ ...typography.bodyXS, color: colour.textSub, marginTop: 4 }}>Description relating to other: {s.otherDescription}</Text>
+                )}
+              </View>
+            ))}
             {medical.length > 0 && (
               <View
                 style={{

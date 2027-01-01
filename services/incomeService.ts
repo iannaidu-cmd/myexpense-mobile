@@ -25,6 +25,8 @@ export interface IncomeEntry {
   recoupment_vehicle_id?: string | null;
   /** Phase 2 (F2): marked as professional services. Null = not answered. */
   professional_service?: boolean | null;
+  /** Phase 2 (extra 2): the rental property this rent is for. */
+  rental_property_id?: string | null;
   created_at: string;
 }
 
@@ -38,6 +40,8 @@ export interface NewIncome {
   vat_amount?: number;
   /** Only sent by builds with phase2_breaks on. */
   professional_service?: boolean | null;
+  /** Only sent for rent (services/rentalService.ts). */
+  rental_property_id?: string | null;
 }
 
 export interface IncomeTotals {
@@ -119,6 +123,7 @@ export const incomeService = {
         tax_year: income.tax_year,
         vat_amount: income.vat_amount ?? 0,
         ...(income.professional_service !== undefined && { professional_service: income.professional_service }),
+        ...(income.rental_property_id ? { rental_property_id: income.rental_property_id } : {}),
         company_id: workspaceCompanyId(),
       })
       .select()

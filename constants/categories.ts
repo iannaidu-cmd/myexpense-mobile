@@ -76,6 +76,11 @@ export const STAFF_COSTS_CATEGORY = "Staff costs";
 export const STOCK_CATEGORY = "Stock and materials";
 export const BAD_DEBTS_CATEGORY = "Bad debts";
 
+// Phase 2, extra 2: a cost of a rental property (lib/rental.ts). Never in the
+// picker: made on the rental property screens, with the SARS rental field in
+// sars_field. Declared in the ITR12 rental section, not the business one.
+export const RENTAL_CATEGORY = "Rental property";
+
 export const PERSONAL_BUSINESS_CATEGORIES: Category[] = [
   { label: STAFF_COSTS_CATEGORY, icon: "person.badge.fill",      code: "S11(a)",     deductible: true, examples: "Wages you pay staff, UIF, the skills levy (SDL) and staff training" },
   { label: STOCK_CATEGORY,       icon: "briefcase.fill",         code: "S11(a)/S22", deductible: true, examples: "Goods you resell and materials used to make or deliver your work" },
