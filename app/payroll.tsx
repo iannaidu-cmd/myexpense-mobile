@@ -141,9 +141,9 @@ export default function PayrollScreen() {
         etiCalculated={etiThisMonth}
         etiBroughtForward={broughtForwardFrom(ym, previousMonthRow)}
         onBack={() => setEditing(false)}
-        onSave={async (lines, payeOverride) => {
+        onSave={async (lines, names, payeOverride) => {
           const bf = broughtForwardFrom(ym, previousMonthRow);
-          const { figures } = await payrollService.saveMonth(company.id, ym, { lines, payeOverride, etiCalculated: etiThisMonth, etiBroughtForward: bf });
+          const { figures } = await payrollService.saveMonth(company.id, ym, { lines, names, payeOverride, etiCalculated: etiThisMonth, etiBroughtForward: bf });
           setEditing(false);
           await load();
           const t = emp201Totals(ym, figures, { calculated: etiThisMonth, broughtForward: bf });
@@ -312,6 +312,7 @@ export default function PayrollScreen() {
 
             <SourceLine source={EMP501_SOURCE} checked={PAYROLL_CHECKED} />
             <PrimaryButton label="Get my EMP501 summary" onPress={() => setSummarySheet(true)} />
+            <SecondaryButton label="Staff tax certificates (IRP5)" onPress={() => router.push(`/staff-certificates?year=${endYear}` as any)} />
           </>
         )}
       </ScrollView>
@@ -493,13 +494,16 @@ function EditPayroll({
   etiCalculated: number;
   etiBroughtForward: number;
   onBack: () => void;
-  onSave: (lines: number[], payeOverride: number | null) => Promise<void>;
+  onSave: (lines: number[], names: string[], payeOverride: number | null) => Promise<void>;
 }) {
   const [lines, setLines] = useState<string[]>(() => (start?.pay_lines.length ? start.pay_lines.map((n) => String(n)) : [""]));
+  const [names, setNames] = useState<string[]>(() => (start?.pay_lines.length ? start.pay_lines.map((_, i) => start.pay_line_names?.[i] ?? "") : [""]));
   const [paye, setPaye] = useState(start?.paye_from_payroll && !copiedFrom ? String(start.paye) : "");
   const [saving, setSaving] = useState(false);
   const amounts = lines.map((l) => Number(l));
-  const valid = amounts.every((n) => l2ok(n)) && amounts.some((n) => n > 0);
+  const keys = names.map((n) => n.trim().toLowerCase().replace(/\s+/g, " "));
+  const duplicate = keys.findIndex((k, i) => k !== "" && keys.indexOf(k) !== i);
+  const valid = amounts.every((n) => l2ok(n)) && amounts.some((n) => n > 0) && duplicate < 0;
   const payeValue = paye.trim() === "" ? null : Number(paye);
   const payeOk = payeValue == null || (Number.isFinite(payeValue) && payeValue >= 0 && payeValue <= 9_999_999_999.99);
   const f = payrollFigures(ym, amounts.filter((n) => n > 0), payeOk ? payeValue : null);
@@ -512,14 +516,21 @@ function EditPayroll({
       <MXHeader title={`${name} payroll`} subtitle={String(ym.year)} showBack onBack={onBack} />
       <ScrollView contentContainerStyle={{ padding: space.lg, paddingBottom: space["5xl"] }} keyboardShouldPersistTaps="handled">
         <Text style={{ fontSize: 14, color: colour.textSub, lineHeight: 20, marginBottom: space.md }}>
-          Each person's gross pay for {name}, before anything is taken off. Include any salary the company pays you as a director.
+          Each person's name and gross pay for {name}, before anything is taken off. Include any salary the company pays you as a director. The names let us work out each person's tax certificate at year end.
           {copiedFrom ? ` Filled in from ${monthName(Number(copiedFrom.month.slice(5, 7)))}. Change anything that's different.` : ""}
         </Text>
         {lines.map((l, i) => (
           <View key={i} style={{ flexDirection: "row", alignItems: "flex-end", gap: 10 }}>
             <View style={{ flex: 1 }}>
               <TextField
-                label={`Person ${i + 1}: gross pay`}
+                label={`Person ${i + 1}: full name`}
+                value={names[i] ?? ""}
+                onChange={(v) => setNames((ns) => ns.map((x, j) => (j === i ? v.slice(0, 80) : x)))}
+                placeholder="As on their ID"
+                error={duplicate === i ? "This name is already on the list" : null}
+              />
+              <TextField
+                label="Gross pay"
                 value={l}
                 onChange={(v) => setLines((ls) => ls.map((x, j) => (j === i ? v.replace(/[^0-9.]/g, "") : x)))}
                 keyboardType="decimal-pad"
@@ -529,7 +540,10 @@ function EditPayroll({
             </View>
             {lines.length > 1 && (
               <TouchableOpacity
-                onPress={() => setLines((ls) => ls.filter((_, j) => j !== i))}
+                onPress={() => {
+                  setLines((ls) => ls.filter((_, j) => j !== i));
+                  setNames((ns) => ns.filter((_, j) => j !== i));
+                }}
                 accessibilityLabel={`Remove person ${i + 1}`}
                 hitSlop={8}
                 style={{ height: 50, justifyContent: "center", marginBottom: space.md }}
@@ -540,7 +554,14 @@ function EditPayroll({
           </View>
         ))}
         {lines.length < MAX_PAY_LINES && (
-          <TouchableOpacity onPress={() => setLines((ls) => [...ls, ""])} hitSlop={8} style={{ marginBottom: space.lg }}>
+          <TouchableOpacity
+            onPress={() => {
+              setLines((ls) => [...ls, ""]);
+              setNames((ns) => [...ns, ""]);
+            }}
+            hitSlop={8}
+            style={{ marginBottom: space.lg }}
+          >
             <Text style={{ fontSize: 14.5, fontWeight: "700", color: colour.primary }}>Add another person</Text>
           </TouchableOpacity>
         )}
@@ -576,7 +597,8 @@ function EditPayroll({
           onPress={async () => {
             setSaving(true);
             try {
-              await onSave(amounts.filter((n) => n > 0), payeValue);
+              const kept = amounts.map((n, i) => ({ n, name: names[i] ?? "" })).filter((x) => x.n > 0);
+              await onSave(kept.map((x) => x.n), kept.map((x) => x.name), payeValue);
             } catch {
               showNotice({ title: "Couldn't save the payroll", message: "Please check your internet connection and try again." });
             } finally {

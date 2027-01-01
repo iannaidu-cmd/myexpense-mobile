@@ -571,6 +571,7 @@ function RootLayout() {
           <Stack.Screen name="owner-loans" options={{ headerShown: false }} />
           <Stack.Screen name="owner-loan" options={{ headerShown: false }} />
           <Stack.Screen name="things-sold" options={{ headerShown: false }} />
+          <Stack.Screen name="staff-certificates" options={{ headerShown: false }} />
           <Stack.Screen name="thing-sold" options={{ headerShown: false }} />
         <Stack.Screen
           name="notifications-settings"

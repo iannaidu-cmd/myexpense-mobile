@@ -20,6 +20,13 @@ import {
   type StoredPayrollMonth,
   type YearMonth,
 } from "@/lib/payroll";
+import {
+  certificatesCsv,
+  certificatesHTML,
+  personKey,
+  type CertificateYear,
+  type PayrollPerson,
+} from "@/lib/staffCertificates";
 import { supabase } from "@/lib/supabase";
 import { shareCsvFile } from "@/services/csvExportService";
 import { colour } from "@/tokens";
@@ -30,6 +37,8 @@ export interface PayrollMonthRow extends StoredPayrollMonth {
   id: string;
   company_id: string;
   pay_lines: number[];
+  /** The name on each pay line, same order as pay_lines. Empty before names were kept. */
+  pay_line_names: string[];
   gross_pay: number;
   staff_count: number;
   paye_from_payroll: boolean;
@@ -54,6 +63,7 @@ function clean(r: any): PayrollMonthRow {
   for (const k of MONEY) (out as any)[k] = Number(r[k]);
   out.amount_paid = r.amount_paid == null ? null : Number(r.amount_paid);
   out.pay_lines = (r.pay_lines ?? []).map(Number);
+  out.pay_line_names = (r.pay_line_names ?? []).map((n: unknown) => String(n ?? ""));
   return out;
 }
 
@@ -79,9 +89,11 @@ export const payrollService = {
   saveMonth: async (
     companyId: string,
     ym: YearMonth,
-    v: { lines: number[]; payeOverride: number | null; etiCalculated: number; etiBroughtForward: number },
+    v: { lines: number[]; names?: string[]; payeOverride: number | null; etiCalculated: number; etiBroughtForward: number },
   ): Promise<{ row: PayrollMonthRow; figures: PayrollFigures }> => {
     const f = payrollFigures(ym, v.lines, v.payeOverride);
+    // Keep each name with its amount; lines of 0 are dropped together.
+    const kept = v.lines.map((n, i) => ({ n, name: (v.names?.[i] ?? "").trim().replace(/\s+/g, " ").slice(0, 80) })).filter((l) => l.n > 0);
     const t = emp201Totals(ym, f, { calculated: v.etiCalculated, broughtForward: v.etiBroughtForward });
     const { data, error } = await supabase
       .from("payroll_months")
@@ -89,7 +101,8 @@ export const payrollService = {
         {
           company_id: companyId,
           month: ymIso(ym),
-          pay_lines: v.lines.filter((n) => n > 0),
+          pay_lines: kept.map((l) => l.n),
+          pay_line_names: kept.map((l) => l.name),
           gross_pay: f.gross,
           staff_count: f.staff,
           paye: f.paye,
@@ -105,7 +118,50 @@ export const payrollService = {
       .select()
       .single();
     if (error) throw new Error(error.message);
+    // Make sure everyone named has a row for their ID and tax numbers.
+    const named = [...new Map(kept.filter((l) => l.name).map((l) => [personKey(l.name), l.name])).values()];
+    if (named.length) {
+      await supabase
+        .from("payroll_people")
+        .upsert(named.map((full_name) => ({ company_id: companyId, full_name })), { onConflict: "company_id,name_key", ignoreDuplicates: true });
+    }
     return { row: clean(data), figures: f };
+  },
+
+  /** The company's staff as named on the payroll, with their ID and tax numbers. */
+  people: async (companyId: string): Promise<PayrollPerson[]> => {
+    const { data, error } = await supabase
+      .from("payroll_people")
+      .select("id, full_name, id_number, tax_number")
+      .eq("company_id", companyId)
+      .order("full_name");
+    if (error) throw new Error(error.message);
+    return (data ?? []) as PayrollPerson[];
+  },
+
+  /** Saves a person's ID and tax numbers, matched by name. */
+  savePerson: async (companyId: string, p: PayrollPerson): Promise<void> => {
+    const { error } = await supabase.from("payroll_people").upsert(
+      {
+        company_id: companyId,
+        full_name: p.full_name.trim().replace(/\s+/g, " "),
+        id_number: p.id_number?.trim() || null,
+        tax_number: p.tax_number?.trim() || null,
+      },
+      { onConflict: "company_id,name_key" },
+    );
+    if (error) throw new Error(error.message);
+  },
+
+  shareCertificatesPDF: async (y: CertificateYear, companyName: string): Promise<void> => {
+    const html = certificatesHTML(y, companyName, today(), { text: colour.text, textSub: colour.textSub, border: colour.border });
+    const { uri } = await Print.printToFileAsync({ html, base64: false });
+    if (!(await Sharing.isAvailableAsync())) throw new Error("Sharing is not available on this device.");
+    await Sharing.shareAsync(uri, { mimeType: "application/pdf", dialogTitle: `Staff tax certificates ${y.endYear}`, UTI: "com.adobe.pdf" });
+  },
+
+  shareCertificatesCSV: async (y: CertificateYear, companyName: string): Promise<void> => {
+    await shareCsvFile(certificatesCsv(y, companyName, today()), `MyExpense_staff_certificates_${y.endYear}.csv`, `Staff tax certificates ${y.endYear}`);
   },
 
   markPaid: async (id: string, p: { amount: number; paidOn: string; reference: string | null }): Promise<void> => {
