@@ -568,9 +568,9 @@ export default function ExpenseDetailScreen() {
             marginBottom: space.xl,
           }}
         >
-          <Row label="Category" value={expense.category ?? "—"} />
+          <Row label="Category" value={expense.category ?? "–"} />
           {linkedIncome ? <Row label="Linked income" value={linkedIncome} /> : null}
-          <Row label="Vendor" value={expense.vendor ?? "—"} />
+          <Row label="Vendor" value={expense.vendor ?? "–"} />
           <Row label="Date" value={formatDate(expense.expense_date)} />
           <Row label="Tax year" value={expense.tax_year ?? ACTIVE_TAX_YEAR} />
           <Row label="Currency" value={expense.currency ?? "ZAR"} />

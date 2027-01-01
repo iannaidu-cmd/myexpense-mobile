@@ -48,7 +48,7 @@ function taxYearEndDate(taxYear: string): string {
 const fmt = (n: number) =>
   n > 0
     ? `R ${n.toLocaleString("en-ZA", { minimumFractionDigits: 0, maximumFractionDigits: 0 })}`
-    : "—";
+    : "–";
 
 function AmountField({
   label,
@@ -424,7 +424,7 @@ export default function AddIRP5IncomeScreen() {
               {[
                 { label: "Gross income (3601)", value: fmt(gross), colour: colour.onNoir },
                 ...(taxableAllowance > 0 ? [{ label: `Travel allowance (${allowanceCode})`, value: fmt(taxableAllowance), colour: colour.onNoir }] : []),
-                { label: "PAYE deducted (4102)", value: paye > 0 ? `−${fmt(paye)}` : "—", colour: paye > 0 ? colour.danger : colour.onNoir2 },
+                { label: "PAYE deducted (4102)", value: paye > 0 ? `−${fmt(paye)}` : "–", colour: paye > 0 ? colour.danger : colour.onNoir2 },
                 ...(uif > 0 ? [{ label: "UIF (4141)", value: `−${fmt(uif)}`, colour: colour.onNoir2 }] : []),
                 ...(pension > 0 ? [{ label: "Pension (4001)", value: `−${fmt(pension)}`, colour: colour.brandTeal }] : []),
               ].map((row) => (

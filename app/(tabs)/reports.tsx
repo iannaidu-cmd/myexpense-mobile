@@ -969,7 +969,7 @@ function ReportsTabScreen() {
                   Export receipts
                 </Text>
                 <Text style={{ fontSize: 11, color: colour.textSub, marginTop: 2 }}>
-                  ZIP of receipt images for a date range — proof for SARS
+                  ZIP of receipt images for a date range, as proof for SARS
                 </Text>
               </View>
               <IconSymbol name="chevron.right" size={14} color={colour.textSub} />

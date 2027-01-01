@@ -296,7 +296,7 @@ export default function ExportReceiptsScreen() {
         <InfoBanner
           icon="info.circle.fill"
           title="Keep records for 5 years"
-          body="SARS can request supporting documents for up to 5 years after assessment. The ZIP contains the original receipt images, named by date and vendor — save it somewhere durable, like cloud storage, in case you switch devices."
+          body="SARS can request supporting documents for up to 5 years after assessment. The ZIP contains the original receipt images, named by date and vendor. Save it somewhere durable, like cloud storage, in case you switch devices."
           style={{ marginHorizontal: space.md }}
         />
       </ScrollView>

@@ -388,7 +388,7 @@ export default function GovernmentConcessionsScreen() {
         showsVerticalScrollIndicator={false}
       >
         <Text style={{ fontSize: 13, color: colour.textSub, lineHeight: 20, marginBottom: space.lg }}>
-          SARS offers a few special tax breaks. Here's what each one means in plain English — and whether it's likely to affect you as a freelancer.
+          SARS offers a few special tax breaks. Here's what each one means in plain English, and whether it's likely to affect you as a freelancer.
         </Text>
 
         {/* S12C */}
@@ -399,10 +399,10 @@ export default function GovernmentConcessionsScreen() {
           appliesToMe={false}
         >
           <Text style={{ fontSize: 13, color: colour.text, lineHeight: 20 }}>
-            If you buy heavy machinery for a manufacturing process, SARS lets you deduct most of the cost in the first year — instead of spreading it out over many years.
+            If you buy heavy machinery for a manufacturing process, SARS lets you deduct most of the cost in the first year, instead of spreading it out over many years.
           </Text>
           <Fact label="Year 1 deduction" value="40% of cost" />
-          <Note text="This is for factories and industrial equipment — not laptops, desks, or office gear. Most freelancers won't qualify." />
+          <Note text="This is for factories and industrial equipment, not laptops, desks, or office gear. Most freelancers won't qualify." />
         </Card>
 
         {/* SBC */}
@@ -413,7 +413,7 @@ export default function GovernmentConcessionsScreen() {
           appliesToMe={false}
         >
           <Text style={{ fontSize: 13, color: colour.text, lineHeight: 20 }}>
-            Small registered companies (PTY Ltd or CC) with income under R20 million pay tax at lower rates than individuals — starting at 0% on the first portion of profit.
+            Small registered companies (PTY Ltd or CC) with income under R20 million pay tax at lower rates than individuals, starting at 0% on the first portion of profit.
           </Text>
           <Fact label={`First ${fmtR(SBC_BRACKETS[0].limit)} of profit`} value="0% tax" />
           <Note text="This only applies to registered companies, not sole proprietors. If you're freelancing as an individual, you're already on the correct individual tax table." />
@@ -430,7 +430,7 @@ export default function GovernmentConcessionsScreen() {
             If you're employed by a foreign company and spend more than 183 days outside South Africa in a year, up to R1.25 million of that income is tax-free in SA.
           </Text>
           <Fact label="Tax-free exemption limit" value={fmtR(FOREIGN_INCOME_EXEMPTION)} />
-          <Note text="This only applies if you're physically working abroad for a foreign employer for most of the year. Freelancers based in SA don't qualify — nor does self-employed income." />
+          <Note text="This only applies if you're physically working abroad for a foreign employer for most of the year. Freelancers based in SA don't qualify, nor does self-employed income." />
         </Card>
 
         {/* TFSA */}
@@ -441,11 +441,11 @@ export default function GovernmentConcessionsScreen() {
           appliesToMe
         >
           <Text style={{ fontSize: 13, color: colour.text, lineHeight: 20 }}>
-            A TFSA is a savings account where all growth — interest, dividends, and investment gains — is completely tax-free. You don't pay a cent of tax on what you earn inside it.
+            A TFSA is a savings account where all growth (interest, dividends and investment gains) is completely tax-free. You don't pay a cent of tax on what you earn inside it.
           </Text>
           <Fact label="Maximum you can put in per year" value={fmtR(TFSA_ANNUAL_CAP)} />
           <View style={{ marginTop: space.sm, gap: space.xs }}>
-            <Note text={`Going over ${fmtR(TFSA_ANNUAL_CAP)} in a tax year triggers a 40% penalty on the excess — SARS is strict about this.`} />
+            <Note text={`Going over ${fmtR(TFSA_ANNUAL_CAP)} in a tax year triggers a 40% penalty on the excess. SARS is strict about this.`} />
             <Note text="Unlike a retirement annuity, TFSA contributions are not a tax deduction. The benefit is on the growth, not the contribution. Don't log it as a business expense." />
           </View>
         </Card>
@@ -457,7 +457,7 @@ export default function GovernmentConcessionsScreen() {
         }}>
           <IconSymbol name="person.fill.checkmark" size={16} color={colour.primary} style={{ marginTop: 1 } as any} />
           <Text style={{ flex: 1, fontSize: 12, color: colour.onNoir2, lineHeight: 18 }}>
-            Not sure if any of these apply to you? A registered SARS tax practitioner can check your situation in under an hour — it's usually worth it.
+            Not sure if any of these apply to you? A registered SARS tax practitioner can check your situation in under an hour. It's usually worth it.
           </Text>
         </View>
       </ScrollView>

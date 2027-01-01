@@ -533,7 +533,7 @@ export default function TaxLiabilityInputsScreen() {
                   </Text>
                   <Text style={{ ...typography.hintText, color: colour.textSub, marginTop: 2 }}>
                     As a registered vendor you claim VAT back separately via VAT201, so your business expenses are
-                    deducted excluding VAT — this changes the refund or bill estimate below. Manage your
+                    deducted excluding VAT. This changes the refund or bill estimate below. Manage your
                     registration in the VAT area.
                   </Text>
                 </View>
@@ -555,7 +555,7 @@ export default function TaxLiabilityInputsScreen() {
                 onChangeText={setOtherIncome}
                 placeholder="0"
                 keyboardType="decimal-pad"
-                hint="Money you earned that is NOT already in this app — for example rental income, or money from another country. If you already added a salary using Add Income or Add IRP5 Income, do not add it again here."
+                hint="Money you earned that is NOT already in this app, for example rental income, or money from another country. If you already added a salary using Add Income or Add IRP5 Income, do not add it again here."
               />
               {showLoss && otherIncome.trim() !== "" && parseFloat(otherIncome) > 0 && (
                 <MXInput
@@ -648,7 +648,7 @@ export default function TaxLiabilityInputsScreen() {
               onToggle={() => toggleSection("lumpSum")}
             >
               <Text style={{ ...typography.hintText, color: colour.textSub }}>
-                A once-off payout from retirement, retrenchment (severance), or death — look for IRP5 source code
+                A once-off payout from retirement, retrenchment (severance), or death. Look for IRP5 source code
                 3901 (retirement), 3907 or 3922 (severance), or 3915 (death benefit). SARS taxes this on its own
                 separate table, with the first R550,000 (lifetime) tax-free, so keep it out of Other income above.
               </Text>
@@ -680,7 +680,7 @@ export default function TaxLiabilityInputsScreen() {
                     onChangeText={(t) => updateLumpSumEntry(entry.id, { amount: t })}
                     placeholder="0"
                     keyboardType="decimal-pad"
-                    hint="The GROSS amount before tax was taken off — the figure next to the source code on your IRP5, not the amount that actually landed in your bank account."
+                    hint="The GROSS amount before tax was taken off: the figure next to the source code on your IRP5, not the amount that actually landed in your bank account."
                   />
                   <View
                     style={{
@@ -695,10 +695,10 @@ export default function TaxLiabilityInputsScreen() {
                         I know the actual tax from a SARS directive
                       </Text>
                       <Text style={{ ...typography.hintText, color: colour.textSub, marginTop: 2 }}>
-                        Retirement/severance lump sums usually come with a SARS tax directive (form IRP3(a)) — a
+                        Retirement/severance lump sums usually come with a SARS tax directive (form IRP3(a)): a
                         letter from SARS to your employer or fund saying exactly how much tax to deduct. If you have
-                        one, switch this on and enter that exact amount instead of using our R550,000-table estimate
-                        — the directive is more accurate because SARS can see things this app cannot, like every
+                        one, switch this on and enter that exact amount instead of using our R550,000-table estimate.
+                        The directive is more accurate because SARS can see things this app cannot, like every
                         lump sum you have ever received.
                       </Text>
                     </View>
@@ -716,7 +716,7 @@ export default function TaxLiabilityInputsScreen() {
                       onChangeText={(t) => updateLumpSumEntry(entry.id, { actualTax: t })}
                       placeholder="0"
                       keyboardType="decimal-pad"
-                      hint="The exact 'tax on lump sum' figure shown on your SARS tax directive (IRP3(a)) or IRP5 — not the amount you received after tax was already deducted."
+                      hint="The exact 'tax on lump sum' figure shown on your SARS tax directive (IRP3(a)) or IRP5, not the amount you received after tax was already deducted."
                     />
                   )}
                 </View>
@@ -755,7 +755,7 @@ export default function TaxLiabilityInputsScreen() {
                 hint={
                   paidPrefilled
                     ? "We used the tax already taken from your salary. If you also paid SARS directly, add that too. You can change this number."
-                    : "Tax already taken from your pay, or tax you paid to SARS yourself. This is not VAT — VAT is shown in VAT Summary."
+                    : "Tax already taken from your pay, or tax you paid to SARS yourself. This is not VAT. VAT is shown in VAT Summary."
                 }
               />
             </AccordionSection>

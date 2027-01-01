@@ -232,7 +232,7 @@ export default function MileageHistoryScreen() {
                 Work use
               </Text>
               <Text style={{ ...typography.statValue, color: colour.brandTeal, marginTop: 6 }}>
-                {workUse ? `${(workUse.ratio * 100).toFixed(0)}%` : "—"}
+                {workUse ? `${(workUse.ratio * 100).toFixed(0)}%` : "–"}
               </Text>
             </View>
             <View style={{ width: 1, backgroundColor: "rgba(255,255,255,0.14)" }} />

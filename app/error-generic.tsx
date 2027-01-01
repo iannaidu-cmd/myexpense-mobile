@@ -211,7 +211,7 @@ export default function ErrorGenericScreen({
     warning: {
       title: "Something needs attention",
       message:
-        "There was a minor issue processing your request. Your data is safe — please try again.",
+        "There was a minor issue processing your request. Your data is safe. Please try again.",
       cta: "Try again",
     },
     error: {

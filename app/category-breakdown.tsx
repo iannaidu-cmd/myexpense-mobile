@@ -480,7 +480,7 @@ export default function CategoryBreakdownScreen() {
                         Work use: {(ratio * 100).toFixed(1)}% · you can claim {fmt(selectedCat.amount)} so far this year
                       </Text>
                       <Text style={{ ...typography.micro, color: C.textSecondary, marginTop: 4 }}>
-                        This % will be suggested automatically next time you log a Vehicle Expense — it only applies to expenses logged from now on, not ones already saved.
+                        This % will be suggested automatically next time you log a Vehicle Expense. It only applies to expenses logged from now on, not ones already saved.
                       </Text>
                     </View>
                   );

@@ -78,27 +78,27 @@ function buildDeadlines(): Deadline[] {
   const entries: { key: string; label: string; date: Date; desc: string }[] = [
     {
       key: `${startYear - 1}${startYear}-topup`,
-      label: `Pay any leftover tax — ${priorTaxYear}`,
+      label: `Pay any leftover tax: ${priorTaxYear}`,
       date: new Date(startYear, 8, 30), // 30 Sep
       desc: "Settle any remaining tax from last year to avoid a penalty",
     },
     {
       key: `${startYear}${endYear}-irp6-1`,
-      label: `1st payment — ${currentTaxYear}`,
+      label: `1st payment: ${currentTaxYear}`,
       date: new Date(startYear, 7, 31), // 31 Aug
       desc: "Pay at least half your estimated tax for the year",
     },
     {
       key: `${startYear}${endYear}-irp6-2`,
-      label: `2nd payment — ${currentTaxYear}`,
+      label: `2nd payment: ${currentTaxYear}`,
       date: lastDayOfFeb(endYear),
       desc: "Pay the rest of your estimated tax for the year",
     },
     {
       key: `${startYear}${endYear}-topup`,
-      label: `Pay any leftover tax — ${currentTaxYear}`,
+      label: `Pay any leftover tax: ${currentTaxYear}`,
       date: new Date(endYear, 8, 30), // 30 Sep
-      desc: "Optional — top up if you underpaid to avoid interest charges",
+      desc: "Optional, top up if you underpaid to avoid interest charges",
     },
   ];
 
@@ -319,7 +319,7 @@ export default function ProvisionalTaxScreen() {
             >
               <CheckRow
                 label="Freelance / non-salary income over R30,000"
-                value={nonEmploymentIncome > 0 ? fmt(nonEmploymentIncome) : "—"}
+                value={nonEmploymentIncome > 0 ? fmt(nonEmploymentIncome) : "–"}
                 pass={needsProvisional}
               />
               <CheckRow
@@ -393,10 +393,10 @@ export default function ProvisionalTaxScreen() {
 
                   {[
                     { label: "Total income", value: fmt(totalIncome), colour: colour.onNoir },
-                    { label: "Deductions (your expenses)", value: estimatedDeductions > 0 ? `−${fmt(estimatedDeductions)}` : "—", colour: colour.onNoir2 },
+                    { label: "Deductions (your expenses)", value: estimatedDeductions > 0 ? `−${fmt(estimatedDeductions)}` : "–", colour: colour.onNoir2 },
                     { label: "Taxable income", value: fmt(taxableIncome), colour: colour.onNoir },
                     { label: "Tax calculated by SARS", value: fmt(grossTax), colour: colour.onNoir },
-                    { label: "Tax already paid (PAYE)", value: payeAlreadyPaid > 0 ? `−${fmt(payeAlreadyPaid)}` : "—", colour: colour.onNoir2 },
+                    { label: "Tax already paid (PAYE)", value: payeAlreadyPaid > 0 ? `−${fmt(payeAlreadyPaid)}` : "–", colour: colour.onNoir2 },
                   ].map((row) => (
                     <View
                       key={row.label}
@@ -493,7 +493,7 @@ export default function ProvisionalTaxScreen() {
             <InfoBanner
               icon="exclamationmark.triangle.fill"
               title="Underpay and SARS will charge you extra"
-              body="If your 2nd payment is less than 80% of what you actually owe, SARS adds a 20% penalty on the shortfall — plus interest. It's safer to slightly overpay."
+              body="If your 2nd payment is less than 80% of what you actually owe, SARS adds a 20% penalty on the shortfall, plus interest. It's safer to slightly overpay."
               style={{ marginBottom: space.xl }}
             />
 
@@ -534,11 +534,11 @@ export default function ProvisionalTaxScreen() {
                 },
                 {
                   step: "4",
-                  text: "Submit and pay by EFT — use the reference number shown on your IRP6",
+                  text: "Submit and pay by EFT. Use the reference number shown on your IRP6",
                 },
                 {
                   step: "5",
-                  text: "Save your proof of payment — late payments attract penalties",
+                  text: "Save your proof of payment. Late payments attract penalties",
                 },
               ].map((item, idx, arr) => (
                 <View

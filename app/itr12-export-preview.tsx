@@ -154,8 +154,8 @@ export default function ITR12ExportPreviewScreen() {
         "MyExpense ITR12 preparation summary",
         `Year of Assessment ${yoa} (${assessmentPeriod(taxYear)})`,
         "",
-        `Taxpayer:      ${profile?.full_name || "—"}`,
-        `Taxpayer Ref:  ${profile?.tax_number || "—"}`,
+        `Taxpayer:      ${profile?.full_name || "–"}`,
+        `Taxpayer Ref:  ${profile?.tax_number || "–"}`,
         `Work type:     ${workTypeLabel(profile?.work_type, profile?.earning_type)}`,
         `VAT:           ${profile?.vat_registered ? `Registered${profile?.vat_number ? ` (${profile.vat_number})` : ""}` : "Not registered"}`,
         "",
@@ -328,7 +328,7 @@ export default function ITR12ExportPreviewScreen() {
                       color: colour.text,
                     }}
                   >
-                    {profile?.full_name ?? "—"}
+                    {profile?.full_name ?? "–"}
                   </Text>
                   <Text style={{ fontSize: 12, color: colour.textSub }}>
                     Taxpayer Ref: {profile?.tax_number || "Not added yet"}

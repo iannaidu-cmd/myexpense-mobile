@@ -209,7 +209,7 @@ export default function AssetFormScreen() {
         : null
       : cls === "small_business" || cls === "manufacturing"
       ? sbc
-        ? "Because the company may count as a small business (C3)."
+        ? "Because the company may count as a small business."
         : "Because the company doesn't count as a small business, or the check isn't finished."
       : cls === "sez_building"
         ? `Only for qualifying companies in an approved zone. Nothing is claimed for tax years starting on or after ${fmtDay(SEZ_ALLOWANCE_ENDS)}.`
@@ -335,7 +335,7 @@ export default function AssetFormScreen() {
           keyboardType="decimal-pad"
           placeholder="0"
         />
-        <DateRow label="Date in use" value={inUseOn} onChange={setInUseOn} />
+        <DateRow label="Date first used for work" value={inUseOn} onChange={setInUseOn} />
         <View style={{ height: space.md }} />
         <OptionRow option={{ value: cls, title: "Asset class", sub: info.title }} selected onPress={() => !existing && setCls(null)} />
 

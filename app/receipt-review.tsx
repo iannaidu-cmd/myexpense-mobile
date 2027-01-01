@@ -295,7 +295,7 @@ export default function ReceiptReviewScreen() {
           .eq("storage_path", params.storagePath);
       }
 
-      setSuccessMessage(`${vendor} — R ${savedAmount.toLocaleString("en-ZA", { minimumFractionDigits: 2 })} saved${hasReceipt ? " with receipt" : ""}.`);
+      setSuccessMessage(`${vendor} · R ${savedAmount.toLocaleString("en-ZA", { minimumFractionDigits: 2 })} saved${hasReceipt ? " with receipt" : ""}.`);
       trackFirstAction("receipt_scan");
       logExpenseCreated("receipt_scan");
       logFirstReceiptScanned();
@@ -319,8 +319,8 @@ export default function ReceiptReviewScreen() {
         subtitle={
           anyOcr
             ? anyLowConf
-              ? "Some fields need your attention — please review carefully"
-              : "Details extracted — please verify before saving"
+              ? "Some fields need your attention. Please review carefully"
+              : "Details extracted. Please verify before saving"
             : hasReceipt
               ? "Receipt uploaded · Fill in the expense details"
               : "No receipt · Enter details manually"
@@ -704,7 +704,7 @@ export default function ReceiptReviewScreen() {
               body={
                 homeOfficeSetting
                   ? `Only the home office portion of this expense can be claimed (${homeOfficeSetting.officeM2}m² ÷ ${homeOfficeSetting.totalM2}m²).${amount && parseFloat(amount) > 0 ? ` Claimable amount: R ${Math.round(parseFloat(amount) * homeOfficeRatio).toLocaleString("en-ZA")}` : ""}`
-                  : "Set up your home office size in Settings so we can calculate the claimable portion of this expense — until then the full amount will be saved."
+                  : "Set up your home office size in Settings so we can calculate the claimable portion of this expense. Until then the full amount will be saved."
               }
               style={{ marginBottom: space.md }}
             />
@@ -835,7 +835,7 @@ export default function ReceiptReviewScreen() {
               <Text style={{ fontWeight: "700", color: colour.danger }}>
                 Check
               </Text>{" "}
-              had lower confidence — please verify carefully.
+              had lower confidence. Please verify carefully.
             </Text>
           </View>
         )}

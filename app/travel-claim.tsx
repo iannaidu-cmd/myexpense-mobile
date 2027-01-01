@@ -144,18 +144,18 @@ export default function TravelClaimScreen() {
       <>
         <Card>
           {claim.cap === null ? (
-            <Row label="Travel allowance" sub="None: you claim against your commission" value="—" />
+            <Row label="Travel allowance" sub="None: you claim against your commission" value="–" />
           ) : (
             <Row
               label="Travel allowance"
               sub={claim.allowance > 0 ? `From your IRP5 (${claim.allowanceCodes.join(", ")})` : "Not on your IRP5 yet"}
-              value={claim.allowance > 0 ? rand(claim.allowance) : "—"}
+              value={claim.allowance > 0 ? rand(claim.allowance) : "–"}
             />
           )}
           <Row
             label="Work share"
             sub={claim.totalKm > 0 ? `${km(claim.workKm)} of ${km(claim.totalKm)} km` : "Add your odometer readings"}
-            value={sharePct != null ? `${sharePct}%` : "—"}
+            value={sharePct != null ? `${sharePct}%` : "–"}
           />
         </Card>
 
@@ -168,9 +168,9 @@ export default function TravelClaimScreen() {
           <Row
             label="Wear and tear"
             sub="Your car's price spread over 7 years"
-            value={claim.wearAndTear > 0 ? rand(claim.wearAndTear) : "—"}
+            value={claim.wearAndTear > 0 ? rand(claim.wearAndTear) : "–"}
           />
-          <Row label="Times your work share" value={sharePct != null ? `${sharePct}%` : "—"} />
+          <Row label="Times your work share" value={sharePct != null ? `${sharePct}%` : "–"} />
           <View style={{ height: 1, backgroundColor: colour.borderLight, marginVertical: 4 }} />
           <Row label="Work part of your car costs" value={rand(claim.beforeCap)} strong />
           <Text style={{ fontSize: 12.5, color: colour.textSub, marginTop: 4, lineHeight: 18 }}>

@@ -492,7 +492,7 @@ export default function ProfileScreen() {
                   <View style={{ flexDirection: "row", gap: space.sm }}>
                     {[
                       { label: "No disability", value: false },
-                      { label: "Yes — disability", value: true },
+                      { label: "Yes, disability", value: true },
                     ].map((opt) => (
                       <TouchableOpacity
                         key={String(opt.value)}

@@ -513,7 +513,7 @@ export default function AddExpenseScreen() {
                   color: colour.accent,
                 }}
               >
-                ITR12 {selectedCat.code} — Deductible
+                ITR12 {selectedCat.code} · Deductible
               </Text>
             </View>
           )}
@@ -523,7 +523,7 @@ export default function AddExpenseScreen() {
             <View>
               <View style={{ backgroundColor: colour.white, borderWidth: 1, borderColor: colour.border, borderRadius: radius.note, padding: 10, marginBottom: 10 }}>
                 <Text style={{ fontSize: 12, color: colour.text, lineHeight: 18 }}>
-                  What percentage of your phone is used for work? Enter that number below — we'll only claim that portion as a deduction.
+                  What percentage of your phone is used for work? Enter that number below and we'll only claim that portion as a deduction.
                 </Text>
               </View>
               <FieldLabel label="Business use %" />

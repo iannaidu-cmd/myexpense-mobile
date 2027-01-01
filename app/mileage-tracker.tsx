@@ -974,7 +974,7 @@ export default function MileageTrackerScreen() {
                     color: colour.onPrimary,
                   }}
                 >
-                  {selectedVehicle?.registration ?? "—"}
+                  {selectedVehicle?.registration ?? "–"}
                 </Text>
                 <Text
                   style={{
@@ -1024,7 +1024,7 @@ export default function MileageTrackerScreen() {
                 </Text>
                 <Text style={{ ...typography.bodyXS, color: colour.textSub }}>
                   {selectedVehicle ? `${vehicleLabel(selectedVehicle)} · ` : ""}Started{" "}
-                  {startTime ? formatTime(startTime) : "—"}
+                  {startTime ? formatTime(startTime) : "–"}
                 </Text>
               </View>
               <View

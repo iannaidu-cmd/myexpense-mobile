@@ -109,7 +109,7 @@ export default function TaxBreakScreen() {
       <ScrollView contentContainerStyle={{ padding: space.lg, paddingBottom: space["5xl"] }}>
         {breakId === "retirement" && (
           <Card>
-            <Row label={`You saved for retirement in ${activeTaxYear}`} value={saved > 0 ? rand(saved) : "—"} strong />
+            <Row label={`You saved for retirement in ${activeTaxYear}`} value={saved > 0 ? rand(saved) : "–"} strong />
             <Text style={{ fontSize: 13.5, color: colour.textSub, lineHeight: 19, marginTop: 2 }}>
               {saved > 0
                 ? `${rand(fromWork)} through work and ${rand(ownRA ?? 0)} in your own retirement annuity.`

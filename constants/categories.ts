@@ -20,7 +20,7 @@ export const CATEGORIES: Category[] = [
   { label: "Travel & Transport",       icon: "car.fill",              code: "S11(a)",    deductible: true,  examples: "Flights, Uber/Bolt, parking, tolls, car hire" },
   { label: "Home Office",              icon: "house.fill",            code: "S11(a)/S23(b)", deductible: true, examples: "Rent for a dedicated home workspace (bond interest can't be claimed)" },
   { label: "Equipment & Tools",        icon: "wrench.fill",           code: "S11(e)",    deductible: true,  examples: "Laptop, monitor, printer, office furniture, tools, hardware" },
-  { label: "Software & Subscriptions", icon: "gearshape.fill",        code: "S11(a)",    deductible: true,  examples: "Apps & SaaS — Netflix, Adobe, Microsoft 365, Canva, hosting, domains (not phone/internet bills)" },
+  { label: "Software & Subscriptions", icon: "gearshape.fill",        code: "S11(a)",    deductible: true,  examples: "Apps & SaaS: Netflix, Adobe, Microsoft 365, Canva, hosting, domains (not phone/internet bills)" },
   { label: "Meals & Entertainment",    icon: "fork.knife",            code: "S11(a)",    deductible: true, examples: "Client lunches, coffee meetings, work dinners" },
   { label: "Professional Fees",        icon: "doc.text.fill",         code: "S11(a)",    deductible: true,  examples: "Accountant, bookkeeper, lawyer, consultant invoices" },
   { label: "Utilities",                icon: "bolt.fill",             code: "S11(a)",    deductible: true,  examples: "Electricity, water, rates and taxes (not phone/internet)" },

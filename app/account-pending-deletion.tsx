@@ -129,7 +129,7 @@ export default function AccountPendingDeletionScreen() {
             Want a copy of your data first?
           </Text>
           <Text style={{ ...typography.bodyS, color: colour.onNoir2, lineHeight: 20, marginBottom: space.md }}>
-            Export your ITR12-ready records before the deletion date — this
+            Export your ITR12-ready records before the deletion date. This
             won't cancel the scheduled deletion.
           </Text>
           <MXButton label="Export My Data" variant="secondary" size="M" onPress={handleExport} fullWidth />

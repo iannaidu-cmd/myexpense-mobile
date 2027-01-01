@@ -104,7 +104,7 @@ export default function AccessBlockedScreen() {
           </Text>
           <Text style={{ ...typography.bodyS, color: colour.textSub, lineHeight: 20 }}>
             Once your payment method is updated and the next renewal succeeds,
-            access is restored automatically — usually within a few minutes.
+            access is restored automatically, usually within a few minutes.
             Your expense, income and mileage data is safe and untouched.
           </Text>
         </MXCard>

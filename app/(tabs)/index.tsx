@@ -148,7 +148,7 @@ function getPopupContent(
     iconColour: colour.danger,
     eyebrow: "Payment issue",
     title: "We couldn't charge your card",
-    subtitle: `Your last renewal payment didn't go through. Your Pro access keeps working for now — update your payment method before the deadline below to avoid losing it.`,
+    subtitle: `Your last renewal payment didn't go through. Your Pro access keeps working for now. Update your payment method before the deadline below to avoid losing it.`,
     rows: deadline
       ? [{ label: "Access blocked if unresolved by", value: deadline.toLocaleDateString("en-ZA", { day: "numeric", month: "short", year: "numeric" }) }]
       : [],

@@ -61,7 +61,7 @@ const GUIDE: GuideEntry[] = [
     iconColor: colour.primary,
     category: "Home Office bond interest",
     section: "S11(a)",
-    itr12Field: "—",
+    itr12Field: "–",
     deductPct: "Not claimable",
     condition:
       "SARS stopped allowing interest on a home bond from the 2023 tax year, even if you work from home. If you own your home, claim your office's share of rates, electricity and repairs instead.",
@@ -184,7 +184,7 @@ const GUIDE: GuideEntry[] = [
     iconColor: colour.textSub,
     category: "Personal Expenses",
     section: "Not allowed",
-    itr12Field: "—",
+    itr12Field: "–",
     deductPct: "0%",
     condition: "Personal expenses may not be claimed.",
     docs: "N/A",
@@ -200,7 +200,7 @@ const SELF_EMPLOYED: CardEntry[] = GUIDE.map((e) => ({
   iconColor: e.iconColor,
   category: e.category,
   // Plain language: the eFiling field only, no section numbers.
-  sub: e.itr12Field === "—" ? "Can't be claimed" : `eFiling: ${e.itr12Field}`,
+  sub: e.itr12Field === "–" ? "Can't be claimed" : `eFiling: ${e.itr12Field}`,
   deductPct: e.deductPct,
   condition: e.condition,
   docs: e.docs,

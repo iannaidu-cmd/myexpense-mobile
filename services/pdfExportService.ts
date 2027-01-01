@@ -412,7 +412,7 @@ export function buildITR12HTML(opts: BuildOpts): string {
             <td>Home Office</td>
             <td>Rental Paid</td>
             <td class="num">${fmtZAR(homeOfficeSetup.amount)}</td>
-            ${includeVAT ? `<td class="num">—</td>` : ""}
+            ${includeVAT ? `<td class="num">–</td>` : ""}
             <td class="c">✓</td>
           </tr>`
           : "";
@@ -428,9 +428,9 @@ export function buildITR12HTML(opts: BuildOpts): string {
             <td>${fmtDate(e.expense_date)}</td>
             <td>${esc(maskCardNumbers(e.vendor))}</td>
             <td>${esc(cat)}</td>
-            <td>${medCode ? `Medical (${medCode})` : field ? esc(field) : e.is_deductible && cat === "Retirement Annuity" ? "Retirement annuity (4006)" : "—"}</td>
+            <td>${medCode ? `Medical (${medCode})` : field ? esc(field) : e.is_deductible && cat === "Retirement Annuity" ? "Retirement annuity (4006)" : "–"}</td>
             <td class="num">${fmtZAR(e.amount)}</td>
-            ${includeVAT ? `<td class="num">${e.vat_amount ? fmtZAR(e.vat_amount) : "—"}</td>` : ""}
+            ${includeVAT ? `<td class="num">${e.vat_amount ? fmtZAR(e.vat_amount) : "–"}</td>` : ""}
             <td class="c">${e.is_deductible || medical ? "✓" : "✗"}</td>
           </tr>`;
           })
@@ -517,7 +517,7 @@ export function buildITR12HTML(opts: BuildOpts): string {
   </div>
 
   <div class="taxpayer-bar">
-    <div><div class="taxpayer-label">Taxpayer</div><div class="taxpayer-value">${esc(profile.full_name || "—")}</div></div>
+    <div><div class="taxpayer-label">Taxpayer</div><div class="taxpayer-value">${esc(profile.full_name || "–")}</div></div>
     <div><div class="taxpayer-label">Taxpayer Ref</div><div class="taxpayer-value">${esc(profile.tax_number || "Not added yet")}</div></div>
     <div><div class="taxpayer-label">Return</div><div class="taxpayer-value">ITR12</div></div>
     <div><div class="taxpayer-label">Work type</div><div class="taxpayer-value">${esc(workTypeLabel(profile.work_type, profile.earning_type))}</div></div>

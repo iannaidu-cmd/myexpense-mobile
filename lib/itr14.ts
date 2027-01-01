@@ -572,7 +572,7 @@ export function itr14HTML(
   const intro = `Company figures in the order of the ITR14 (${FORM_NAME[w.form]}) on eFiling, with SARS's field names.`;
 
   const assetTable = w.assets.length
-    ? `<table class="list"><tr><th>Asset</th><th>Date in use</th><th>Allowance</th><th class="v">Cost (R)</th><th class="v">This year (R)</th></tr>${w.assets
+    ? `<table class="list"><tr><th>Asset</th><th>First used</th><th>Allowance</th><th class="v">Cost (R)</th><th class="v">This year (R)</th></tr>${w.assets
         .map((a) => `<tr><td>${esc(a.name)}</td><td>${esc(a.inUseOn)}</td><td>${esc(a.rule)}</td><td class="v">${money(a.cost)}</td><td class="v">${money(a.thisYear)}</td></tr>`)
         .join("")}<tr class="t"><td colspan="3">Total</td><td class="v">${money(w.totals.assetCost)}</td><td class="v">${money(w.assets.reduce((s, a) => s + a.thisYear, 0))}</td></tr></table>`
     : `<p class="sub">No assets in use this year.</p>`;

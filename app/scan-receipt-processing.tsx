@@ -35,7 +35,7 @@ const STEPS = [
   {
     id: 2,
     label: "Reading receipt image",
-    detail: "Analysing the photo — retrying if busy",
+    detail: "Analysing the photo, retrying if busy",
     durationMs: 800,
   },
   {

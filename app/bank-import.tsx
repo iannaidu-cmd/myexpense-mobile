@@ -448,8 +448,8 @@ function IdleState({ onPick, loading }: { onPick: () => void; loading: boolean }
           SUPPORTED FORMATS
         </Text>
         {[
-          ["CSV (.csv)", "Comma-separated values — most common bank export"],
-          ["OFX / QFX (.ofx, .qfx)", "Open Financial Exchange — downloadable from most SA banks"],
+          ["CSV (.csv)", "Comma-separated values, the most common bank export"],
+          ["OFX / QFX (.ofx, .qfx)", "Open Financial Exchange, downloadable from most SA banks"],
         ].map(([fmt, desc]) => (
           <View
             key={fmt}

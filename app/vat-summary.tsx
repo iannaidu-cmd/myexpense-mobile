@@ -485,7 +485,7 @@ export default function VATSummaryScreen() {
           <View style={{ flexDirection: "row", gap: space.sm }}>
             {[
               { label: "Not registered", value: false },
-              { label: "Yes — registered", value: true },
+              { label: "Yes, registered", value: true },
             ].map((opt) => (
               <TouchableOpacity
                 key={String(opt.value)}
@@ -528,7 +528,7 @@ export default function VATSummaryScreen() {
                 style={{ ...typography.bodyM, color: colour.text, paddingVertical: 4 }}
               />
               <Text style={{ fontSize: 11, color: colour.textSub, marginTop: 4 }}>
-                10 digits, starting with 4 — as issued by SARS
+                10 digits, starting with 4, as issued by SARS
               </Text>
 
               <Text style={{ ...typography.captionM, color: colour.textHint, letterSpacing: 0.5, marginTop: space.md, marginBottom: space.sm }}>

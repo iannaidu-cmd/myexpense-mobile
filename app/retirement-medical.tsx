@@ -76,7 +76,7 @@ export default function RetirementMedicalScreen() {
         ) : (
           <>
             <Card>
-              <Row label="You saved for retirement" value={total > 0 ? rand(total) : "—"} strong />
+              <Row label="You saved for retirement" value={total > 0 ? rand(total) : "–"} strong />
               <Text style={{ fontSize: 13.5, color: colour.textSub, lineHeight: 19, marginTop: 2 }}>
                 {total > 0
                   ? `${rand(fromWork)} through work and ${rand(ownRA)} in your own RA.`
@@ -89,7 +89,7 @@ export default function RetirementMedicalScreen() {
             <Card>
               <Text style={{ fontSize: 16, fontWeight: "700", color: colour.text }}>On your medical aid</Text>
               <Row label="Members" value={dependants === 0 ? "You" : `You + ${dependants}`} />
-              <Row label="Paid this year" value={medicalPaid > 0 ? rand(medicalPaid) : "—"} />
+              <Row label="Paid this year" value={medicalPaid > 0 ? rand(medicalPaid) : "–"} />
             </Card>
             <PrimaryButton label="Change these amounts" onPress={() => router.push("/tax-liability-inputs" as any)} />
           </>

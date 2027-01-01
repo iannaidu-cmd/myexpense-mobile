@@ -26,7 +26,7 @@ function getSteps(taxYearTip: string) {
       title: "Download your ITR12 export",
       icon: "doc.text.fill",
       action: null,
-      tip: "Keep the PDF — SARS may request supporting documents for up to 5 years.",
+      tip: "Keep the PDF. SARS may request supporting documents for up to 5 years.",
       description:
         "Generate and save your MyExpense ITR12 PDF report. This contains all your deductions, supporting schedules and receipt register.",
     },
@@ -53,7 +53,7 @@ function getSteps(taxYearTip: string) {
       title: "Enter your deductions",
       icon: "pencil",
       action: null,
-      tip: "Your MyExpense export shows ITR12 line codes per category — match them exactly.",
+      tip: "Your MyExpense export shows ITR12 line codes per category. Match them exactly.",
       description:
         "Use the amounts from your MyExpense ITR12 export to complete Section 11 (Other Deductions). Enter each category against its ITR12 code.",
     },
@@ -106,7 +106,7 @@ export default function ITR12EFilingGuideScreen() {
     { label: "Provisional (auto)", date: fmtKeyDate(provisionalDate), past: now > provisionalDate },
   ];
   const STEPS = getSteps(
-    `Select the correct tax year — ${filingYearLabel} means 1 March ${filingStartYear} to ${taxYearEndDate.getDate()} February ${filingStartYear + 1}.`,
+    `Select the correct tax year: ${filingYearLabel} means 1 March ${filingStartYear} to ${taxYearEndDate.getDate()} February ${filingStartYear + 1}.`,
   );
 
   const toggleStep = (num: string) => {
@@ -214,7 +214,7 @@ export default function ITR12EFilingGuideScreen() {
           >
             <IconSymbol name="calendar" size={15} color={colour.accent} />
             <Text style={{ color: colour.onNoir, fontSize: 13, fontWeight: "700" }}>
-              SARS Key Dates — {filingYearLabel}
+              SARS Key Dates: {filingYearLabel}
             </Text>
           </View>
           {KEY_DATES.map((d, i) => (
@@ -485,7 +485,7 @@ export default function ITR12EFilingGuideScreen() {
           <Text
             style={{ ...typography.bodyS, color: colour.primary, lineHeight: 20 }}
           >
-            Direct eFiling submission on your behalf — MyExpense is applying for
+            Direct eFiling submission on your behalf. MyExpense is applying for
             SARS ISV registration. Once approved, you'll be able to submit your
             ITR12 directly from the app with one tap.
           </Text>

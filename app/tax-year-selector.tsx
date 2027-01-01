@@ -262,13 +262,13 @@ export default function TaxYearSelectorScreen() {
                 {
                   label: "EXPENSES",
                   value: loadingTotals
-                    ? "\u2014"
+                    ? "\u2013"
                     : fmt(activeData?.expenses ?? 0),
                 },
                 {
                   label: "CLAIMABLE",
                   value: loadingTotals
-                    ? "\u2014"
+                    ? "\u2013"
                     : fmt(activeData?.claimable ?? 0),
                 },
               ].map((stat) => (
@@ -419,7 +419,7 @@ export default function TaxYearSelectorScreen() {
                       }}
                     >
                       {loadingTotals
-                        ? "\u2014"
+                        ? "\u2013"
                         : fmt(yearData?.claimable ?? 0)}
                     </Text>
                     <Text

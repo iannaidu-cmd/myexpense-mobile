@@ -365,7 +365,7 @@ export default function SecuritySettingsScreen() {
                 }}
                 numberOfLines={1}
               >
-                {user?.email ?? "—"}
+                {user?.email ?? "–"}
               </Text>
             </View>
           </View>

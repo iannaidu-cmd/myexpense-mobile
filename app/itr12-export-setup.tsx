@@ -594,7 +594,7 @@ export default function ITR12ExportSetupScreen() {
             <InfoBanner
               icon="info.circle.fill"
               title="Important notice"
-              body="MyExpense prepares your ITR12 data. You must file via SARS eFiling or a registered tax practitioner — MyExpense does not submit to SARS on your behalf."
+              body="MyExpense prepares your ITR12 data. You must file via SARS eFiling or a registered tax practitioner. MyExpense does not submit to SARS on your behalf."
               style={{ marginHorizontal: space.md }}
             />
           </>

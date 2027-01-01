@@ -105,7 +105,7 @@ async function directPkceExchange(authCode: string): Promise<{ error: string | n
   await AsyncStorage.removeItem(SUPABASE_CV_BACKUP_KEY).catch(() => {});
 
   if (!codeVerifier) {
-    return { error: "PKCE verifier missing — please sign in again." };
+    return { error: "PKCE verifier missing. Please sign in again." };
   }
 
   let response: Response;
@@ -115,7 +115,7 @@ async function directPkceExchange(authCode: string): Promise<{ error: string | n
     return {
       error:
         e.name === "AbortError"
-          ? "Sign-in timed out — please try again."
+          ? "Sign-in timed out. Please try again."
           : (e.message ?? "Network error during sign-in."),
     };
   }
@@ -137,7 +137,7 @@ async function directPkceExchange(authCode: string): Promise<{ error: string | n
   const userEmail: string = tokens.user?.email ?? "";
 
   if (!userId) {
-    return { error: "Invalid token response — no user ID in response." };
+    return { error: "Invalid token response: no user ID in response." };
   }
 
   // Remove the used verifier
@@ -237,7 +237,7 @@ export default function AuthCallbackScreen() {
             } else if (pollCount > 10) {
               clearInterval(interval);
               if (active)
-                setExchangeError("Sign-in timed out — no code received from provider.");
+                setExchangeError("Sign-in timed out: no code received from provider.");
             }
           }, 1000);
           return;
