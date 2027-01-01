@@ -63,7 +63,7 @@ export const expenseService = {
     const { data, error } = await allRows(supabase
       .from("expenses")
       .select("*")
-      .eq("user_id", userId)
+      .eq("user_id", userId).is("company_id", null)
       .eq("tax_year", taxYear)
       .order("expense_date", { ascending: false }));
 
@@ -82,7 +82,7 @@ export const expenseService = {
     const { data, error } = await allRows(supabase
       .from("expenses")
       .select("*")
-      .eq("user_id", userId)
+      .eq("user_id", userId).is("company_id", null)
       .order("expense_date", { ascending: false }));
 
     if (error) throw new Error(error.message);
@@ -100,7 +100,7 @@ export const expenseService = {
     const { data, error } = await supabase
       .from("expenses")
       .select("*")
-      .eq("user_id", userId)
+      .eq("user_id", userId).is("company_id", null)
       .order("created_at", { ascending: false })
       .limit(limit);
 
@@ -121,7 +121,7 @@ export const expenseService = {
     const { data, error } = await allRows(supabase
       .from("expenses")
       .select("*")
-      .eq("user_id", userId)
+      .eq("user_id", userId).is("company_id", null)
       .gte("expense_date", startDate)
       .lte("expense_date", endDate)
       .order("expense_date", { ascending: false }));
@@ -141,7 +141,7 @@ export const expenseService = {
     const { data, error } = await allRows(supabase
       .from("expenses")
       .select("*")
-      .eq("user_id", userId)
+      .eq("user_id", userId).is("company_id", null)
       .not("storage_path", "is", null)
       .gte("expense_date", startDate)
       .lte("expense_date", endDate)
@@ -183,7 +183,7 @@ export const expenseService = {
       allRows(supabase
         .from("expenses")
         .select("amount, is_deductible, category, vat_amount, business_use_pct, gross_amount, vehicle_id, wear_and_tear_vehicle_id")
-        .eq("user_id", userId)
+        .eq("user_id", userId).is("company_id", null)
         .eq("tax_year", taxYear)),
       loadHomeOfficeSetting(userId),
       loadVehicleLogbook(userId, taxYear),
@@ -280,7 +280,7 @@ export const expenseService = {
     const { data, error } = await allRows(supabase
       .from("expenses")
       .select("id, vendor, amount, gross_amount, expense_date, created_at")
-      .eq("user_id", userId)
+      .eq("user_id", userId).is("company_id", null)
       .eq("tax_year", taxYear)
       .order("created_at", { ascending: true }));
 
@@ -330,7 +330,7 @@ export const expenseService = {
       allRows(supabase
         .from("expenses")
         .select("category, amount, vat_amount, business_use_pct, is_deductible, gross_amount, vehicle_id, wear_and_tear_vehicle_id")
-        .eq("user_id", userId)
+        .eq("user_id", userId).is("company_id", null)
         .eq("tax_year", taxYear)
         .eq("is_deductible", true)),
       loadHomeOfficeSetting(userId),
@@ -362,7 +362,7 @@ export const expenseService = {
       supabase
         .from("expenses")
         .select("id", { count: "exact", head: true })
-        .eq("user_id", userId)
+        .eq("user_id", userId).is("company_id", null)
         .eq("tax_year", taxYear)
         .eq("is_deductible", true)
         .eq("category", HOME_OFFICE_CATEGORY),

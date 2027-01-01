@@ -29,7 +29,7 @@ export async function countFreeUses(userId: string): Promise<number> {
       supabase
         .from("expenses")
         .select("id", { count: "exact", head: true })
-        .eq("user_id", userId)
+        .eq("user_id", userId).is("company_id", null)
         .is("storage_path", null)
         .is("wear_and_tear_vehicle_id", null)
         .or(`notes.is.null,notes.neq."${BANK_IMPORT_NOTE}"`),

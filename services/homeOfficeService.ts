@@ -98,7 +98,7 @@ export const homeOfficeService = {
     const { data, error } = await allRows(supabase
       .from('expenses')
       .select('id, amount, gross_amount, business_use_pct')
-      .eq('user_id', userId)
+      .eq('user_id', userId).is('company_id', null)
       .eq('tax_year', taxYear)
       .eq('is_deductible', true)
       .in('category', [...HOME_OFFICE_CATS]));

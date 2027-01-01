@@ -208,7 +208,7 @@ export const wearAndTearService = {
         const { error } = await supabase
           .from('expenses')
           .delete()
-          .eq('user_id', userId)
+          .eq('user_id', userId).is('company_id', null)
           .eq('tax_year', taxYear)
           .eq('wear_and_tear_vehicle_id', v.id);
         if (error) throw new Error(error.message);
@@ -243,7 +243,7 @@ export const wearAndTearService = {
         const { error } = await supabase
           .from('income')
           .delete()
-          .eq('user_id', userId)
+          .eq('user_id', userId).is('company_id', null)
           .eq('tax_year', taxYear)
           .eq('recoupment_vehicle_id', v.id);
         if (error) throw new Error(error.message);
