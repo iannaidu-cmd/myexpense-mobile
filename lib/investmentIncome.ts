@@ -24,7 +24,7 @@ export const INVESTMENT_SOURCES = [LOCAL_DIVIDENDS_SOURCE, FOREIGN_DIVIDENDS_SOU
 /** Part of a dividend from overseas shares that is tax-free for a person. */
 export const FOREIGN_DIVIDEND_EXEMPT_SHARE = 25 / 45;
 export const INVESTMENT_SOURCE_NOTE =
-  "Income Tax Act s10(1)(k), s10B(3) and s6quat; SARS Interpretation Note 93 (taxation of foreign dividends).";
+  "Income Tax Act s10(1)(k), s10B(3) and s6quat; SARS Interpretation Note 93; SARS ITR12 guide IT-AE-36-G05 (source codes).";
 export const INVESTMENT_CHECKED = "1 Jan 2027";
 
 const OVERSEAS = /overseas|foreign/i;
@@ -55,6 +55,10 @@ export interface InvestmentFigures {
   foreignTaxable: number;
   /** Tax paid overseas, as typed (dividends and interest). */
   foreignTaxPaid: number;
+  /** The dividend part of it (ITR12 code 4112). */
+  foreignDividendTax: number;
+  /** The interest part of it (ITR12 code 4113). */
+  foreignInterestTax: number;
   /** The part of it that can come off (taxed share of dividend tax + all interest tax). */
   foreignTaxCountable: number;
 }
@@ -95,6 +99,8 @@ export function investmentFigures(rows: IncomeRow[]): InvestmentFigures {
     exemptDividends: r2(localDividends + foreignDividendsExempt),
     foreignTaxable: r2(foreignDividends - foreignDividendsExempt + foreignInterest),
     foreignTaxPaid: r2(divTax + interestTax),
+    foreignDividendTax: r2(divTax),
+    foreignInterestTax: r2(interestTax),
     foreignTaxCountable: r2(divTax * taxedShare + interestTax),
   };
 }
@@ -116,20 +122,64 @@ export function foreignTaxCredit(p: {
   return r2(Math.min(countable, p.normalTax * share));
 }
 
+/** First year of assessment that shows codes 4306 and 4307 (SARS ITR12 guide). */
+export const EXEMPT_DIVIDEND_CODES_FROM = 2025;
+
+/** One ITR12 field to fill in: the eFiling section to open, SARS's field
+ *  name, its source code (null when that year's form shows none) and the
+ *  amount. Full amounts: SARS applies the overseas dividend exemption itself. */
+export interface InvestmentField {
+  section: string;
+  field: string;
+  code: string | null;
+  amount: number;
+}
+
+/** yearOfAssessment: the calendar year the tax year ends in ("2026/27" = 2027). */
+export function investmentFields(f: InvestmentFigures, yearOfAssessment: number): InvestmentField[] {
+  const out: InvestmentField[] = [];
+  if (f.localDividends > 0) {
+    out.push({
+      section: "Amounts considered non-taxable",
+      field: "Exempt local dividends",
+      code: yearOfAssessment >= EXEMPT_DIVIDEND_CODES_FROM ? "4306" : null,
+      amount: f.localDividends,
+    });
+  }
+  if (f.foreignDividends > 0) {
+    out.push({ section: "Investment income", field: "Gross foreign dividends subject to SA normal tax", code: "4216", amount: f.foreignDividends });
+    // SARS only accepts 4112 with an amount at 4216.
+    if (f.foreignDividendTax > 0) {
+      out.push({ section: "Investment income", field: "Foreign tax credits on foreign dividends", code: "4112", amount: f.foreignDividendTax });
+    }
+  }
+  if (f.foreignInterest > 0) {
+    out.push({ section: "Investment income", field: "Foreign interest", code: "4218", amount: f.foreignInterest });
+    if (f.foreignInterestTax > 0) {
+      out.push({ section: "Investment income", field: "Foreign tax credits on foreign interest", code: "4113", amount: f.foreignInterestTax });
+    }
+  }
+  return out;
+}
+
+/** "Gross foreign dividends subject to SA normal tax (4216)". */
+export const fieldLabel = (x: InvestmentField) => (x.code ? `${x.field} (${x.code})` : x.field);
+
 /** Plain-language steps for eFiling, or null when there is nothing to declare. */
 export function investmentNote(f: InvestmentFigures, rands: (n: number) => string): string | null {
   const parts: string[] = [];
   if (f.localDividends > 0) {
-    parts.push(`Dividends from South African shares (${rands(f.localDividends)}) are tax-free for you because the company already took off dividends tax. Declare them on eFiling as local dividends.`);
+    parts.push("Dividends from South African shares are tax-free for you because the company already took off dividends tax, but they still go on the return.");
   }
   if (f.foreignDividends > 0) {
-    parts.push(`Declare dividends from overseas shares (${rands(f.foreignDividends)}) as foreign dividends. SARS leaves out ${rands(f.foreignDividendsExempt)} of it and taxes the rest.`);
+    parts.push(`Enter overseas dividends at their full amount, before any overseas tax. SARS works out the tax-free part itself (${rands(f.foreignDividendsExempt)} by our sums), so don't take it off first.`);
   }
   if (f.foreignInterest > 0) {
-    parts.push(`Declare interest from overseas (${rands(f.foreignInterest)}) as foreign interest. It is taxed in full.`);
+    parts.push("Interest from overseas is taxed in full and doesn't use up your tax-free interest.");
   }
   if (f.foreignTaxPaid > 0) {
-    parts.push(`Add the ${rands(f.foreignTaxPaid)} tax taken off overseas as a foreign tax credit, with proof from the bank or broker. SARS never gives back more than the South African tax on that income.`);
+    parts.push("Keep proof of the tax taken off overseas from your bank or broker. SARS never gives back more than the South African tax on that income.");
   }
-  return parts.length ? parts.join(" ") : null;
+  if (!parts.length) return null;
+  return `Open each section on eFiling before you look for its field. ${parts.join(" ")}`;
 }

@@ -3,7 +3,21 @@
 // open the rows are the company's (company_id set, owner only, 80%);
 // otherwise the person's own (company_id null, 40%). Behind phase2_breaks.
 import { allRows } from "@/lib/allRows";
-import { capitalGainYear, companyCapitalGainYear, type CapitalGainYear, type Disposal, type DisposalKind } from "@/lib/capitalGains";
+import {
+  capitalGainYear, companyCapitalGainYear, companyDisposalYear, countsForTurnover, disposalTaxYear, isFinancialInstrument,
+  turnoverCapitalReceipts, type CapitalGainYear, type Disposal, type DisposalKind,
+} from "@/lib/capitalGains";
+import { onTurnoverTaxFor } from "@/lib/tt03";
+import { profileService } from "@/services/profileService";
+
+/** A company's year: all sales (normal tax), and the turnover tax split. */
+export interface CompanyGainFigures extends CapitalGainYear {
+  /** 50% of what non-financial sales brought in this year (turnover tax). */
+  turnoverCapital: number;
+  /** 80% of the net gain on shares and crypto only: taxed normally even on
+   *  turnover tax. */
+  financialGain: number;
+}
 import { isEnabled } from "@/lib/featureFlags";
 import { supabase } from "@/lib/supabase";
 import { getActiveCompanyId } from "@/lib/workspace";
@@ -74,9 +88,24 @@ export const capitalGainService = {
    *  person has never added a sale. */
   yearFigures: async (userId: string, taxYear: string): Promise<CapitalGainYear | null> => {
     if (!isEnabled("phase2_breaks") || getActiveCompanyId()) return null;
-    const all = await capitalGainService.list(userId, null);
+    const [all, profile] = await Promise.all([
+      capitalGainService.list(userId, null),
+      profileService.getProfile(userId).catch(() => null),
+    ]);
     if (!all.length) return null;
-    return capitalGainYear(all, taxYear);
+    // On turnover tax, business items sold go into turnover instead and
+    // their gain is left out of capital gains tax (Eighth Schedule para 57A).
+    const onTurnover = onTurnoverTaxFor(profile?.turnover_tax_registered_on, taxYear);
+    const rows = onTurnover ? all.filter((d) => !(disposalTaxYear(d) === taxYear && countsForTurnover(d, false))) : all;
+    return capitalGainYear(rows, taxYear);
+  },
+
+  /** A person's business items sold this tax year, as 50% of proceeds, for
+   *  the TT03 "Add: 50% of sale of business assets" line. */
+  personalTurnoverCapital: async (userId: string, taxYear: string): Promise<number> => {
+    if (!isEnabled("phase2_breaks")) return 0;
+    const all = await capitalGainService.list(userId, null);
+    return turnoverCapitalReceipts(all.filter((d) => disposalTaxYear(d) === taxYear), false);
   },
 
   /** A company's figures for its financial year ("2026/27" = ending in
@@ -85,10 +114,17 @@ export const capitalGainService = {
     userId: string,
     company: { id: string; year_end_month: number },
     yearLabel: string,
-  ): Promise<CapitalGainYear | null> => {
+  ): Promise<CompanyGainFigures | null> => {
     if (!isEnabled("phase2_breaks")) return null;
     const all = await capitalGainService.list(userId, company.id);
     if (!all.length) return null;
-    return companyCapitalGainYear(all, company.year_end_month, yearLabel);
+    const year = companyCapitalGainYear(all, company.year_end_month, yearLabel);
+    const financial = all.filter((d) => isFinancialInstrument(d.kind));
+    const inYear = all.filter((d) => companyDisposalYear(company.year_end_month, d) === yearLabel);
+    return {
+      ...year,
+      turnoverCapital: turnoverCapitalReceipts(inYear, true),
+      financialGain: financial.length ? companyCapitalGainYear(financial, company.year_end_month, yearLabel).taxableCapitalGain : 0,
+    };
   },
 };

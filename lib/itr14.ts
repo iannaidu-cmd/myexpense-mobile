@@ -32,6 +32,8 @@ import { loanBalanceLines, type LoanBalanceLine, type LoanEntry, type OwnerLoan 
 import { MICRO_ASSET_LIMIT, SMALL_ASSET_LIMIT, assetTestForm, balanceSheetFor, type BalanceSheet, type SavedBalanceSheet } from "@/lib/balanceSheet";
 import { incomeExVat } from "@/lib/vat";
 import { companyCapitalGainsNote, disposalKindShort, type CapitalGainYear } from "@/lib/capitalGains";
+/** Company sales with the turnover tax split (services/capitalGainService.ts). */
+type GainsWithTurnover = CapitalGainYear & { turnoverCapital?: number; financialGain?: number };
 
 export const ITR14_GUIDE_SOURCE = "SARS guide IT-GEN-04-G01, revision 20";
 export const ITR14_GUIDE_CHECKED = "30 Dec 2026";
@@ -293,7 +295,7 @@ export function buildItr14(
   assetRows: Itr14Asset[],
   ownerLoans?: { loans: OwnerLoan[]; entries: Record<string, LoanEntry[]> },
   savedBalance?: SavedBalanceSheet | null,
-  gains?: CapitalGainYear | null,
+  gains?: GainsWithTurnover | null,
 ): Itr14Worksheet {
   const vat = !!company.vat_number;
   const inc = incomeRows.filter((i) => inCompanyYear(i.date, year));
@@ -519,7 +521,13 @@ export function buildItr14(
   }
 
   const est = companyTaxFor(
-    { income: grossIncome, deductions: expenses, capitalGain: gains?.taxableCapitalGain ?? 0 },
+    {
+      income: grossIncome,
+      deductions: expenses,
+      capitalGain: gains?.taxableCapitalGain ?? 0,
+      turnoverCapital: gains?.turnoverCapital ?? 0,
+      financialGain: gains?.financialGain ?? 0,
+    },
     company,
     assetNet,
     year.endIso,

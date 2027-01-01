@@ -9,8 +9,11 @@ import { Card, ListRow, PrimaryButton, Row, SecondaryButton, rand } from "@/comp
 import { MXHeader } from "@/components/MXHeader";
 import { SourceLine } from "@/components/CompanyUi";
 import {
-  capitalGainYear, companyCapitalGainYear, companyDisposalYear, disposalGain, disposalTaxYear, DISPOSAL_KINDS, type Disposal,
+  capitalGainYear, companyCapitalGainYear, companyDisposalYear, countsForTurnover, disposalGain, disposalTaxYear, DISPOSAL_KINDS,
+  type Disposal,
 } from "@/lib/capitalGains";
+import { onTurnoverTaxFor } from "@/lib/tt03";
+import { profileService } from "@/services/profileService";
 import { useActiveCompany } from "@/stores/companyStore";
 import { safeBack } from "@/lib/navigation";
 import { CGT_ANNUAL_EXCLUSION, CGT_INCLUSION_RATE_COMPANY, CGT_INCLUSION_RATE_PERSON } from "@/lib/taxRules";
@@ -35,11 +38,17 @@ export default function ThingsSoldScreen() {
   const companyId = company?.id ?? null;
   const [all, setAll] = useState<Disposal[] | null>(null);
   const [failed, setFailed] = useState(false);
+  // A person on turnover tax: business items go into turnover instead.
+  const [ttRegisteredOn, setTtRegisteredOn] = useState<string | null>(null);
 
   const load = useCallback(async () => {
     if (!user) return;
     try {
       setAll(await capitalGainService.list(user.id, companyId));
+      if (!companyId) {
+        const p = await profileService.getProfile(user.id).catch(() => null);
+        setTtRegisteredOn(p?.turnover_tax_registered_on ?? null);
+      }
       setFailed(false);
     } catch {
       setFailed(true);
@@ -49,8 +58,12 @@ export default function ThingsSoldScreen() {
 
   const yearOf = (d: Disposal) => (company ? companyDisposalYear(company.year_end_month, d) : disposalTaxYear(d));
   const thisYear = (all ?? []).filter((d) => yearOf(d) === taxYear);
+  const onTurnover = !company && onTurnoverTaxFor(ttRegisteredOn, taxYear);
+  const toTurnover = onTurnover ? thisYear.filter((d) => countsForTurnover(d, false)) : [];
   const year = all
-    ? company ? companyCapitalGainYear(all, company.year_end_month, taxYear) : capitalGainYear(all, taxYear)
+    ? company
+      ? companyCapitalGainYear(all, company.year_end_month, taxYear)
+      : capitalGainYear(all.filter((d) => !toTurnover.includes(d)), taxYear)
     : null;
   const pct = Math.round((company ? CGT_INCLUSION_RATE_COMPANY : CGT_INCLUSION_RATE_PERSON) * 100);
   // Earlier loss that came off this year's profit.
@@ -89,6 +102,12 @@ export default function ThingsSoldScreen() {
               </Text>
             )}
           </Card>
+        )}
+
+        {toTurnover.length > 0 && (
+          <Text style={{ fontSize: 13.5, color: colour.textSub, lineHeight: 19, marginTop: space.sm }}>
+            {`You're on turnover tax this year, so business items you sold are not taxed here. Half of what they sold for (${rand(toTurnover.reduce((s, d) => s + Number(d.proceeds), 0) / 2)}) is added to your turnover instead.`}
+          </Text>
         )}
 
         {thisYear.length > 0 && (

@@ -52,3 +52,42 @@ describe("company capital gains", () => {
     expect(withGain.tax).toBeGreaterThan(without.tax);
   });
 });
+
+import { countsForTurnover, turnoverCapitalReceipts } from "@/lib/capitalGains";
+import { buildTt03, turnoverYear } from "@/lib/tt03";
+
+describe("turnover tax and things sold", () => {
+  it("counts half of business items, never shares or crypto", () => {
+    const sold = [
+      sale({ id: "a", kind: "business_asset", proceeds: 40000 }),
+      sale({ id: "b", kind: "property", proceeds: 100000 }),
+      sale({ id: "c", kind: "shares", proceeds: 50000 }),
+      sale({ id: "d", kind: "crypto", proceeds: 10000 }),
+    ];
+    expect(turnoverCapitalReceipts(sold, true)).toBe(70000);
+    // A person: only things from the business.
+    expect(turnoverCapitalReceipts(sold, false)).toBe(20000);
+    expect(countsForTurnover({ kind: "shares" }, true)).toBe(false);
+  });
+
+  it("adds it to a company's turnover, and taxes shares normally", () => {
+    const company = { sbc_answers: null, assessed_loss: 0, turnover_tax_registered: true } as any;
+    const base = companyTaxFor({ income: 700000, deductions: 0 }, company, 0, "2027-02-28");
+    const withAssets = companyTaxFor({ income: 700000, deductions: 0, turnoverCapital: 100000 }, company, 0, "2027-02-28");
+    expect(withAssets.onTurnoverTax).toBe(true);
+    expect(withAssets.taxableIncome).toBe(800000);
+    expect(withAssets.tax).toBeGreaterThan(base.tax);
+    const withShares = companyTaxFor({ income: 700000, deductions: 0, financialGain: 40000 }, company, 0, "2027-02-28");
+    expect(withShares.tax).toBeGreaterThan(base.tax);
+    expect(withShares.basis).toMatch(/shares or crypto/);
+  });
+
+  it("fills the TT03 line for a person", () => {
+    const year = turnoverYear("2026/27", { sales: 300000, professional: 0, professionalShare: 0, untagged: 0 }, [], 20000);
+    expect(year.taxableTurnover).toBe(320000);
+    const w = buildTt03({ year, name: null, taxNumber: null, inPartnership: false, otherTaxableIncome: false });
+    const line = w.calculation.find((l) => l.label === "Add: 50% of sale of business assets");
+    expect(line?.value).toEqual({ kind: "rands", value: 20000 });
+    expect(w.calculation.find((l) => l.label === "Taxable turnover")?.value).toEqual({ kind: "rands", value: 320000 });
+  });
+});

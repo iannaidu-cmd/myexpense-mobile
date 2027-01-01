@@ -44,7 +44,7 @@ import { buildRental, RENTAL_SECTION_TITLE, type RentalSection } from "@/lib/ren
 import { rentalService } from "@/services/rentalService";
 import { capitalGainService } from "@/services/capitalGainService";
 import { capitalGainsNote, disposalKindShort, type CapitalGainYear } from "@/lib/capitalGains";
-import { investmentFigures, investmentNote, type InvestmentFigures } from "@/lib/investmentIncome";
+import { fieldLabel, investmentFields, investmentFigures, investmentNote, type InvestmentFigures } from "@/lib/investmentIncome";
 import { assetService } from "@/services/assetService";
 import { withoutLinked } from "@/lib/personalAssets";
 
@@ -204,7 +204,12 @@ export default function ITR12ExportPreviewScreen() {
             ]
           : []),
         ...(investment && investmentNote(investment, fmt)
-          ? ["", "Dividends and income from overseas", investmentNote(investment, fmt) as string]
+          ? [
+              "",
+              "Dividends and income from overseas",
+              ...investmentFields(investment, Number(yoa)).map((x) => `${fieldLabel(x)} [${x.section}]: ${fmt(x.amount)}`),
+              investmentNote(investment, fmt) as string,
+            ]
           : []),
         ...(medical.length
           ? ["", "Medical section", ...medical.map((m) => `${`${m.label} (${m.code})`.padEnd(30)} ${fmt(m.amount)}`)]
@@ -647,16 +652,13 @@ export default function ITR12ExportPreviewScreen() {
                 }}
               >
                 <Text style={{ fontSize: 13, fontWeight: "700", color: colour.text, marginBottom: 2 }}>Dividends and income from overseas</Text>
-                {[
-                  { label: "Dividends from South African shares (tax-free)", value: investment.localDividends },
-                  { label: "Dividends from overseas shares", value: investment.foreignDividends },
-                  { label: "Part SARS leaves out", value: investment.foreignDividends > 0 ? investment.foreignDividendsExempt : 0 },
-                  { label: "Interest from overseas", value: investment.foreignInterest },
-                  { label: "Tax taken off overseas", value: investment.foreignTaxPaid },
-                ].filter((r) => r.value > 0).map((r) => (
-                  <View key={r.label} style={{ flexDirection: "row", justifyContent: "space-between", paddingVertical: 6 }}>
-                    <Text style={{ fontSize: 12, color: colour.text, flex: 1 }}>{r.label}</Text>
-                    <Text style={{ fontSize: 12, fontWeight: "700", color: colour.primary }}>{fmt(r.value)}</Text>
+                {investmentFields(investment, Number(yoa)).map((x) => (
+                  <View key={x.field} style={{ flexDirection: "row", justifyContent: "space-between", paddingVertical: 6 }}>
+                    <View style={{ flex: 1, marginRight: space.sm }}>
+                      <Text style={{ fontSize: 12, color: colour.text }}>{fieldLabel(x)}</Text>
+                      <Text style={{ fontSize: 11, color: colour.textSub }}>{x.section}</Text>
+                    </View>
+                    <Text style={{ fontSize: 12, fontWeight: "700", color: colour.primary }}>{fmt(x.amount)}</Text>
                   </View>
                 ))}
                 <Text style={{ ...typography.bodyXS, color: colour.textSub, marginTop: 4 }}>{investmentNote(investment, fmt)}</Text>

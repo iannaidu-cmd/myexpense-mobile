@@ -10,6 +10,7 @@ import { classifyIncome } from "@/lib/itr12Summary";
 import { supabase } from "@/lib/supabase";
 import { buildTt03, onTurnoverTaxFor, taxYearEndYear, tt03Csv, tt03HTML, turnoverYear, type Tt03Worksheet, type TurnoverYear } from "@/lib/tt03";
 import { salesSummary } from "@/lib/turnoverPersonal";
+import { capitalGainService } from "@/services/capitalGainService";
 import { colour } from "@/tokens";
 import type { ProvisionalPayment } from "@/services/companyTaxService";
 import { shareCsvFile } from "@/services/csvExportService";
@@ -64,13 +65,17 @@ export const turnoverTaxService = {
 
   /** Everything the tax summary, Home and the download need for the year. */
   load: async (userId: string, taxYear: string): Promise<PersonalTurnover> => {
-    const [profile, rows, payments] = await Promise.all([
+    const [profile, rows, payments, capital] = await Promise.all([
       profileService.getProfile(userId),
       incomeService.getIncome(userId, taxYear),
       turnoverTaxService.payments(userId, taxYear),
+      capitalGainService.personalTurnoverCapital(userId, taxYear).catch(() => 0),
     ]);
     const registeredOn = profile?.turnover_tax_registered_on ?? null;
-    const year = turnoverYear(taxYear, salesSummary(rows), payments);
+    // Business items sold: 50% of the price joins the turnover on a turnover
+    // tax year only (Things you sold; left out of capital gains that year).
+    const onTurnover = onTurnoverTaxFor(registeredOn, taxYear);
+    const year = turnoverYear(taxYear, salesSummary(rows), payments, onTurnover ? capital : 0);
     const answers = (profile?.turnover_tax_answers ?? {}) as Record<string, boolean | null>;
     const otherTaxableIncome = rows.some((r) => {
       const kind = classifyIncome(r);

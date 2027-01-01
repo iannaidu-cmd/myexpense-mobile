@@ -46,6 +46,12 @@ export interface CompanyYearTotals {
   /** 80% of the year's net capital gain on things the company sold
    *  (lib/capitalGains.ts). Omitted = 0. */
   capitalGain?: number;
+  /** Turnover tax: 50% of what business property and other non-financial
+   *  assets sold for. Omitted = 0. */
+  turnoverCapital?: number;
+  /** Turnover tax: 80% of the net gain on shares and crypto, which turnover
+   *  tax doesn't cover. Omitted = 0. */
+  financialGain?: number;
 }
 
 /** Deductible part of one company expense. */
@@ -162,7 +168,7 @@ export interface CompanyTaxResult {
 
 /** The company tax estimate for the year. */
 export function companyTaxFor(
-  totals: Pick<CompanyYearTotals, "income" | "deductions" | "capitalGain">,
+  totals: Pick<CompanyYearTotals, "income" | "deductions" | "capitalGain" | "turnoverCapital" | "financialGain">,
   company: SbcAnswers & { assessed_loss?: number | null; turnover_tax_registered?: boolean | null },
   allowances: number,
   /** The company year’s last day, "YYYY-MM-DD": picks the tax table. */
@@ -174,9 +180,22 @@ export function companyTaxFor(
   const gain = Math.max(0, totals.capitalGain ?? 0);
   const taxableIncome = Math.max(totals.income - totals.deductions - allowances + gain - (company.assessed_loss ?? 0), 0);
   if (company.turnover_tax_registered) {
-    const tt = turnoverTaxEstimate(totals.income);
+    // Business assets sold: 50% of what they brought in joins the turnover.
+    // Shares and crypto sold: normal company tax on 80% of the gain, as
+    // turnover tax doesn't cover them (filed on an ITR14).
+    const turnover = totals.income + Math.max(0, totals.turnoverCapital ?? 0);
+    const tt = turnoverTaxEstimate(turnover);
+    const financial = Math.max(0, totals.financialGain ?? 0);
     if (tt != null)
-      return { sbc, taxableIncome: totals.income, tax: tt, onTurnoverTax: true, basis: "Estimate on turnover tax, from your sales" };
+      return {
+        sbc,
+        taxableIncome: turnover,
+        tax: tt + (financial > 0 ? companyTaxEstimate(financial, sbc, yearEndIso) : 0),
+        onTurnoverTax: true,
+        basis: financial > 0
+          ? "Estimate on turnover tax, from your sales, plus company tax on shares or crypto sold"
+          : "Estimate on turnover tax, from your sales",
+      };
     return {
       sbc,
       taxableIncome,

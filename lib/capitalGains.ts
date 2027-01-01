@@ -24,6 +24,7 @@ import {
   CGT_INCLUSION_RATE_COMPANY,
   CGT_INCLUSION_RATE_PERSON,
   CGT_PRIMARY_RESIDENCE_EXCLUSION,
+  TURNOVER_CAPITAL_SHARE,
   taxYearForDate,
 } from "@/lib/taxRules";
 
@@ -88,7 +89,24 @@ export const COMPANY_DISPOSAL_KINDS: { value: DisposalKind; title: string; sub: 
     ? { ...k, title: "Something the business used", sub: "Equipment, a vehicle, a building or goodwill" }
     : k.value === "property"
       ? { ...k, sub: "Land, a building or a rental property" }
-      : k));
+      : k.value === "other"
+        ? { ...k, sub: "Collectibles, gold or anything else. Shares go under Shares." }
+        : k));
+
+/** Shares and crypto are financial instruments: never part of turnover tax. */
+export const isFinancialInstrument = (k: DisposalKind) => k === "shares" || k === "crypto";
+
+/** Sales that turnover tax takes in (Sixth Schedule para 6): for a company,
+ *  anything but shares and crypto; for a person, things from the business. */
+export function countsForTurnover(d: Pick<Disposal, "kind">, company: boolean): boolean {
+  return company ? !isFinancialInstrument(d.kind) : d.kind === "business_asset";
+}
+
+/** 50% of what those sales brought in: added to taxable turnover. */
+export function turnoverCapitalReceipts(sold: Disposal[], company: boolean): number {
+  const total = sold.filter((d) => countsForTurnover(d, company)).reduce((s, d) => s + Number(d.proceeds), 0);
+  return round2(total * TURNOVER_CAPITAL_SHARE);
+}
 
 export const disposalTaxYear = (d: Pick<Disposal, "sold_on">) => taxYearForDate(d.sold_on);
 

@@ -62,7 +62,9 @@ export const companyTaxService = {
     ]);
     // Saved payroll months stand in for salary and UIF/SDL expenses (lib/companyFigures.ts).
     const totals = companyYearTotals(income, withPayroll(expenses, payroll), year, !!company.vat_number);
-    return gains ? { ...totals, capitalGain: gains.taxableCapitalGain } : totals;
+    return gains
+      ? { ...totals, capitalGain: gains.taxableCapitalGain, turnoverCapital: gains.turnoverCapital, financialGain: gains.financialGain }
+      : totals;
   },
 
   provisionalPayments: async (companyId: string, endYear: number): Promise<ProvisionalPayment[]> => {

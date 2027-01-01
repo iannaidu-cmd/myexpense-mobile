@@ -36,7 +36,7 @@ import { getActiveCompanyId } from "@/lib/workspace";
 import { rentalService } from "@/services/rentalService";
 import { capitalGainService } from "@/services/capitalGainService";
 import { capitalGainsNote, disposalKindShort, type CapitalGainYear } from "@/lib/capitalGains";
-import { investmentFigures, investmentNote, type InvestmentFigures } from "@/lib/investmentIncome";
+import { fieldLabel, investmentFields, investmentFigures, investmentNote, type InvestmentFigures } from "@/lib/investmentIncome";
 import { assetService, type PersonalAssetFigures } from "@/services/assetService";
 import { withoutLinked } from "@/lib/personalAssets";
 import { expenseService, type HomeOfficeSetupClaim } from "@/services/expenseService";
@@ -336,13 +336,9 @@ export function buildITR12HTML(opts: BuildOpts): string {
     ? `
     <div class="section-title">Dividends and income from overseas</div>
     <table>
-      <thead><tr><th>Item</th><th class="num">Amount</th></tr></thead>
+      <thead><tr><th>ITR12 field</th><th class="num">Enter in eFiling</th></tr></thead>
       <tbody>
-        ${inv.localDividends > 0 ? row("Dividends from South African shares (tax-free)", fmtRands(inv.localDividends)) : ""}
-        ${inv.foreignDividends > 0 ? row("Dividends from overseas shares", fmtRands(inv.foreignDividends)) : ""}
-        ${inv.foreignDividends > 0 ? row("Part SARS leaves out", fmtRands(inv.foreignDividendsExempt)) : ""}
-        ${inv.foreignInterest > 0 ? row("Interest from overseas", fmtRands(inv.foreignInterest)) : ""}
-        ${inv.foreignTaxPaid > 0 ? row("Tax taken off overseas", fmtRands(inv.foreignTaxPaid)) : ""}
+        ${investmentFields(inv, Number(yoa)).map((x) => row(esc(fieldLabel(x)), fmtRands(x.amount), esc(`Section: ${x.section}`))).join("")}
       </tbody>
     </table>
     <div class="aside">${esc(invNote)}</div>`

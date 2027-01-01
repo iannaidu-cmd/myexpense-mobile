@@ -275,6 +275,13 @@ export const TURNOVER_TAX_BRACKETS: TaxBracket[] = [
  *  year and the two before it. SARS turnover tax quick test, checked
  *  30 Dec 2026. */
 export const TURNOVER_ASSET_DISPOSAL_LIMIT = 1_500_000;
+/** Share of what a business on turnover tax receives for selling business
+ *  property or other business assets (not shares, crypto or other financial
+ *  instruments) that is added to taxable turnover. The capital gain itself
+ *  is then left out of capital gains tax. Income Tax Act Sixth Schedule
+ *  para 6(a) and Eighth Schedule para 57A; TT03 "Add: 50% of sale of
+ *  business assets". Checked 1 Jan 2027. */
+export const TURNOVER_CAPITAL_SHARE = 0.5;
 /** Most of a person's business receipts that may come from professional
  *  services. SARS turnover tax quick test, checked 30 Dec 2026. */
 export const TURNOVER_PROFESSIONAL_SHARE = 0.2;

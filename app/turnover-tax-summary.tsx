@@ -156,7 +156,9 @@ export default function TurnoverTaxSummaryScreen() {
               </Text>
               <Text style={{ fontSize: 13, color: colour.onNoir2, marginTop: 6, lineHeight: 19 }}>
                 {year.tax != null
-                  ? `On sales of ${rand(year.sales.sales)}.`
+                  ? year.capitalReceipts > 0
+                    ? `On sales of ${rand(year.sales.sales)}, plus half of the ${rand(year.capitalReceipts * 2)} business items sold for.`
+                    : `On sales of ${rand(year.sales.sales)}.`
                   : !year.ratesKnown
                     ? `MyExpense has the turnover tax rates for ${TURNOVER_TAX_RATES_YEAR} only. Your sales for ${activeTaxYear} are ${rand(year.sales.sales)}.`
                     : `Your sales of ${rand(year.sales.sales)} are over the turnover tax limit. Speak to SARS or a tax practitioner.`}
@@ -165,6 +167,7 @@ export default function TurnoverTaxSummaryScreen() {
 
             <Card style={{ paddingVertical: 2 }}>
               {line("Turnover for the year", rand(year.sales.sales))}
+              {year.capitalReceipts > 0 && line("Half of business items sold", rand(year.capitalReceipts))}
               {line("Turnover tax", year.tax != null ? rand(year.tax) : "No figure")}
               {line("Paid so far", rand(plan?.paidSoFar ?? data.payments.reduce((s, p) => s + p.amount, 0)))}
               {line("Still to pay", year.stillToPay != null ? rand(year.stillToPay) : "No figure", true, true)}

@@ -81,6 +81,10 @@ export function turnoverTaxWorking(turnover: number): string | null {
 export interface TurnoverYear {
   taxYear: string;
   sales: SalesSummary;
+  /** 50% of what business items sold for this year (Sixth Schedule para 6). */
+  capitalReceipts: number;
+  /** Sales plus capitalReceipts: what turnover tax is worked out on. */
+  taxableTurnover: number;
   /** False when MyExpense has no turnover tax table for this year. */
   ratesKnown: boolean;
   /** Turnover tax on the sales. Null when the rates aren't known or the
@@ -96,15 +100,19 @@ export function turnoverYear(
   taxYear: string,
   sales: SalesSummary,
   paid: { period: number; amount: number }[],
+  capitalReceipts = 0,
 ): TurnoverYear {
   const ratesKnown = taxYear === TURNOVER_TAX_RATES_YEAR;
-  const tax = ratesKnown ? turnoverTaxEstimate(sales.sales) : null;
+  const taxableTurnover = sales.sales + Math.max(0, capitalReceipts);
+  const tax = ratesKnown ? turnoverTaxEstimate(taxableTurnover) : null;
   // Two TT02 payments and no top-up: what's left is paid on assessment.
   const interim = paid.filter((p) => p.period === 1 || p.period === 2);
   const plan = tax == null ? null : provisionalPlan(tax, interim, false);
   return {
     taxYear,
     sales,
+    capitalReceipts: Math.max(0, capitalReceipts),
+    taxableTurnover,
     ratesKnown,
     tax,
     plan,
@@ -167,21 +175,25 @@ export function buildTt03(i: Tt03Input): Tt03Worksheet {
       label: "Amounts received from business activities excluding investment income and capital receipts (e.g. sale of business assets)",
       value: rands(s.sales),
     },
-    { label: "Add: 50% of sale of business assets", value: blank("Fill in if you sold business assets") },
+    {
+      label: "Add: 50% of sale of business assets",
+      value: year.capitalReceipts > 0 ? rands(year.capitalReceipts) : blank("Fill in if you sold business assets"),
+    },
     { label: "Less: Turnover from business activities carried on outside South Africa", value: blank("Fill in if any") },
     { label: "Less: Government grants", value: blank("Fill in if any") },
     { label: "Less: Amounts previously subjected to income tax", value: blank("Fill in if any") },
     { label: "Less: Refunds paid or received in respect of goods and services", value: blank("Fill in if any") },
-    { label: "Taxable turnover", value: rands(s.sales), total: true },
+    { label: "Taxable turnover", value: rands(year.taxableTurnover), total: true },
     { label: 'Amount received from rendering "Professional services"', value: rands(s.professional) },
   );
 
   const estimate: Tt03Line[] = [];
   const notes: string[] = [];
   if (year.tax != null && year.plan) {
-    const working = turnoverTaxWorking(s.sales);
+    const working = turnoverTaxWorking(year.taxableTurnover);
+    const on = money(year.taxableTurnover);
     estimate.push(
-      { label: working ? `Turnover tax on R ${money(s.sales)}: ${working}` : `Turnover tax on R ${money(s.sales)}`, value: rands(year.tax) },
+      { label: working ? `Turnover tax on R ${on}: ${working}` : `Turnover tax on R ${on}`, value: rands(year.tax) },
       { label: "Interim payments made (TT02)", value: rands(year.plan.paidSoFar) },
       { label: "Still to pay", value: rands(year.stillToPay ?? 0), total: true },
     );

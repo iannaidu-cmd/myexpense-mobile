@@ -94,3 +94,34 @@ describe("calculateTaxLiability with dividends", () => {
     expect(r.taxableIncome).toBe(0);
   });
 });
+
+import { investmentFields } from "@/lib/investmentIncome";
+
+describe("investmentFields (ITR12 source codes)", () => {
+  const f = investmentFigures([
+    { amount: 9000, source: LOCAL_DIVIDENDS_SOURCE },
+    { amount: 4500, source: FOREIGN_DIVIDENDS_SOURCE, foreign_tax_paid: 675 },
+    { amount: 1000, source: FOREIGN_INTEREST_SOURCE, foreign_tax_paid: 100 },
+  ]);
+
+  it("uses the full overseas dividend at 4216 and splits the overseas tax", () => {
+    const rows = investmentFields(f, 2027);
+    const by = Object.fromEntries(rows.map((r) => [r.code ?? r.field, r.amount]));
+    expect(by["4216"]).toBe(4500);
+    expect(by["4112"]).toBe(675);
+    expect(by["4218"]).toBe(1000);
+    expect(by["4113"]).toBe(100);
+    expect(by["4306"]).toBe(9000);
+    expect(rows.some((r) => r.code === "4307")).toBe(false);
+  });
+
+  it("shows no 4306 code before the 2025 year of assessment", () => {
+    const local = investmentFields(f, 2024).find((r) => r.field === "Exempt local dividends");
+    expect(local?.code).toBeNull();
+  });
+
+  it("never shows 4112 without an overseas dividend", () => {
+    const g = investmentFigures([{ amount: 1000, source: FOREIGN_INTEREST_SOURCE, foreign_tax_paid: 100 }]);
+    expect(investmentFields(g, 2027).some((r) => r.code === "4112")).toBe(false);
+  });
+});
