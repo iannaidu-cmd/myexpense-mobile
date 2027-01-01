@@ -29,6 +29,10 @@ export interface IRP5Entry {
   /** 3701, 3702 or 3703 (Phase 2 builds only). */
   travelAllowanceCode?: "3701" | "3702" | "3703" | null;
   travelAllowance?: number;
+  /** Bonus, commission, other allowances and benefits (Phase 2 builds). */
+  otherTaxable?: number;
+  /** Company car benefit, 3802 (Phase 2 builds). */
+  carBenefit?: number;
 }
 
 interface IRP5Store {
@@ -68,6 +72,8 @@ function fromRow(r: IRP5Row): IRP5Entry {
     incomeRecordId: r.income_id,
     travelAllowanceCode: r.travel_allowance_code,
     travelAllowance: r.travel_allowance,
+    otherTaxable: r.other_taxable ?? 0,
+    carBenefit: r.car_benefit ?? 0,
   };
 }
 
@@ -83,6 +89,8 @@ function toRow(e: Omit<IRP5Entry, "id">): NewIRP5Row {
     travel_allowance_code: e.travelAllowanceCode ?? null,
     travel_allowance: e.travelAllowanceCode ? e.travelAllowance ?? 0 : 0,
     income_id: e.incomeRecordId,
+    other_taxable: e.otherTaxable ?? 0,
+    car_benefit: e.carBenefit ?? 0,
   };
 }
 
@@ -98,6 +106,8 @@ function toRowUpdates(u: Partial<Omit<IRP5Entry, "id">>): Partial<NewIRP5Row> {
   if (u.incomeRecordId !== undefined) out.income_id = u.incomeRecordId;
   if (u.travelAllowanceCode !== undefined) out.travel_allowance_code = u.travelAllowanceCode ?? null;
   if (u.travelAllowance !== undefined) out.travel_allowance = u.travelAllowance;
+  if (u.otherTaxable !== undefined) out.other_taxable = u.otherTaxable;
+  if (u.carBenefit !== undefined) out.car_benefit = u.carBenefit;
   return out;
 }
 

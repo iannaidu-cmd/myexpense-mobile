@@ -42,6 +42,8 @@ export async function loadEmployeeTaxPack(userId: string, taxYear: string): Prom
       pension: r.pension,
       allowanceCode: r.travel_allowance_code,
       allowance: r.travel_allowance,
+      other: r.other_taxable ?? 0,
+      car: r.car_benefit ?? 0,
     }));
   const t = packTotals(irp5s);
   const estimate = refreshed?.estimate ?? null;

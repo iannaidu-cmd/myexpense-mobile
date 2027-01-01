@@ -18,6 +18,10 @@ export interface PackIRP5 {
   pension: number;
   allowanceCode: "3701" | "3702" | "3703" | null;
   allowance: number;
+  /** Bonus, commission, other allowances and benefits. */
+  other?: number;
+  /** Company car benefit (3802). */
+  car?: number;
 }
 
 export interface EmployeeTaxPack {
@@ -62,7 +66,7 @@ export function packTotals(irp5s: PackIRP5[]) {
     }
   }
   return {
-    totalPay: irp5s.reduce((t, r) => t + r.gross, 0),
+    totalPay: irp5s.reduce((t, r) => t + r.gross + (r.other ?? 0) + (r.car ?? 0), 0),
     totalPaye: irp5s.reduce((t, r) => t + r.paye, 0),
     retirementFromWork: irp5s.reduce((t, r) => t + r.pension, 0),
     allowances: (["3701", "3702", "3703"] as const)
@@ -91,7 +95,9 @@ export function estimateLabel(estimate: number): string {
 export function packRows(p: EmployeeTaxPack): [string, string, string, number][] {
   const rows: [string, string, string, number][] = [];
   for (const r of p.irp5s) {
-    rows.push(["Income and tax", `Total pay, ${r.employer}`, "", r.gross]);
+    rows.push(["Income and tax", `Salary, ${r.employer}`, "3601", r.gross]);
+    if ((r.other ?? 0) > 0) rows.push(["Income and tax", `Bonus, commission and benefits, ${r.employer}`, "", r.other!]);
+    if ((r.car ?? 0) > 0) rows.push(["Income and tax", `Company car benefit, ${r.employer}`, "3802", r.car!]);
     rows.push(["Income and tax", `Tax taken off (PAYE), ${r.employer}`, "4102", r.paye]);
     if (r.pension > 0) rows.push(["Income and tax", `Pension or provident fund, ${r.employer}`, "4001", r.pension]);
   }
@@ -173,6 +179,9 @@ export function employeeTaxPackHTML(
        ${p.travel.capped && p.travel.cap != null ? `Capped at your taxable travel allowance of ${esc(rands(p.travel.cap))}.` : ""}
        ${p.travel.isEstimate ? "Estimate: your last odometer reading is from before the tax year ended." : ""}</p>`
     : "";
+  const carNote = p.irp5s.some((r) => (r.car ?? 0) > 0)
+    ? `<p class="note">Company car: if you kept a logbook of work trips, SARS can lower the car benefit. Add the logbook figures on eFiling.</p>`
+    : "";
   const sideNote = p.sideIncome
     ? `<p class="note">Side income is not taxed through PAYE, so SARS usually treats you as a provisional taxpayer.</p>`
     : "";
@@ -203,6 +212,7 @@ export function employeeTaxPackHTML(
   }
   ${tables}
   ${travelNote}
+  ${carNote}
   ${sideNote}
   <footer>Your IRP5 figures are filled in on your ITR12 by SARS; check they match. Keep your logbook and proof of costs for five years. Made with MyExpense on ${esc(generatedOn)}.</footer>
 </body></html>`;

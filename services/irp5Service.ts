@@ -18,6 +18,10 @@ export interface IRP5Row {
   pension: number;
   travel_allowance_code: "3701" | "3702" | "3703" | null;
   travel_allowance: number;
+  /** Bonus, commission, other allowances and benefits (Phase 2). */
+  other_taxable?: number;
+  /** Company car benefit, code 3802 (Phase 2). */
+  car_benefit?: number;
   income_id: string | null;
   created_at: string;
 }
@@ -34,6 +38,8 @@ function clean(r: any): IRP5Row {
     uif: num(r.uif),
     pension: num(r.pension),
     travel_allowance: num(r.travel_allowance),
+    other_taxable: num(r.other_taxable),
+    car_benefit: num(r.car_benefit),
   };
 }
 

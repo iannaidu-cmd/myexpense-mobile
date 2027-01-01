@@ -94,3 +94,18 @@ describe("employee tax pack", () => {
     expect(html).not.toContain("A<b>&Co");
   });
 });
+
+describe("other pay on an IRP5 (SARS coverage)", () => {
+  it("counts bonus, benefits and the company car in total pay and lists them", () => {
+    const { packTotals, packRows } = require("@/lib/employeeTaxPack");
+    const irp5s = [{ employer: "Acme", gross: 300_000, paye: 40_000, pension: 0, allowanceCode: null, allowance: 0, other: 25_000, car: 12_000 }];
+    expect(packTotals(irp5s).totalPay).toBe(337_000);
+    const rows = packRows({
+      taxYear: "2026/27", name: null, taxNumber: null, irp5s, totalPay: 337_000, totalPaye: 40_000, allowances: [],
+      travel: null, deductions: { retirementFromWork: 0, ownRA: 0, medicalCredit: 0, homeOffice: 0, donations: 0, foreignExempt: 0 },
+      sideIncome: null, estimate: null,
+    });
+    expect(rows.find((r: any[]) => r[1].startsWith("Bonus"))?.[3]).toBe(25_000);
+    expect(rows.find((r: any[]) => r[2] === "3802")?.[3]).toBe(12_000);
+  });
+});
