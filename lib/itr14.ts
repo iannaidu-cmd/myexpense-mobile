@@ -31,6 +31,7 @@ import { inCompanyYear, type CompanyYear } from "@/lib/companyYear";
 import { loanBalanceLines, type LoanBalanceLine, type LoanEntry, type OwnerLoan } from "@/lib/ownerLoans";
 import { MICRO_ASSET_LIMIT, SMALL_ASSET_LIMIT, assetTestForm, balanceSheetFor, type BalanceSheet, type SavedBalanceSheet } from "@/lib/balanceSheet";
 import { incomeExVat } from "@/lib/vat";
+import { companyCapitalGainsNote, disposalKindShort, type CapitalGainYear } from "@/lib/capitalGains";
 
 export const ITR14_GUIDE_SOURCE = "SARS guide IT-GEN-04-G01, revision 20";
 export const ITR14_GUIDE_CHECKED = "30 Dec 2026";
@@ -246,6 +247,8 @@ export interface Itr14Worksheet {
   balanceSection: Itr14Section | null;
   /** Why this form: the sales test, and the asset test when balances are typed. */
   formNote: string;
+  /** Things the company sold this year (80% of the net gain is taxed), or null. */
+  capitalGains: Itr14Section | null;
   yearOfAssessment: number;
   yearEndIso: string;
   particulars: Itr14Line[];
@@ -266,6 +269,8 @@ export interface Itr14Worksheet {
     taxableBeforeLoss: number;
     assetCost: number;
     assetCount: number;
+    /** 80% of the net gain on things sold (0 when none). */
+    capitalGain: number;
   };
   estimate: { tax: number; basis: string; taxableIncome: number };
 }
@@ -288,6 +293,7 @@ export function buildItr14(
   assetRows: Itr14Asset[],
   ownerLoans?: { loans: OwnerLoan[]; entries: Record<string, LoanEntry[]> },
   savedBalance?: SavedBalanceSheet | null,
+  gains?: CapitalGainYear | null,
 ): Itr14Worksheet {
   const vat = !!company.vat_number;
   const inc = incomeRows.filter((i) => inCompanyYear(i.date, year));
@@ -512,7 +518,27 @@ export function buildItr14(
       missing.push({ kind: "no_slip", id: e.id, title: e.vendor || e.category, sub: `${e.category} · no slip yet` });
   }
 
-  const est = companyTaxFor({ income: grossIncome, deductions: expenses }, company, assetNet, year.endIso);
+  const est = companyTaxFor(
+    { income: grossIncome, deductions: expenses, capitalGain: gains?.taxableCapitalGain ?? 0 },
+    company,
+    assetNet,
+    year.endIso,
+  );
+  const gainsSection: Itr14Section | null = gains && (gains.rows.length || gains.lossBroughtForward > 0)
+    ? {
+        title: "Capital Gains / Losses (R)",
+        note: companyCapitalGainsNote(gains, (n) => `R ${rands(n).toLocaleString("en-ZA")}`),
+        lines: [
+          ...gains.rows.map((r) => ({
+            label: `${r.disposal.description} (${disposalKindShort(r.disposal.kind)}, sold ${r.disposal.sold_on}): proceeds ${rands(r.disposal.proceeds).toLocaleString("en-ZA")}, base cost ${rands(r.disposal.base_cost + r.disposal.selling_costs).toLocaleString("en-ZA")}`,
+            value: R(r.gain),
+          })),
+          ...(gains.lossBroughtForward > 0 ? [{ label: "Assessed capital loss from earlier years", value: R(gains.lossBroughtForward) }] : []),
+          { label: "Taxable capital gain (80% of the net gain)", value: R(gains.taxableCapitalGain), total: true },
+          ...(gains.lossCarriedForward > 0 ? [{ label: "Assessed capital loss carried forward", value: R(gains.lossCarriedForward) }] : []),
+        ],
+      }
+    : null;
 
   return {
     form,
@@ -520,6 +546,7 @@ export function buildItr14(
     balance,
     balanceSection: balance ? balanceSection(balance) : null,
     formNote,
+    capitalGains: gainsSection,
     yearOfAssessment: year.endYear,
     yearEndIso: year.endIso,
     particulars,
@@ -544,6 +571,7 @@ export function buildItr14(
       taxableBeforeLoss: rands(taxableBeforeLoss),
       assetCost: rands(assetCost),
       assetCount,
+      capitalGain: rands(gains?.taxableCapitalGain ?? 0),
     },
     estimate: { tax: rands(est.tax), basis: est.basis, taxableIncome: rands(est.taxableIncome) },
   };
@@ -591,6 +619,7 @@ export function itr14Csv(w: Itr14Worksheet, generatedOn: string): string {
   else for (const l of w.balanceSheet) rows.push([`Balance Sheet: ${l.side === "asset" ? "assets" : "liabilities"}`, l.label, String(l.rands)]);
   for (const s of w.incomeStatement) add(s.title, s.lines);
   add(w.taxComputation.title, w.taxComputation.lines);
+  if (w.capitalGains) add(w.capitalGains.title, w.capitalGains.lines);
   for (const a of w.assets) rows.push(["Schedule: assets behind the allowances", `${a.name} (${a.inUseOn}, ${a.rule}, cost ${rands(a.cost)})`, String(rands(a.thisYear))]);
   for (const o of w.otherExpenses) rows.push(["Schedule: other expenses", o.label, String(o.amount)]);
   rows.push(["Not on the ITR14: MyExpense estimate", w.estimate.basis, String(w.estimate.tax)]);
@@ -671,6 +700,7 @@ ${foot(1)}
 ${head(intro)}
 ${section(w.incomeStatement[1])}
 ${section(w.taxComputation)}
+${w.capitalGains ? section(w.capitalGains) : ""}
 ${foot(2)}
 </div>
 <div>

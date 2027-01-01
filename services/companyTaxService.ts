@@ -16,6 +16,7 @@ import type { Company } from "@/services/companyService";
 import { expenseService } from "@/services/expenseService";
 import { incomeService } from "@/services/incomeService";
 import { payrollService } from "@/services/payrollService";
+import { capitalGainService } from "@/services/capitalGainService";
 
 export interface ProvisionalPayment {
   id: string;
@@ -53,13 +54,15 @@ const num = <T extends object>(row: T, keys: (keyof T)[]): T => {
 export const companyTaxService = {
   /** Income and expense totals for the company's financial year. */
   yearTotals: async (userId: string, company: Company, year: CompanyYear): Promise<CompanyYearTotals> => {
-    const [income, expenses, payroll] = await Promise.all([
+    const [income, expenses, payroll, gains] = await Promise.all([
       incomeService.getIncome(userId),
       expenseService.getAllExpenses(userId),
       payrollService.months(company.id),
+      capitalGainService.companyYearFigures(userId, company, year.label).catch(() => null),
     ]);
     // Saved payroll months stand in for salary and UIF/SDL expenses (lib/companyFigures.ts).
-    return companyYearTotals(income, withPayroll(expenses, payroll), year, !!company.vat_number);
+    const totals = companyYearTotals(income, withPayroll(expenses, payroll), year, !!company.vat_number);
+    return gains ? { ...totals, capitalGain: gains.taxableCapitalGain } : totals;
   },
 
   provisionalPayments: async (companyId: string, endYear: number): Promise<ProvisionalPayment[]> => {

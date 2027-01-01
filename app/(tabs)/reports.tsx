@@ -171,7 +171,7 @@ function CompanyReports({ company }: { company: Company }) {
   const { user } = useAuthStore();
   const { activeTaxYear } = useExpenseStore();
   const [months, setMonths] = useState<MonthRow[]>([]);
-  const [fig, setFig] = useState<{ income: number; deductions: number; receipts: number; allowances: number } | null>(null);
+  const [fig, setFig] = useState<{ income: number; deductions: number; receipts: number; allowances: number; capitalGain?: number } | null>(null);
   const [vat, setVat] = useState<{ label: string; owed: number; due: Date } | null>(null);
   // The EMP201 due next (C16): its total once the month's payroll is saved.
   const [payroll, setPayroll] = useState<{ month: string; total: number | null; paid: boolean; due: Date; any: boolean } | null>(null);
@@ -212,7 +212,7 @@ function CompanyReports({ company }: { company: Company }) {
         due: emp201Due(ym),
         any: pm.length > 0,
       });
-      setFig({ income: t.income, deductions: t.deductions, receipts: t.receipts, allowances });
+      setFig({ income: t.income, deductions: t.deductions, receipts: t.receipts, allowances, capitalGain: t.capitalGain });
       // Income without VAT; a VAT vendor's expenses without the VAT it claims back.
       setMonths(last12Months((m) => ({
         income: allIncome.filter((i) => i.date.startsWith(m)).reduce((s, i) => s + incomeExVat(i), 0),

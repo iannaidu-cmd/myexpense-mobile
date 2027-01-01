@@ -22,6 +22,7 @@ import {
   type Itr14Worksheet,
 } from "@/lib/itr14";
 import { safeBack } from "@/lib/navigation";
+import { isEnabled } from "@/lib/featureFlags";
 import { TT03_HOW, TT03_ITR14_NOTE, TT03_TITLE } from "@/lib/sarsDates";
 import { loadItr14, shareItr14CSV, shareItr14PDF } from "@/services/itr14Service";
 import { useAuthStore } from "@/stores/authStore";
@@ -235,6 +236,19 @@ export default function Itr14PackScreen() {
                     tone={w.balance.complete ? colour.statusGood : colour.statusDue}
                     last
                   />
+                </Card>
+              </>
+            )}
+
+            {isEnabled("phase2_breaks") && (
+              <>
+                <SectionHead title="Things the company sold" action={w.capitalGains ? "Open" : "Add"} onPress={() => router.push("/things-sold" as any)} />
+                <Card style={{ paddingVertical: 2 }}>
+                  {w.capitalGains ? (
+                    <Row label="Added to taxable income (80% of the profit)" value={rand(w.totals.capitalGain)} last />
+                  ) : (
+                    <Row label="Shares, property or business items sold at a profit" value="None added" last />
+                  )}
                 </Card>
               </>
             )}

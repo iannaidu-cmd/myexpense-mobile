@@ -2,13 +2,18 @@
 // each sale with its profit or loss, and shows how much is taxed: the year's
 // total, less the annual exclusion and last year's unused loss, then 40%.
 // Opens from Me (people, no company open) and the "Selling your home" tax
-// break. Rules in lib/capitalGains.ts. Behind phase2_breaks.
+// break. With a company open it is the company's sales instead: its own
+// financial year, no yearly tax-free amount, 80% taxed (opens from the
+// company tax pack). Rules in lib/capitalGains.ts. Behind phase2_breaks.
 import { Card, ListRow, PrimaryButton, Row, SecondaryButton, rand } from "@/components/EmployeeUi";
 import { MXHeader } from "@/components/MXHeader";
 import { SourceLine } from "@/components/CompanyUi";
-import { capitalGainYear, disposalGain, disposalTaxYear, DISPOSAL_KINDS, type Disposal } from "@/lib/capitalGains";
+import {
+  capitalGainYear, companyCapitalGainYear, companyDisposalYear, disposalGain, disposalTaxYear, DISPOSAL_KINDS, type Disposal,
+} from "@/lib/capitalGains";
+import { useActiveCompany } from "@/stores/companyStore";
 import { safeBack } from "@/lib/navigation";
-import { CGT_ANNUAL_EXCLUSION, CGT_INCLUSION_RATE_PERSON } from "@/lib/taxRules";
+import { CGT_ANNUAL_EXCLUSION, CGT_INCLUSION_RATE_COMPANY, CGT_INCLUSION_RATE_PERSON } from "@/lib/taxRules";
 import { capitalGainService } from "@/services/capitalGainService";
 import { useAuthStore } from "@/stores/authStore";
 import { useExpenseStore } from "@/stores/expenseStore";
@@ -19,39 +24,47 @@ import { ActivityIndicator, ScrollView, StatusBar, Text, View } from "react-nati
 import { SafeAreaView } from "react-native-safe-area-context";
 
 const kindTitle = (k: Disposal["kind"]) => DISPOSAL_KINDS.find((x) => x.value === k)?.title ?? "";
+// The company's own financial year; the year picker label is the year it ends in.
 const signed = (n: number) => (n < 0 ? `- ${rand(-n)}` : rand(n));
 
 export default function ThingsSoldScreen() {
   const router = useRouter();
   const { user } = useAuthStore();
   const taxYear = useExpenseStore((s) => s.activeTaxYear);
+  const company = useActiveCompany();
+  const companyId = company?.id ?? null;
   const [all, setAll] = useState<Disposal[] | null>(null);
   const [failed, setFailed] = useState(false);
 
   const load = useCallback(async () => {
     if (!user) return;
     try {
-      setAll(await capitalGainService.list(user.id));
+      setAll(await capitalGainService.list(user.id, companyId));
       setFailed(false);
     } catch {
       setFailed(true);
     }
-  }, [user]);
+  }, [user, companyId]);
   useFocusEffect(useCallback(() => { load(); }, [load]));
 
-  const thisYear = (all ?? []).filter((d) => disposalTaxYear(d) === taxYear);
-  const year = all ? capitalGainYear(all, taxYear) : null;
-  const pct = Math.round(CGT_INCLUSION_RATE_PERSON * 100);
+  const yearOf = (d: Disposal) => (company ? companyDisposalYear(company.year_end_month, d) : disposalTaxYear(d));
+  const thisYear = (all ?? []).filter((d) => yearOf(d) === taxYear);
+  const year = all
+    ? company ? companyCapitalGainYear(all, company.year_end_month, taxYear) : capitalGainYear(all, taxYear)
+    : null;
+  const pct = Math.round((company ? CGT_INCLUSION_RATE_COMPANY : CGT_INCLUSION_RATE_PERSON) * 100);
   // Earlier loss that came off this year's profit.
   const lossUsed = year ? Math.min(year.lossBroughtForward, Math.max(0, year.total - year.annualExclusionUsed)) : 0;
 
   return (
     <SafeAreaView edges={["top"]} style={{ flex: 1, backgroundColor: colour.background }}>
       <StatusBar barStyle="dark-content" />
-      <MXHeader title="Things you sold" subtitle={taxYear} showBack onBack={() => safeBack(router)} />
+      <MXHeader title={company ? "Things the company sold" : "Things you sold"} subtitle={company ? `${company.name} · ${taxYear}` : taxYear} showBack onBack={() => safeBack(router)} />
       <ScrollView contentContainerStyle={{ padding: space.lg, paddingBottom: space["5xl"] }}>
         <Text style={{ fontSize: 14, color: colour.textSub, lineHeight: 20, marginBottom: space.lg }}>
-          Add shares, crypto, property or business items you sold this tax year. If you made a profit, part of it is taxed. Leave out things you used yourself, like your car, furniture or clothes.
+          {company
+            ? "Add shares, property, equipment or goodwill the company sold in this financial year. If it made a profit, 80% of it is added to the company's taxable income. Stock it sells as part of trading is income, not this."
+            : "Add shares, crypto, property or business items you sold this tax year. If you made a profit, part of it is taxed. Leave out things you used yourself, like your car, furniture or clothes."}
         </Text>
 
         {all === null && !failed && <ActivityIndicator color={colour.primary} style={{ marginTop: space.xl }} />}
@@ -69,7 +82,7 @@ export default function ThingsSoldScreen() {
               <Row label="Tax-free part" sub={`The first ${rand(CGT_ANNUAL_EXCLUSION)} each year`} value={`- ${rand(year.annualExclusionUsed)}`} />
             )}
             {lossUsed > 0 && <Row label="Loss from earlier years" value={`- ${rand(lossUsed)}`} />}
-            <Row label={`Added to your taxed income (${pct}%)`} value={rand(year.taxableCapitalGain)} strong />
+            <Row label={company ? `Added to the company's taxable income (${pct}%)` : `Added to your taxed income (${pct}%)`} value={rand(year.taxableCapitalGain)} strong />
             {year.lossCarriedForward > 0 && (
               <Text style={{ fontSize: 13, color: colour.textSub, marginTop: 6, lineHeight: 18 }}>
                 {`${rand(year.lossCarriedForward)} of loss is left. It comes off next year's profit.`}
@@ -107,9 +120,9 @@ export default function ThingsSoldScreen() {
 
         {all && <PrimaryButton label="Add something you sold" onPress={() => router.push("/thing-sold" as any)} />}
 
-        <Text style={{ fontSize: 12.5, color: colour.textHint, marginTop: space.lg, lineHeight: 18 }}>
+        {!company && <Text style={{ fontSize: 12.5, color: colour.textHint, marginTop: space.lg, lineHeight: 18 }}>
           If you buy and sell shares or crypto often to make money, SARS sees that as business income. Add it as income instead. Sales inside a tax-free savings account are not taxed.
-        </Text>
+        </Text>}
         <SourceLine source="SARS capital gains tax page" checked="1 Jan 2027" />
       </ScrollView>
     </SafeAreaView>

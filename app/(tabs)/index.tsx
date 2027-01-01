@@ -318,7 +318,7 @@ export default function HomeScreen() {
   const isCompany = isEmployer && !!company;
   const workspaceKey = isCompany ? company!.id : "personal";
   const [switcherOpen, setSwitcherOpen] = useState(false);
-  const [companyFig, setCompanyFig] = useState<{ deductions: number; vatOwed: number; allowances: number } | null>(null);
+  const [companyFig, setCompanyFig] = useState<{ deductions: number; vatOwed: number; allowances: number; capitalGain?: number } | null>(null);
   const palette = heroPaletteFor(isCompany ? "employer" : side === "employer" ? "self_employed" : side);
   const irp5Entries = useIRP5Store((s) => s.entries);
   const loadIRP5 = useIRP5Store((s) => s.load);
@@ -498,7 +498,7 @@ export default function HomeScreen() {
         ]);
         setTotalIncome(t.income);
         setTotalExpenses(t.expenses);
-        setCompanyFig({ deductions: t.deductions, vatOwed: t.outputVat - t.inputVat, allowances });
+        setCompanyFig({ deductions: t.deductions, vatOwed: t.outputVat - t.inputVat, allowances, capitalGain: t.capitalGain });
       } else {
         setCompanyFig(null);
       }
@@ -708,7 +708,7 @@ export default function HomeScreen() {
   const sbc = isCompany ? sbcResult(company!, totalIncome) : null;
   const companyCt = isCompany && companyFig
     ? companyTaxFor(
-        { income: totalIncome, deductions: companyFig.deductions },
+        { income: totalIncome, deductions: companyFig.deductions, capitalGain: companyFig.capitalGain },
         company!,
         companyFig.allowances,
         companyYearForLabel(company!.year_end_month, activeTaxYear).endIso,

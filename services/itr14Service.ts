@@ -15,6 +15,7 @@ import { payrollService } from "@/services/payrollService";
 import { withPayroll } from "@/lib/companyFigures";
 import { isEnabled } from "@/lib/featureFlags";
 import { ownerLoanService } from "@/services/ownerLoanService";
+import { capitalGainService } from "@/services/capitalGainService";
 import type { SavedBalanceSheet } from "@/lib/balanceSheet";
 import { supabase } from "@/lib/supabase";
 import { colour } from "@/tokens";
@@ -32,10 +33,12 @@ export async function loadItr14(userId: string, company: Company, year: CompanyY
     loansOn ? ownerLoanService.entries(company.id) : Promise.resolve({}),
     balanceSheetService.get(company.id, year.endIso).catch(() => null),
   ]);
+  // Things the company sold (80% of the net gain is taxed); null without the flag.
+  const gains = await capitalGainService.companyYearFigures(userId, company, year.label).catch(() => null);
   // Saved payroll months stand in for salary and UIF/SDL expenses (lib/companyFigures.ts).
   // Owners' loans (extra 3) fill the loan fields of the balance sheet.
   // The year-end balances the owner typed fill the rest of the balance sheet.
-  return buildItr14(company, year, income, withPayroll(expenses, payroll), assets, { loans, entries }, balance);
+  return buildItr14(company, year, income, withPayroll(expenses, payroll), assets, { loans, entries }, balance, gains);
 }
 
 // ── Year-end balances (ITR14 balance sheet, lib/balanceSheet.ts) ─────────────

@@ -43,6 +43,9 @@ export interface CompanyYearTotals {
   receipts: number;
   incomeCount: number;
   expenseCount: number;
+  /** 80% of the year's net capital gain on things the company sold
+   *  (lib/capitalGains.ts). Omitted = 0. */
+  capitalGain?: number;
 }
 
 /** Deductible part of one company expense. */
@@ -159,14 +162,17 @@ export interface CompanyTaxResult {
 
 /** The company tax estimate for the year. */
 export function companyTaxFor(
-  totals: Pick<CompanyYearTotals, "income" | "deductions">,
+  totals: Pick<CompanyYearTotals, "income" | "deductions" | "capitalGain">,
   company: SbcAnswers & { assessed_loss?: number | null; turnover_tax_registered?: boolean | null },
   allowances: number,
   /** The company year’s last day, "YYYY-MM-DD": picks the tax table. */
   yearEndIso: string,
 ): CompanyTaxResult {
   const sbc = sbcResult(company, totals.income);
-  const taxableIncome = Math.max(totals.income - totals.deductions - allowances - (company.assessed_loss ?? 0), 0);
+  // A taxable capital gain is part of taxable income, so last year's loss
+  // can come off it too. 0 for a company that sold nothing.
+  const gain = Math.max(0, totals.capitalGain ?? 0);
+  const taxableIncome = Math.max(totals.income - totals.deductions - allowances + gain - (company.assessed_loss ?? 0), 0);
   if (company.turnover_tax_registered) {
     const tt = turnoverTaxEstimate(totals.income);
     if (tt != null)

@@ -337,6 +337,10 @@ export const CGT_ANNUAL_EXCLUSION = 50_000;
 /** Share of a person's net capital gain added to taxable income (40%;
  *  companies 80%). SARS capital gains tax page, checked 1 Jan 2027. */
 export const CGT_INCLUSION_RATE_PERSON = 0.4;
+/** Share of a company's net capital gain added to its taxable income (80%).
+ *  No annual exclusion for a company. SARS capital gains tax page, checked
+ *  1 Jan 2027. */
+export const CGT_INCLUSION_RATE_COMPANY = 0.8;
 
 /** Donations tax: what a person may give away each year without it, and the
  *  rates above that (20%, and 25% on the part above R30 million). */

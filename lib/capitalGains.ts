@@ -18,8 +18,10 @@
 // end of February). Years are worked out in order from the first sale, so a
 // loss carries forward without being typed in.
 // ─────────────────────────────────────────────────────────────────────────────
+import { companyYearFor } from "@/lib/companyYear";
 import {
   CGT_ANNUAL_EXCLUSION,
+  CGT_INCLUSION_RATE_COMPANY,
   CGT_INCLUSION_RATE_PERSON,
   CGT_PRIMARY_RESIDENCE_EXCLUSION,
   taxYearForDate,
@@ -79,24 +81,43 @@ const round2 = (n: number) => Math.round(n * 100) / 100;
 const startYearOf = (taxYear: string) => parseInt(taxYear.split("/")[0], 10);
 const label = (start: number) => `${start}/${String(start + 1).slice(-2)}`;
 
+/** The kinds a company can sell: no main home, and "the business" wording. */
+export const COMPANY_DISPOSAL_KINDS: { value: DisposalKind; title: string; sub: string }[] = DISPOSAL_KINDS
+  .filter((k) => k.value !== "main_home")
+  .map((k) => (k.value === "business_asset"
+    ? { ...k, title: "Something the business used", sub: "Equipment, a vehicle, a building or goodwill" }
+    : k.value === "property"
+      ? { ...k, sub: "Land, a building or a rental property" }
+      : k));
+
 export const disposalTaxYear = (d: Pick<Disposal, "sold_on">) => taxYearForDate(d.sold_on);
 
 export function disposalGain(d: Disposal): number {
   return round2(Number(d.proceeds) - Number(d.base_cost) - Number(d.selling_costs ?? 0));
 }
 
+/** Person: R50 000 a year left out, 40% taxed, main home exclusion.
+ *  Company: no exclusions, 80% taxed (it has no main home). */
+export interface GainRules {
+  annualExclusion: number;
+  rate: number;
+  mainHome: boolean;
+}
+export const PERSON_GAIN_RULES: GainRules = { annualExclusion: CGT_ANNUAL_EXCLUSION, rate: CGT_INCLUSION_RATE_PERSON, mainHome: true };
+export const COMPANY_GAIN_RULES: GainRules = { annualExclusion: 0, rate: CGT_INCLUSION_RATE_COMPANY, mainHome: false };
+
 /** The gain or loss after the main home exclusion. */
-export function countedGain(d: Disposal): number {
+export function countedGain(d: Disposal, rules: GainRules = PERSON_GAIN_RULES): number {
   const gain = disposalGain(d);
-  if (d.kind !== "main_home") return gain;
+  if (d.kind !== "main_home" || !rules.mainHome) return gain;
   if (gain > 0) return Math.max(0, gain - CGT_PRIMARY_RESIDENCE_EXCLUSION);
   return Math.min(0, gain + CGT_PRIMARY_RESIDENCE_EXCLUSION);
 }
 
-function oneYear(taxYear: string, sold: Disposal[], lossBroughtForward: number): CapitalGainYear {
-  const rows = sold.map((d) => ({ disposal: d, gain: disposalGain(d), counted: countedGain(d) }));
+function oneYear(taxYear: string, sold: Disposal[], lossBroughtForward: number, rules: GainRules): CapitalGainYear {
+  const rows = sold.map((d) => ({ disposal: d, gain: disposalGain(d), counted: countedGain(d, rules) }));
   const total = round2(rows.reduce((s, r) => s + r.counted, 0));
-  const annualExclusionUsed = rows.length ? Math.min(Math.abs(total), CGT_ANNUAL_EXCLUSION) : 0;
+  const annualExclusionUsed = rows.length ? Math.min(Math.abs(total), rules.annualExclusion) : 0;
   const aggregate = total > 0 ? total - annualExclusionUsed : total + annualExclusionUsed;
   const afterLoss = round2(aggregate - lossBroughtForward);
   const netGain = Math.max(0, afterLoss);
@@ -111,7 +132,7 @@ function oneYear(taxYear: string, sold: Disposal[], lossBroughtForward: number):
     annualExclusionUsed,
     lossBroughtForward,
     netGain,
-    taxableCapitalGain: round2(netGain * CGT_INCLUSION_RATE_PERSON),
+    taxableCapitalGain: round2(netGain * rules.rate),
     lossCarriedForward: Math.max(0, -afterLoss),
     local: sum(sold.filter((d) => d.kind !== "crypto")),
     crypto: sum(sold.filter((d) => d.kind === "crypto")),
@@ -119,19 +140,24 @@ function oneYear(taxYear: string, sold: Disposal[], lossBroughtForward: number):
 }
 
 /** The year's figures, with loss carried forward from every earlier year. */
-export function capitalGainYear(all: Disposal[], taxYear: string): CapitalGainYear {
+export function capitalGainYear(
+  all: Disposal[],
+  taxYear: string,
+  yearOf: (d: Disposal) => string = disposalTaxYear,
+  rules: GainRules = PERSON_GAIN_RULES,
+): CapitalGainYear {
   const target = startYearOf(taxYear);
   const byYear = new Map<number, Disposal[]>();
   for (const d of all) {
-    const y = startYearOf(disposalTaxYear(d));
+    const y = startYearOf(yearOf(d));
     if (y > target) continue;
     byYear.set(y, [...(byYear.get(y) ?? []), d]);
   }
   const first = Math.min(target, ...byYear.keys());
   let carried = 0;
-  let year = oneYear(label(first), byYear.get(first) ?? [], 0);
+  let year = oneYear(label(first), byYear.get(first) ?? [], 0, rules);
   for (let y = first; y <= target; y++) {
-    year = oneYear(label(y), byYear.get(y) ?? [], carried);
+    year = oneYear(label(y), byYear.get(y) ?? [], carried, rules);
     carried = year.lossCarriedForward;
   }
   return year;
@@ -160,6 +186,25 @@ const KIND_SHORT: Record<DisposalKind, string> = {
   business_asset: "Business item", other: "Other",
 };
 export const disposalKindShort = (k: DisposalKind) => KIND_SHORT[k];
+
+/** The company year label ("2026/27" = the year ending in 2027) a sale falls in. */
+export function companyDisposalYear(yearEndMonth: number, d: Pick<Disposal, "sold_on">): string {
+  const [y, m, day] = d.sold_on.slice(0, 10).split("-").map(Number);
+  return companyYearFor(yearEndMonth, new Date(y, m - 1, day)).label;
+}
+
+/** A company's figures for its financial year (label as the year picker). */
+export function companyCapitalGainYear(all: Disposal[], yearEndMonth: number, yearLabel: string): CapitalGainYear {
+  return capitalGainYear(all, yearLabel, (d) => companyDisposalYear(yearEndMonth, d), COMPANY_GAIN_RULES);
+}
+
+/** The ITR14 pack note for a company's sales, in plain words. */
+export function companyCapitalGainsNote(y: CapitalGainYear, rands: (n: number) => string): string {
+  const pct = Math.round(CGT_INCLUSION_RATE_COMPANY * 100);
+  const loss = y.lossBroughtForward > 0 ? ` The company's unused loss from earlier years (${rands(y.lossBroughtForward)}) comes off first.` : "";
+  const carried = y.lossCarriedForward > 0 ? ` ${rands(y.lossCarriedForward)} of loss carries on to next year.` : "";
+  return `Declare each sale in the capital gains part of the ITR14 (proceeds and base cost, with the costs of selling in the base cost). A company gets no yearly tax-free amount: ${pct}% of the net profit is added to taxable income, ${rands(y.taxableCapitalGain)} by our sums.${loss}${carried}`;
+}
 
 /** The ITR12 pack note for the capital gains part, in plain words. */
 export function capitalGainsNote(y: CapitalGainYear, rands: (n: number) => string): string {

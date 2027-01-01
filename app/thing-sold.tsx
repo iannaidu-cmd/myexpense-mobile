@@ -1,13 +1,14 @@
-// SARS coverage: add or change one thing a person sold (capital gains).
-// Opens from Things you sold; with ?id= it edits that sale. Rules in
-// lib/capitalGains.ts. Behind phase2_breaks.
+// SARS coverage: add or change one thing a person or the open company sold
+// (capital gains). Opens from Things you sold; with ?id= it edits that sale.
+// Rules in lib/capitalGains.ts. Behind phase2_breaks.
 import { TextField } from "@/components/CompanyUi";
 import { ConfirmModal } from "@/components/ConfirmModal";
 import { Card, NumberField, OptionRow, PrimaryButton, Row, SecondaryButton, rand } from "@/components/EmployeeUi";
 import { DateRow } from "@/components/DateRow";
 import { MXHeader } from "@/components/MXHeader";
 import { showNotice } from "@/components/NoticeHost";
-import { countedGain, disposalError, disposalGain, DISPOSAL_KINDS, type Disposal, type DisposalKind } from "@/lib/capitalGains";
+import { COMPANY_DISPOSAL_KINDS, countedGain, disposalError, disposalGain, DISPOSAL_KINDS, type Disposal, type DisposalKind } from "@/lib/capitalGains";
+import { useActiveCompany } from "@/stores/companyStore";
 import { localISODate } from "@/lib/dateInput";
 import { safeBack } from "@/lib/navigation";
 import { CGT_PRIMARY_RESIDENCE_EXCLUSION } from "@/lib/taxRules";
@@ -25,6 +26,8 @@ export default function ThingSoldScreen() {
   const router = useRouter();
   const { id } = useLocalSearchParams<{ id?: string }>();
   const { user } = useAuthStore();
+  const company = useActiveCompany();
+  const kinds = company ? COMPANY_DISPOSAL_KINDS : DISPOSAL_KINDS;
   const [loading, setLoading] = useState(!!id);
   const [kind, setKind] = useState<DisposalKind | null>(null);
   const [description, setDescription] = useState("");
@@ -101,8 +104,8 @@ export default function ThingSoldScreen() {
         <ActivityIndicator color={colour.primary} style={{ marginTop: space.xl }} />
       ) : (
         <ScrollView contentContainerStyle={{ padding: space.lg, paddingBottom: space["5xl"] }} keyboardShouldPersistTaps="handled">
-          <Text style={{ fontSize: 13.5, fontWeight: "600", color: colour.text, marginBottom: 8 }}>What did you sell?</Text>
-          {DISPOSAL_KINDS.map((k) => (
+          <Text style={{ fontSize: 13.5, fontWeight: "600", color: colour.text, marginBottom: 8 }}>{company ? "What did the company sell?" : "What did you sell?"}</Text>
+          {kinds.map((k) => (
             <OptionRow key={k.value} option={k} selected={kind === k.value} onPress={() => setKind(k.value)} />
           ))}
 
@@ -112,15 +115,17 @@ export default function ThingSoldScreen() {
               <DateRow label="Day you sold it" value={soldOn} onChange={setSoldOn} />
               <View style={{ height: space.md }} />
               <NumberField
-                label="What you sold it for"
+                label={company ? "What it sold for" : "What you sold it for"}
                 hint="The full price, before any fees came off."
                 value={proceeds}
                 onChange={(t) => setProceeds(money(t))}
                 prefix="R"
               />
               <NumberField
-                label="What it cost you"
-                hint={kind === "main_home" || kind === "property"
+                label={company ? "What it cost the company" : "What it cost you"}
+                hint={company && kind === "business_asset"
+                  ? "The full price the company paid for it. If it is on Things you own, mark it sold there too: that covers the wear and tear claimed before, and this adds only the profit above what it cost."
+                  : kind === "main_home" || kind === "property"
                   ? "What you paid, plus transfer costs and what you spent improving it. Not repairs or upkeep."
                   : "What you paid for it, plus the fees to buy it. If you owned it before 1 October 2001, ask a tax practitioner for its value on that day."}
                 value={baseCost}
@@ -139,7 +144,7 @@ export default function ThingSoldScreen() {
               )}
               {preview && (
                 <Card>
-                  <Row label={disposalGain(preview) < 0 ? "Your loss" : "Your profit"} value={rand(Math.abs(disposalGain(preview)))} strong />
+                  <Row label={disposalGain(preview) < 0 ? (company ? "The company's loss" : "Your loss") : (company ? "The company's profit" : "Your profit")} value={rand(Math.abs(disposalGain(preview)))} strong />
                   {kind === "main_home" && (
                     <Text style={{ fontSize: 13, color: colour.textSub, marginTop: 6, lineHeight: 18 }}>
                       {`The first ${rand(CGT_PRIMARY_RESIDENCE_EXCLUSION)} of profit on your main home is not taxed, so ${rand(Math.abs(countedGain(preview)))} counts. If you used part of it for work or rented it out, speak to a registered tax practitioner.`}
@@ -157,7 +162,7 @@ export default function ThingSoldScreen() {
       <ConfirmModal
         visible={confirmDelete}
         title="Remove this sale?"
-        message="It comes off your capital gains for the year."
+        message={company ? "It comes off the company's capital gains for the year." : "It comes off your capital gains for the year."}
         confirmLabel="Remove"
         destructive
         onConfirm={remove}
