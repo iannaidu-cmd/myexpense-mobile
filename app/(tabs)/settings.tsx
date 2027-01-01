@@ -57,7 +57,7 @@ const BASE_SECTIONS: {
     title: "Tax guides",
     items: [
       { icon: "book.fill", label: "Deductibility guide", sub: "What qualifies as deductible", route: "/deductibility-guide" },
-      { icon: "crown.fill", label: "Government concessions", sub: "S12C · SBC · S10(1)(o) · TFSA", route: "/government-concessions" },
+      { icon: "crown.fill", label: "Government concessions", sub: "Small business, working abroad, tax-free savings", route: "/government-concessions" },
     ],
   },
   {

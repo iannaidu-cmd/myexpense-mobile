@@ -55,7 +55,7 @@ function getSteps(taxYearTip: string) {
       action: null,
       tip: "Your MyExpense export shows ITR12 line codes per category. Match them exactly.",
       description:
-        "Use the amounts from your MyExpense ITR12 export to complete Section 11 (Other Deductions). Enter each category against its ITR12 code.",
+        "Use the amounts from your MyExpense ITR12 export to complete the business expenses part of your return. Enter each amount against the field with the same name.",
     },
     {
       number: "5",

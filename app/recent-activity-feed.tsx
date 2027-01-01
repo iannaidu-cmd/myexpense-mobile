@@ -17,7 +17,9 @@ import {
   type ActivityKind,
 } from "@/lib/activityFeed";
 import { sarsDatesFor } from "@/lib/sarsDates";
+import { isEnabled } from "@/lib/featureFlags";
 import { activityService } from "@/services/activityService";
+import { profileService } from "@/services/profileService";
 import { useSideRole } from "@/stores/companyStore";
 import { useAuthStore } from "@/stores/authStore";
 import { colour, radius, space } from "@/tokens";
@@ -87,7 +89,11 @@ export default function RecentActivityFeedScreen() {
     if (!user) return;
     try {
       const at = new Date();
-      const dates = sarsDatesFor({ earningType: side, hasSideIncome });
+      // F3: a tax year on turnover tax shows the TT02 payments instead of IRP6.
+      const ttRegisteredOn = isEnabled("phase2_breaks")
+        ? ((await profileService.getProfile(user.id).catch(() => null))?.turnover_tax_registered_on ?? null)
+        : null;
+      const dates = sarsDatesFor({ earningType: side, hasSideIncome, turnoverTaxRegisteredOn: ttRegisteredOn });
       const [list, read] = await Promise.all([activityService.load(user.id, dates, at), activityService.readAt(user.id)]);
       setNow(at);
       setItems(list);

@@ -395,7 +395,7 @@ export default function GovernmentConcessionsScreen() {
         <Card
           icon="laptopcomputer"
           title="Write off big equipment faster"
-          subtitle="Section 12C"
+          subtitle="For factories and heavy machinery"
           appliesToMe={false}
         >
           <Text style={{ fontSize: 13, color: colour.text, lineHeight: 20 }}>
@@ -409,7 +409,7 @@ export default function GovernmentConcessionsScreen() {
         <Card
           icon="building.2.fill"
           title="Lower tax rates for small companies"
-          subtitle="Small Business Corporation (SBC)"
+          subtitle="For small Pty Ltd companies and CCs"
           appliesToMe={false}
         >
           <Text style={{ fontSize: 13, color: colour.text, lineHeight: 20 }}>
@@ -423,7 +423,7 @@ export default function GovernmentConcessionsScreen() {
         <Card
           icon="globe"
           title="Working abroad tax break"
-          subtitle="Section 10(1)(o)"
+          subtitle="For people employed by a foreign company"
           appliesToMe={false}
         >
           <Text style={{ fontSize: 13, color: colour.text, lineHeight: 20 }}>

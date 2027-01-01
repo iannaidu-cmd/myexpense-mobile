@@ -450,7 +450,11 @@ export default function HomeScreen() {
       // (C15). Reminders cover both, so switching workspace drops none.
       if (phase2) {
         const prefs = await getNotificationPrefs();
-        const own = prefs.sarsDeadlines ? sarsDatesFor({ earningType: side, hasSideIncome }) : [];
+        const own = prefs.sarsDeadlines ? sarsDatesFor({
+          earningType: side,
+          hasSideIncome,
+          turnoverTaxRegisteredOn: isEnabled("phase2_breaks") ? profile?.turnover_tax_registered_on : null,
+        }) : [];
         const co = prefs.sarsDeadlines && isCompany
           ? companySarsDatesFor(await companyDatesInput(company!).catch(() => companyDatesInputNow(company!)))
           : [];

@@ -495,7 +495,7 @@ export default function CategoryBreakdownScreen() {
                   Home office deduction
                 </Text>
                 <Text style={{ ...typography.micro, color: C.textSecondary, marginBottom: space.sm }}>
-                  SARS S11(a): (office m² ÷ total property m²) × home costs
+                  How it's worked out: (office m² ÷ whole home m²) × home costs
                 </Text>
                 {homeOfficeSetting && homeOfficeSetting.totalM2 > 0 ? (
                   <View style={{ backgroundColor: C.successBg, borderRadius: radius.sm, padding: space.sm }}>

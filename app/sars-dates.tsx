@@ -34,6 +34,7 @@ import {
   scheduleSARSDeadlineReminders,
   scheduleSarsDateReminders,
 } from "@/services/notificationService";
+import { isEnabled } from "@/lib/featureFlags";
 import { profileService } from "@/services/profileService";
 import { useAuthStore } from "@/stores/authStore";
 import { yearEndLabel } from "@/lib/companyYear";
@@ -153,6 +154,8 @@ export default function SarsDatesScreen() {
   const role = effectiveEarningType(earningType);
   const side = useSideRole();
   const [fullName, setFullName] = useState("");
+  // F3: a tax year on turnover tax shows the TT02 payments instead of IRP6.
+  const [ttRegisteredOn, setTtRegisteredOn] = useState<string | null>(null);
   const [remind, setRemind] = useState(true);
 
   const router = useRouter();
@@ -175,11 +178,11 @@ export default function SarsDatesScreen() {
     () =>
       company
         ? companySarsDatesFor(coInput ?? companyDatesInputNow(company))
-        : sarsDatesFor({ earningType: side, hasSideIncome }),
-    [company, coInput, side, hasSideIncome],
+        : sarsDatesFor({ earningType: side, hasSideIncome, turnoverTaxRegisteredOn: ttRegisteredOn }),
+    [company, coInput, side, hasSideIncome, ttRegisteredOn],
   );
   const open = (d: SarsDate) => {
-    const route = company ? companyRoute(d.id) : null;
+    const route = company ? companyRoute(d.id) : d.id.startsWith("tt02-") ? "/turnover-tax-summary" : null;
     return route ? () => router.push(route as any) : undefined;
   };
 
@@ -188,7 +191,10 @@ export default function SarsDatesScreen() {
     if (user)
       profileService
         .getProfile(user.id)
-        .then((p) => setFullName(p?.full_name ?? ""))
+        .then((p) => {
+          setFullName(p?.full_name ?? "");
+          setTtRegisteredOn(isEnabled("phase2_breaks") ? (p?.turnover_tax_registered_on ?? null) : null);
+        })
         .catch(() => {});
   }, [user]);
 

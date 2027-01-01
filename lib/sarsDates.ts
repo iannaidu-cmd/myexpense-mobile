@@ -148,6 +148,9 @@ export type SarsDatesInput = {
   earningType: "self_employed" | "employee" | "employer";
   /** Employees with side income are provisional taxpayers too. */
   hasSideIncome?: boolean;
+  /** SARS's turnover tax registration date (profiles.turnover_tax_registered_on).
+   *  A tax year on turnover tax has the two TT02 payments instead of IRP6. */
+  turnoverTaxRegisteredOn?: string | null;
   today?: Date;
 };
 
@@ -158,9 +161,39 @@ export function isSeasonAnnounced(seasonYear: number): boolean {
   return !!FILING_SEASONS[seasonYear];
 }
 
-function provisionalDates(startYear: number): SarsDate[] {
+/** True when the tax year starting 1 March startYear is on turnover tax. */
+function onTurnoverTax(registeredOn: string | null | undefined, startYear: number): boolean {
+  if (!registeredOn) return false;
+  const end = lastDayOfFeb(startYear + 1);
+  const endIso = `${end.getFullYear()}-${String(end.getMonth() + 1).padStart(2, "0")}-${String(end.getDate()).padStart(2, "0")}`;
+  return registeredOn.slice(0, 10) <= endIso;
+}
+
+/** The two turnover tax payments (TT02): same days as the IRP6, no top-up.
+ *  SARS turnover tax guide TT-GEN-01-G01 (see lib/tt03.ts). */
+function turnoverPaymentDates(startYear: number): SarsDate[] {
   const ty = taxYearLabel(startYear);
-  const out: SarsDate[] = [
+  return [
+    {
+      id: `tt02-1-${startYear}`,
+      kind: "payment",
+      date: lastBusinessDayOnOrBefore(new Date(startYear, 7, 31)),
+      title: "1st turnover tax payment",
+      detail: `TT02 for the ${ty} tax year`,
+    },
+    {
+      id: `tt02-2-${startYear}`,
+      kind: "payment",
+      date: lastBusinessDayOnOrBefore(lastDayOfFeb(startYear + 1)),
+      title: "2nd turnover tax payment",
+      detail: `TT02 for the ${ty} tax year`,
+    },
+  ];
+}
+
+function provisionalDates(startYear: number, turnoverTax = false): SarsDate[] {
+  const ty = taxYearLabel(startYear);
+  const out: SarsDate[] = turnoverTax ? turnoverPaymentDates(startYear) : [
     {
       id: `irp6-1-${startYear}`,
       kind: "payment",
@@ -263,7 +296,7 @@ function employeeDates(startYear: number): SarsDate[] {
  * Upcoming SARS dates for one person over the next 12 months, soonest first.
  * Dates still to be confirmed come last.
  */
-export function sarsDatesFor({ earningType, hasSideIncome = false, today = new Date() }: SarsDatesInput): SarsDate[] {
+export function sarsDatesFor({ earningType, hasSideIncome = false, turnoverTaxRegisteredOn = null, today = new Date() }: SarsDatesInput): SarsDate[] {
   const from = midnight(today);
   const until = new Date(from.getFullYear() + 1, from.getMonth(), from.getDate());
   // Tax year running now starts 1 March.
@@ -273,7 +306,7 @@ export function sarsDatesFor({ earningType, hasSideIncome = false, today = new D
   const all: SarsDate[] = [];
   for (const y of [start - 1, start, start + 1]) {
     all.push(yearEnd(y));
-    if (provisional) all.push(...provisionalDates(y));
+    if (provisional) all.push(...provisionalDates(y, earningType === "self_employed" && onTurnoverTax(turnoverTaxRegisteredOn, y)));
     if (earningType === "employee") all.push(...employeeDates(y));
   }
 

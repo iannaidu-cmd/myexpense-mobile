@@ -126,7 +126,7 @@ export function CompanyTaxBreaks({ company }: { company: Company }) {
 
   return (
     <View style={[cardStyle, { paddingVertical: 2, paddingHorizontal: 16 }]}>
-      <Row icon="building.2.fill" title="Small company with lower tax rates" sub="Small business corporation (SBC)" status={sbcStatus} onPress={go("/sbc-check")} />
+      <Row icon="building.2.fill" title="Small company with lower tax rates" sub="Small business corporation" status={sbcStatus} onPress={go("/sbc-check")} />
       <Row icon="percent" title="Simple tax on sales" sub="Turnover tax" status={ttStatus} onPress={go("/turnover-tax-check")} />
       <Row icon="wrench.fill" title="Writing off equipment" sub="Assets and buildings" status={eqStatus} onPress={go("/concession-detail?kind=equipment")} />
       <Row
