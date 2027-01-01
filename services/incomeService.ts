@@ -27,6 +27,8 @@ export interface IncomeEntry {
   professional_service?: boolean | null;
   /** Phase 2 (extra 2): the rental property this rent is for. */
   rental_property_id?: string | null;
+  /** Tax taken off overseas, for dividends and interest from overseas. */
+  foreign_tax_paid?: number | null;
   created_at: string;
 }
 
@@ -42,6 +44,8 @@ export interface NewIncome {
   professional_service?: boolean | null;
   /** Only sent for rent (services/rentalService.ts). */
   rental_property_id?: string | null;
+  /** Only sent for income from overseas (phase2_breaks). */
+  foreign_tax_paid?: number | null;
 }
 
 export interface IncomeTotals {

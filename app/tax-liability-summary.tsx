@@ -209,6 +209,9 @@ export default function TaxLiabilitySummaryScreen() {
             {result.interestExempt > 0 && (
               <Row label="Less: Tax-free interest" value={`− ${fmt(result.interestExempt)}`} neg />
             )}
+            {(result.dividendsExempt ?? 0) > 0 && (
+              <Row label="Less: Tax-free dividends" value={`− ${fmt(result.dividendsExempt)}`} neg />
+            )}
             {(result.taxableCapitalGain ?? 0) > 0 && (
               <>
                 <Row label="Plus: Taxed part of things you sold" value={fmt(result.taxableCapitalGain)} />
@@ -256,6 +259,9 @@ export default function TaxLiabilitySummaryScreen() {
             )}
             {result.additionalMedicalCredit > 0 && (
               <Row label="Less: Extra medical costs discount" value={`− ${fmt(result.additionalMedicalCredit)}`} neg />
+            )}
+            {(result.foreignTaxCredit ?? 0) > 0 && (
+              <Row label="Less: Tax paid overseas" value={`− ${fmt(result.foreignTaxCredit)}`} neg />
             )}
             <View style={{ height: 1, backgroundColor: colour.borderLight, marginVertical: 8 }} />
             <Row label="Tax on your normal income" value={fmt(result.taxAfterCredits)} bold />

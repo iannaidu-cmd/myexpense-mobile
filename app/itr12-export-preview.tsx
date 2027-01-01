@@ -44,6 +44,7 @@ import { buildRental, RENTAL_SECTION_TITLE, type RentalSection } from "@/lib/ren
 import { rentalService } from "@/services/rentalService";
 import { capitalGainService } from "@/services/capitalGainService";
 import { capitalGainsNote, disposalKindShort, type CapitalGainYear } from "@/lib/capitalGains";
+import { investmentFigures, investmentNote, type InvestmentFigures } from "@/lib/investmentIncome";
 import { assetService } from "@/services/assetService";
 import { withoutLinked } from "@/lib/personalAssets";
 
@@ -81,6 +82,8 @@ export default function ITR12ExportPreviewScreen() {
   const [rental, setRental] = useState<RentalSection[]>([]);
   // SARS coverage: things sold this year (capital gains).
   const [gains, setGains] = useState<CapitalGainYear | null>(null);
+  // SARS coverage: dividends and income from overseas (phase2_breaks, people).
+  const [investment, setInvestment] = useState<InvestmentFigures | null>(null);
 
   const loadData = useCallback(async () => {
     if (!user) {
@@ -126,6 +129,7 @@ export default function ITR12ExportPreviewScreen() {
       setRental(properties ? buildRental(properties, incomeEntries, expenses) : []);
       const cg = await capitalGainService.yearFigures(user.id, taxYear).catch(() => null);
       setGains(cg && cg.rows.length ? cg : null);
+      setInvestment(isEnabled("phase2_breaks") && !getActiveCompanyId() ? investmentFigures(incomeEntries) : null);
       setTaxLiability(liabilityEstimate);
     } catch (e) {
       console.error("ITR12Preview load error:", e);
@@ -198,6 +202,9 @@ export default function ITR12ExportPreviewScreen() {
               ...gains.rows.map((r) => `${`${r.disposal.description} (${disposalKindShort(r.disposal.kind)})`.padEnd(30)} ${r.gain < 0 ? "-" : ""}${fmt(Math.abs(r.gain))}`),
               `${"Taxed part".padEnd(30)} ${fmt(gains.taxableCapitalGain)}`,
             ]
+          : []),
+        ...(investment && investmentNote(investment, fmt)
+          ? ["", "Dividends and income from overseas", investmentNote(investment, fmt) as string]
           : []),
         ...(medical.length
           ? ["", "Medical section", ...medical.map((m) => `${`${m.label} (${m.code})`.padEnd(30)} ${fmt(m.amount)}`)]
@@ -625,6 +632,34 @@ export default function ITR12ExportPreviewScreen() {
                   <Text style={{ fontSize: 12, fontWeight: "700", color: colour.primary }}>{fmt(gains.taxableCapitalGain)}</Text>
                 </View>
                 <Text style={{ ...typography.bodyXS, color: colour.textSub, marginTop: 4 }}>{capitalGainsNote(gains, fmt)}</Text>
+              </View>
+            )}
+            {investment && investmentNote(investment, fmt) && (
+              <View
+                style={{
+                  marginHorizontal: space.md,
+                  backgroundColor: colour.white,
+                  borderRadius: radius.md,
+                  borderWidth: 1,
+                  borderColor: colour.borderLight,
+                  padding: space.md,
+                  marginBottom: space.md,
+                }}
+              >
+                <Text style={{ fontSize: 13, fontWeight: "700", color: colour.text, marginBottom: 2 }}>Dividends and income from overseas</Text>
+                {[
+                  { label: "Dividends from South African shares (tax-free)", value: investment.localDividends },
+                  { label: "Dividends from overseas shares", value: investment.foreignDividends },
+                  { label: "Part SARS leaves out", value: investment.foreignDividends > 0 ? investment.foreignDividendsExempt : 0 },
+                  { label: "Interest from overseas", value: investment.foreignInterest },
+                  { label: "Tax taken off overseas", value: investment.foreignTaxPaid },
+                ].filter((r) => r.value > 0).map((r) => (
+                  <View key={r.label} style={{ flexDirection: "row", justifyContent: "space-between", paddingVertical: 6 }}>
+                    <Text style={{ fontSize: 12, color: colour.text, flex: 1 }}>{r.label}</Text>
+                    <Text style={{ fontSize: 12, fontWeight: "700", color: colour.primary }}>{fmt(r.value)}</Text>
+                  </View>
+                ))}
+                <Text style={{ ...typography.bodyXS, color: colour.textSub, marginTop: 4 }}>{investmentNote(investment, fmt)}</Text>
               </View>
             )}
             {medical.length > 0 && (

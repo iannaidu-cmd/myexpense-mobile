@@ -36,6 +36,7 @@ import { getActiveCompanyId } from "@/lib/workspace";
 import { rentalService } from "@/services/rentalService";
 import { capitalGainService } from "@/services/capitalGainService";
 import { capitalGainsNote, disposalKindShort, type CapitalGainYear } from "@/lib/capitalGains";
+import { investmentFigures, investmentNote, type InvestmentFigures } from "@/lib/investmentIncome";
 import { assetService, type PersonalAssetFigures } from "@/services/assetService";
 import { withoutLinked } from "@/lib/personalAssets";
 import { expenseService, type HomeOfficeSetupClaim } from "@/services/expenseService";
@@ -147,6 +148,8 @@ interface BuildOpts {
   /** SARS coverage: things the person sold this year (capital gains). Given
    *  only with phase2_breaks on and no company open. */
   capitalGains?: CapitalGainYear | null;
+  /** SARS coverage: dividends and income from overseas; null without phase2_breaks. */
+  investment?: InvestmentFigures | null;
 }
 
 /** How Cost of Sales was worked out, under the field in the pack. */
@@ -324,6 +327,25 @@ export function buildITR12HTML(opts: BuildOpts): string {
       </tbody>
     </table>
     <div class="aside">${esc(capitalGainsNote(cg, (n) => "R " + Math.round(n).toLocaleString("en-ZA")))}</div>`
+    : "";
+
+  // ── Dividends and income from overseas (their own ITR12 sections) ──
+  const inv = opts.investment;
+  const invNote = inv ? investmentNote(inv, (n) => "R " + Math.round(n).toLocaleString("en-ZA")) : null;
+  const invHTML = inv && invNote
+    ? `
+    <div class="section-title">Dividends and income from overseas</div>
+    <table>
+      <thead><tr><th>Item</th><th class="num">Amount</th></tr></thead>
+      <tbody>
+        ${inv.localDividends > 0 ? row("Dividends from South African shares (tax-free)", fmtRands(inv.localDividends)) : ""}
+        ${inv.foreignDividends > 0 ? row("Dividends from overseas shares", fmtRands(inv.foreignDividends)) : ""}
+        ${inv.foreignDividends > 0 ? row("Part SARS leaves out", fmtRands(inv.foreignDividendsExempt)) : ""}
+        ${inv.foreignInterest > 0 ? row("Interest from overseas", fmtRands(inv.foreignInterest)) : ""}
+        ${inv.foreignTaxPaid > 0 ? row("Tax taken off overseas", fmtRands(inv.foreignTaxPaid)) : ""}
+      </tbody>
+    </table>
+    <div class="aside">${esc(invNote)}</div>`
     : "";
 
   // ── Retirement annuity (its own ITR12 section) ──
@@ -557,6 +579,7 @@ export function buildITR12HTML(opts: BuildOpts): string {
     ${profitHTML}
     ${rentalHTML}
     ${cgtHTML}
+    ${invHTML}
     ${raHTML}
     ${medicalHTML}
     ${estimateHTML}
@@ -637,6 +660,7 @@ export async function generateITR12PDF(opts: PDFExportOptions): Promise<void> {
     rentalProperties,
     personalAssets,
     capitalGains,
+    investment: isEnabled("phase2_breaks") && !getActiveCompanyId() ? investmentFigures(income) : null,
   });
 
   const { uri } = await Print.printToFileAsync({ html, base64: false });

@@ -2,6 +2,7 @@ import { isEnabled } from "@/lib/featureFlags";
 import { annualMedicalContributions, classifyIncome, medicalTotals } from "@/lib/itr12Summary";
 import { incomeExVat } from "@/lib/vat";
 import { rentalCostsTotal } from "@/lib/rental";
+import { investmentFigures } from "@/lib/investmentIncome";
 import { capitalGainService } from "@/services/capitalGainService";
 import { assetService } from "@/services/assetService";
 import { supabase } from "@/lib/supabase";
@@ -29,6 +30,11 @@ export interface RecalculateEstimateInputs extends NewTaxLiabilityEstimate {
   /** 40% of the year's net capital gain (things you sold). Calculation
    *  only, never saved. */
   taxableCapitalGain?: number;
+  /** Dividends and overseas income (lib/investmentIncome.ts). Calculation
+   *  only, never saved. */
+  exemptDividends?: number;
+  foreignTaxableIncome?: number;
+  foreignTaxPaid?: number;
 }
 
 /** "2026/27" → "2025/26". */
@@ -58,6 +64,12 @@ export interface Phase2Business {
   assetRecoupments?: number;
   /** Things you sold: 40% of the year's net capital gain. */
   taxableCapitalGain?: number;
+  /** Tax-free dividends (South African, and 25/45 of overseas ones). */
+  exemptDividends?: number;
+  /** Overseas income SA taxes. */
+  foreignTaxableIncome?: number;
+  /** Tax paid overseas that can count towards the credit. */
+  foreignTaxPaid?: number;
 }
 
 const INTEREST_SOURCE = /Interest Received/i;
@@ -102,7 +114,11 @@ export async function phase2Business(
   const otherSection = sum(income.filter((i) => classifyIncome(i) === "otherSection"));
   const interest = sum(income.filter((i) => INTEREST_SOURCE.test(`${i.source ?? ""} ${i.category ?? ""}`)));
   const rentalCosts = rentalCostsTotal(expenses);
+  const inv = investmentFigures(income);
   return {
+    exemptDividends: inv.exemptDividends,
+    foreignTaxableIncome: inv.foreignTaxable,
+    foreignTaxPaid: inv.foreignTaxCountable,
     opening, closing, stockChange: closing - opening, remuneration, interest, otherSection, rentalCosts,
     assetRecoupments: assets?.recoupments ?? 0,
     taxableCapitalGain: gains?.taxableCapitalGain ?? 0,
@@ -162,6 +178,9 @@ export const taxLiabilityService = {
       remuneration: inputs.remuneration,
       localInterest: inputs.localInterest,
       taxableCapitalGain: inputs.taxableCapitalGain,
+      exemptDividends: inputs.exemptDividends,
+      foreignTaxableIncome: inputs.foreignTaxableIncome,
+      foreignTaxPaid: inputs.foreignTaxPaid,
       taxAlreadyPaid: inputs.tax_already_paid,
       retirementSeveranceLumpSum: inputs.retirement_severance_lump_sum,
       priorRetirementSeveranceLumpSums: inputs.prior_retirement_severance_lump_sums,
@@ -269,6 +288,9 @@ export const taxLiabilityService = {
       remuneration: p2.remuneration,
       localInterest,
       taxableCapitalGain: p2.taxableCapitalGain,
+      exemptDividends: p2.exemptDividends,
+      foreignTaxableIncome: p2.foreignTaxableIncome,
+      foreignTaxPaid: p2.foreignTaxPaid,
       taxAlreadyPaid,
       retirementSeveranceLumpSum: existing.retirement_severance_lump_sum,
       priorRetirementSeveranceLumpSums: existing.prior_retirement_severance_lump_sums,
@@ -296,6 +318,9 @@ export const taxLiabilityService = {
       remuneration: p2.remuneration,
       localInterest,
       taxableCapitalGain: p2.taxableCapitalGain,
+      exemptDividends: p2.exemptDividends,
+      foreignTaxableIncome: p2.foreignTaxableIncome,
+      foreignTaxPaid: p2.foreignTaxPaid,
       retirement_severance_lump_sum: existing.retirement_severance_lump_sum,
       prior_retirement_severance_lump_sums: existing.prior_retirement_severance_lump_sums,
       actual_lump_sum_tax: existing.actual_lump_sum_tax,

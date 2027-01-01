@@ -229,6 +229,10 @@ const VALID_INCOME_SOURCES = new Set([
   "Investment Income",
   "Income of Royalties",
   "Annuities",
+  // Phase 2 (phase2_breaks): lib/investmentIncome.ts INVESTMENT_SOURCES.
+  "Dividends from South African shares",
+  "Dividends from overseas shares",
+  "Interest from overseas",
 ]);
 
 export function validateIncomeSource(value: string): string | null {

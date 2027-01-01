@@ -14,6 +14,7 @@ import {
   DONATIONS_DEDUCTION_SHARE,
   interestExemption,
 } from "@/lib/taxRules";
+import { foreignTaxCredit } from "@/lib/investmentIncome";
 
 export interface TaxLiabilityInput {
   taxYear: string;
@@ -74,6 +75,14 @@ export interface TaxLiabilityInput {
   /** 40% of the net capital gain (lib/capitalGains.ts). Counts towards
    *  taxable income and the donations limit, not the retirement cap. */
   taxableCapitalGain?: number;
+  /** Dividends inside business or other income that are tax-free: South
+   *  African dividends and 25/45 of overseas ones (lib/investmentIncome.ts).
+   *  Come off income like tax-free interest. Omitted = 0. */
+  exemptDividends?: number;
+  /** Overseas income SA taxes, for the limit on the overseas tax credit. */
+  foreignTaxableIncome?: number;
+  /** Tax paid overseas that can count (s6quat). Omitted = 0. */
+  foreignTaxPaid?: number;
   /** PAYE withheld or provisional tax paid to date for this tax year — include
    * any tax already withheld on the lump sum below (e.g. via a SARS tax
    * directive), since taxAlreadyPaid is one combined "total tax paid" figure. */
@@ -125,6 +134,10 @@ export interface TaxLiabilityResult {
   retirementAnnuityCap: number;
   /** Tax-free part of South African interest (0 when none). */
   interestExempt: number;
+  /** Tax-free dividends taken off income (0 when none). */
+  dividendsExempt: number;
+  /** Tax paid overseas taken off the tax (0 when none). */
+  foreignTaxCredit: number;
   taxableCapitalGain: number;
   /** Part of last year's loss used this year (0 when none). */
   assessedLossUsed: number;
@@ -251,7 +264,11 @@ export function calculateTaxLiability(input: TaxLiabilityInput): TaxLiabilityRes
   // Tax-free interest isn't taxable income, so it comes off first. 0 for
   // everyone without interest.
   const interestExempt = interestExemption(input.localInterest ?? 0, ageAtTaxYearEnd(input.dateOfBirth, input.taxYear));
-  const incomeBeforeLoss = input.businessTaxableIncome + input.otherTaxableIncome - interestExempt;
+  const dividendsExempt = Math.min(
+    Math.max(0, input.exemptDividends ?? 0),
+    Math.max(0, input.businessTaxableIncome + input.otherTaxableIncome - interestExempt),
+  );
+  const incomeBeforeLoss = input.businessTaxableIncome + input.otherTaxableIncome - interestExempt - dividendsExempt;
   // A ring-fenced loss only comes off the business's own profit (s20A).
   // A taxable capital gain is taxable income too, so a loss can come off it.
   const taxableCapitalGain = Math.max(0, input.taxableCapitalGain ?? 0);
@@ -312,7 +329,14 @@ export function calculateTaxLiability(input: TaxLiabilityInput): TaxLiabilityRes
     olderOrDisabled: (age !== null && age >= 65) || !!input.hasDisability,
   });
   const medicalCreditApplied = medicalSchemeFeesCredit + additionalMedicalCredit;
-  const taxAfterCredits = Math.max(0, taxAfterRebates - medicalCreditApplied);
+  // Tax paid overseas (s6quat), capped at the SA tax on that income.
+  const foreignCredit = foreignTaxCredit({
+    countable: input.foreignTaxPaid ?? 0,
+    foreignTaxable: Math.max(0, input.foreignTaxableIncome ?? 0),
+    taxableIncome,
+    normalTax: taxAfterRebates,
+  });
+  const taxAfterCredits = Math.max(0, taxAfterRebates - medicalCreditApplied - foreignCredit);
 
   const { totalGross: lumpSumGrossTotal, totalTax: lumpSumTax, entries: lumpSumEntries } =
     computeLumpSumBreakdown(input);
@@ -323,6 +347,8 @@ export function calculateTaxLiability(input: TaxLiabilityInput): TaxLiabilityRes
     taxYear: input.taxYear,
     retirementAnnuityDeductible,
     interestExempt,
+    dividendsExempt,
+    foreignTaxCredit: foreignCredit,
     taxableCapitalGain,
     assessedLossUsed,
     assessedLossLeft,

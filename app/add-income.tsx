@@ -13,6 +13,7 @@ import {
 import { displayDateToISO, formatDateInputDDMMYYYY, isoToDisplayDate, localISODate } from "@/lib/dateInput";
 import { isEnabled } from "@/lib/featureFlags";
 import { classifyIncome } from "@/lib/itr12Summary";
+import { INVESTMENT_SOURCES, LOCAL_DIVIDENDS_SOURCE, isOverseasSource } from "@/lib/investmentIncome";
 import { taxYearForDate } from "@/lib/taxRules";
 import { INCOME_INCLUDES_VAT_LAST_KEY, vatInInclusive } from "@/lib/vat";
 import { incomeService } from "@/services/incomeService";
@@ -168,7 +169,14 @@ export default function AddIncomeScreen() {
   // saved with company_id by incomeService).
   const company = useActiveCompany();
   const quickPicks = company ? COMPANY_QUICK_PICKS : QUICK_PICKS;
-  const fullCategories = company ? COMPANY_CATEGORIES : FULL_CATEGORIES;
+  // SARS coverage: dividends and income from overseas, people only.
+  const fullCategories = company
+    ? COMPANY_CATEGORIES
+    : isEnabled("phase2_breaks")
+      ? [...FULL_CATEGORIES, ...INVESTMENT_SOURCES.map((label) => ({ label }))]
+      : FULL_CATEGORIES;
+  const [foreignTax, setForeignTax] = useState("");
+  const askForeignTax = isEnabled("phase2_breaks") && !company && isOverseasSource(source);
 
   // Only VAT vendors charge VAT, so only they see the switch. A company is a
   // VAT vendor when it has a VAT number.
@@ -200,6 +208,7 @@ export default function AddIncomeScreen() {
       setDate(isoToDisplayDate(entry.date));
       setIncludesVat(Number(entry.vat_amount ?? 0) > 0);
       setProfessionalService(entry.professional_service === true);
+      setForeignTax(Number(entry.foreign_tax_paid ?? 0) > 0 ? String(entry.foreign_tax_paid) : "");
     }).catch(console.error).finally(() => setLoadingExisting(false));
   }, [id]);
 
@@ -231,12 +240,25 @@ export default function AddIncomeScreen() {
     const sourceErr = validateIncomeSource(source);
     const dateErr = validateDate(incomeDate, { fieldName: "Income date", allowFuture: false });
     const noteErr = validateNote(description);
-    const firstErr = amountErr ?? sourceErr ?? dateErr ?? noteErr;
+    const foreignTaxNum = askForeignTax && foreignTax.trim() ? Number(foreignTax.replace(",", ".")) : 0;
+    const foreignTaxErr = askForeignTax && foreignTax.trim() && (!Number.isFinite(foreignTaxNum) || foreignTaxNum < 0)
+      ? "Tax taken off overseas must be a number."
+      : askForeignTax && foreignTaxNum > parseFloat(amount)
+        ? "Tax taken off overseas can't be more than the amount."
+        : null;
+    const firstErr = amountErr ?? sourceErr ?? dateErr ?? noteErr ?? foreignTaxErr;
     if (firstErr) {
       showNotice({ title: "Check your details", message: firstErr });
       return;
     }
 
+    // Sent only for income from overseas, or to clear it when the source
+    // changed away from one (phase2_breaks only).
+    const foreignTaxField = askForeignTax
+      ? { foreign_tax_paid: foreignTaxNum > 0 ? Math.round(foreignTaxNum * 100) / 100 : null }
+      : isEnabled("phase2_breaks") && !company && isEditing
+        ? { foreign_tax_paid: null }
+        : {};
     setSaving(true);
     if (vatApplies) AsyncStorage.setItem(INCOME_INCLUDES_VAT_LAST_KEY, includesVat ? "1" : "0").catch(() => {});
     try {
@@ -255,6 +277,7 @@ export default function AddIncomeScreen() {
           date: incomeDate,
           tax_year: taxYearForDate(incomeDate),
           ...professionalField,
+          ...foreignTaxField,
         });
         setSuccessMessage(`Income updated successfully.`);
       } else {
@@ -267,8 +290,10 @@ export default function AddIncomeScreen() {
           date: incomeDate,
           tax_year: taxYearForDate(incomeDate),
           ...professionalField,
+          ...foreignTaxField,
         });
         setAmount("");
+        setForeignTax("");
         setProfessionalService(false);
         setSource("");
         setCategory("");
@@ -589,6 +614,25 @@ export default function AddIncomeScreen() {
                 Rent from a property you let out? Add it on <Text style={{ color: colour.primary, fontWeight: "700" }}>Rental property</Text> instead, so the property&apos;s costs come off it too.
               </Text>
             </TouchableOpacity>
+          )}
+          {isEnabled("phase2_breaks") && !company && source === LOCAL_DIVIDENDS_SOURCE && (
+            <Text style={{ ...typography.hintText, color: colour.textSub, marginBottom: space.lg }}>
+              Tax-free for you: the company already took off dividends tax. It still goes on your tax return. Shares listed in South Africa count here, even for an overseas company.
+            </Text>
+          )}
+          {askForeignTax && (
+            <View>
+              <FieldLabel label="Tax taken off overseas (optional)" />
+              <UnderlineInput
+                value={foreignTax}
+                onChangeText={setForeignTax}
+                placeholder="0.00"
+                keyboardType="decimal-pad"
+              />
+              <Text style={{ ...typography.hintText, color: colour.textSub, marginTop: -space.sm, marginBottom: space.lg }}>
+                {"In rand, as on your bank or broker statement. It comes off your South African tax, up to the tax on this income. Keep the statement as proof."}
+              </Text>
+            </View>
           )}
           {askProfessional && (
             <View style={{ marginBottom: space.lg }}>
