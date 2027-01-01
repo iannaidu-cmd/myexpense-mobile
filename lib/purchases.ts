@@ -23,7 +23,14 @@ export function configurePurchases(userId?: string) {
     if (userId) {
       Purchases.logIn(userId).then(linkMetaToRevenueCat).catch(console.warn);
     } else {
-      Purchases.logOut().then(linkMetaToRevenueCat).catch(console.warn);
+      // Also reached with nobody signed in when the root layout mounts again
+      // in a process that is still running (Android reopening the app).
+      // logOut on an anonymous user fails with code 22, so skip it then.
+      Purchases.isAnonymous()
+        .then((anonymous) =>
+          anonymous ? undefined : Purchases.logOut().then(linkMetaToRevenueCat),
+        )
+        .catch(console.warn);
     }
     return;
   }

@@ -460,7 +460,6 @@ function RootLayout() {
           options={{ headerShown: false }}
         />
         {/* ── Auth ── */}
-        <Stack.Screen name="auth" options={{ headerShown: false }} />
         <Stack.Screen name="sign-in" options={{ headerShown: false }} />
         <Stack.Screen name="sign-up" options={{ headerShown: false }} />
         <Stack.Screen name="profile-setup" options={{ headerShown: false }} />
