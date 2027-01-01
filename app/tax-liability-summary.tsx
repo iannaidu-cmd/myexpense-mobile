@@ -1,3 +1,4 @@
+import { CGT_ANNUAL_EXCLUSION, CGT_INCLUSION_RATE_PERSON } from "@/lib/taxRules";
 import { MXButton } from "@/components/MXButton";
 import { MXHeader } from "@/components/MXHeader";
 import { MXTabBar } from "@/components/MXTabBar";
@@ -207,6 +208,14 @@ export default function TaxLiabilitySummaryScreen() {
             <Row label="Other income" value={fmt(otherIncome)} />
             {result.interestExempt > 0 && (
               <Row label="Less: Tax-free interest" value={`− ${fmt(result.interestExempt)}`} neg />
+            )}
+            {(result.taxableCapitalGain ?? 0) > 0 && (
+              <>
+                <Row label="Plus: Taxed part of things you sold" value={fmt(result.taxableCapitalGain)} />
+                <Text style={{ ...typography.hintText, color: colour.textHint, marginBottom: 8 }}>
+                  {`${Math.round(CGT_INCLUSION_RATE_PERSON * 100)}% of your profit on things you sold this year, after the first ${fmt(CGT_ANNUAL_EXCLUSION)}. See Me, Things you sold.`}
+                </Text>
+              </>
             )}
             {result.assessedLossUsed > 0 && (
               <>

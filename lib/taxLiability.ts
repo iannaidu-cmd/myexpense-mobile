@@ -71,6 +71,9 @@ export interface TaxLiabilityInput {
    * off first. Omitted = 0, which changes nothing.
    */
   localInterest?: number;
+  /** 40% of the net capital gain (lib/capitalGains.ts). Counts towards
+   *  taxable income and the donations limit, not the retirement cap. */
+  taxableCapitalGain?: number;
   /** PAYE withheld or provisional tax paid to date for this tax year — include
    * any tax already withheld on the lump sum below (e.g. via a SARS tax
    * directive), since taxAlreadyPaid is one combined "total tax paid" figure. */
@@ -122,6 +125,7 @@ export interface TaxLiabilityResult {
   retirementAnnuityCap: number;
   /** Tax-free part of South African interest (0 when none). */
   interestExempt: number;
+  taxableCapitalGain: number;
   /** Part of last year's loss used this year (0 when none). */
   assessedLossUsed: number;
   /** Part of last year's loss still to use after this year. */
@@ -249,15 +253,19 @@ export function calculateTaxLiability(input: TaxLiabilityInput): TaxLiabilityRes
   const interestExempt = interestExemption(input.localInterest ?? 0, ageAtTaxYearEnd(input.dateOfBirth, input.taxYear));
   const incomeBeforeLoss = input.businessTaxableIncome + input.otherTaxableIncome - interestExempt;
   // A ring-fenced loss only comes off the business's own profit (s20A).
+  // A taxable capital gain is taxable income too, so a loss can come off it.
+  const taxableCapitalGain = Math.max(0, input.taxableCapitalGain ?? 0);
   const lossCanCome = input.assessedLossRingFenced
     ? Math.min(Math.max(0, input.tradeProfit ?? input.businessTaxableIncome), Math.max(0, incomeBeforeLoss))
-    : Math.max(0, incomeBeforeLoss);
+    : Math.max(0, incomeBeforeLoss + taxableCapitalGain);
   const assessedLossUsed = Math.min(lossBroughtForward, lossCanCome);
   const assessedLossLeft = lossBroughtForward - assessedLossUsed;
-  const income = incomeBeforeLoss - assessedLossUsed;
   // s11F: the higher of remuneration and taxable income before the
-  // retirement deduction (after last year's loss).
-  const incomeForRaCap = Math.max(Math.max(0, input.remuneration ?? 0), income);
+  // retirement deduction (after last year's loss), leaving out the taxable
+  // capital gain.
+  const incomeWithoutGain = incomeBeforeLoss - assessedLossUsed;
+  const income = incomeWithoutGain + taxableCapitalGain;
+  const incomeForRaCap = Math.max(Math.max(0, input.remuneration ?? 0), incomeWithoutGain);
   const retirementAnnuityCap = raDeductionCap(incomeForRaCap, input.taxYear);
   const retirementAnnuityDeductible = Math.min(
     Math.max(input.retirementAnnuityContributions, 0),
@@ -315,6 +323,7 @@ export function calculateTaxLiability(input: TaxLiabilityInput): TaxLiabilityRes
     taxYear: input.taxYear,
     retirementAnnuityDeductible,
     interestExempt,
+    taxableCapitalGain,
     assessedLossUsed,
     assessedLossLeft,
     retirementAnnuityCap,

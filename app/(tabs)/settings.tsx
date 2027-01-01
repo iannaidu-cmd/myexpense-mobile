@@ -235,7 +235,10 @@ export default function SettingsTabScreen() {
           if (companyOpen && item.route === "/vat-summary") return [{ ...item, sub: "The company's VAT position" }];
           // Extra 4: a self-employed person's own asset list, next to Home office.
           if (item.route === "/home-office-setup" && !companyOpen && side === "self_employed" && isEnabled("phase2_breaks"))
-            return [item, { icon: "briefcase.fill", label: "Things you own", sub: "Laptops, tools and other work items", route: "/assets" }];
+            return [
+              item,
+              { icon: "briefcase.fill", label: "Things you own", sub: "Laptops, tools and other work items", route: "/assets" },
+            ];
           if (item.route === "/profile")
             return [
               isEmployee ? { ...item, sub: "Name, email, tax number, medical aid" } : item,
@@ -279,7 +282,12 @@ export default function SettingsTabScreen() {
                 : earningType === "employer"
                   ? (isEnabled("phase2_company") ? "Small company rates, turnover tax and more" : "Small companies and new machinery")
                   : "New machinery and tax-free savings",
-            }];
+            },
+            // SARS coverage: anyone can sell shares, crypto or property, so
+            // every person (no company open) gets the capital gains list.
+            ...(!companyOpen && isEnabled("phase2_breaks")
+              ? [{ icon: "arrow.left.arrow.right", label: "Things you sold", sub: "Shares, crypto, property", route: "/things-sold" }]
+              : [])];
           return [item];
         }),
       })).filter((section) => section.items.length > 0)

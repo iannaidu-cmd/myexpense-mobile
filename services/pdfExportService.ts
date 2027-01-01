@@ -34,6 +34,8 @@ import { buildRental, isRentalCost, RENTAL_SECTION_TITLE, type RentalProperty } 
 import { isEnabled } from "@/lib/featureFlags";
 import { getActiveCompanyId } from "@/lib/workspace";
 import { rentalService } from "@/services/rentalService";
+import { capitalGainService } from "@/services/capitalGainService";
+import { capitalGainsNote, disposalKindShort, type CapitalGainYear } from "@/lib/capitalGains";
 import { assetService, type PersonalAssetFigures } from "@/services/assetService";
 import { withoutLinked } from "@/lib/personalAssets";
 import { expenseService, type HomeOfficeSetupClaim } from "@/services/expenseService";
@@ -142,6 +144,9 @@ interface BuildOpts {
   /** Phase 2 (extra 4): the person's own asset list. Given only with
    *  phase2_breaks on and no company open. */
   personalAssets?: PersonalAssetFigures | null;
+  /** SARS coverage: things the person sold this year (capital gains). Given
+   *  only with phase2_breaks on and no company open. */
+  capitalGains?: CapitalGainYear | null;
 }
 
 /** How Cost of Sales was worked out, under the field in the pack. */
@@ -303,6 +308,23 @@ export function buildITR12HTML(opts: BuildOpts): string {
     .join("") + (rental.length
     ? `<div class="aside">Add one rental section on eFiling for each property. Leave any expenditure field not listed here blank. If SARS ring-fenced your rental losses in an earlier year, say so in the ring-fencing question.</div>`
     : "");
+
+  // ── Capital gains (its own ITR12 section) ──
+  const cg = opts.capitalGains && opts.capitalGains.rows.length ? opts.capitalGains : null;
+  const cgtHTML = cg
+    ? `
+    <div class="section-title">Capital gains: things you sold</div>
+    <table>
+      <thead><tr><th>Sold</th><th class="num">Proceeds</th><th class="num">Base cost</th><th class="num">Profit or loss</th></tr></thead>
+      <tbody>
+        ${cg.rows
+          .map((r) => `<tr><td>${esc(r.disposal.description)} (${disposalKindShort(r.disposal.kind)}, ${esc(r.disposal.sold_on)})</td><td class="num">${fmtRands(r.disposal.proceeds)}</td><td class="num">${fmtRands(r.disposal.base_cost + r.disposal.selling_costs)}</td><td class="num">${r.gain < 0 ? "-" : ""}${fmtRands(Math.abs(r.gain))}</td></tr>`)
+          .join("")}
+        <tr class="total-row"><td>Taxed part added to taxable income</td><td></td><td></td><td class="num">${fmtRands(cg.taxableCapitalGain)}</td></tr>
+      </tbody>
+    </table>
+    <div class="aside">${esc(capitalGainsNote(cg, (n) => "R " + Math.round(n).toLocaleString("en-ZA")))}</div>`
+    : "";
 
   // ── Retirement annuity (its own ITR12 section) ──
   const raHTML =
@@ -534,6 +556,7 @@ export function buildITR12HTML(opts: BuildOpts): string {
     ${vatHTML}
     ${profitHTML}
     ${rentalHTML}
+    ${cgtHTML}
     ${raHTML}
     ${medicalHTML}
     ${estimateHTML}
@@ -586,6 +609,8 @@ export async function generateITR12PDF(opts: PDFExportOptions): Promise<void> {
     : undefined;
   // Phase 2 (extra 4): things you own; null without the flag or with a company open.
   const personalAssets = await assetService.personalFigures(userId, taxYear).catch(() => null);
+  // SARS coverage: things sold this year; null without the flag or with a company open.
+  const capitalGains = await capitalGainService.yearFigures(userId, taxYear).catch(() => null);
 
   const html = buildITR12HTML({
     profile: {
@@ -611,6 +636,7 @@ export async function generateITR12PDF(opts: PDFExportOptions): Promise<void> {
     stock: p2 ? { opening: p2.opening, closing: p2.closing } : undefined,
     rentalProperties,
     personalAssets,
+    capitalGains,
   });
 
   const { uri } = await Print.printToFileAsync({ html, base64: false });

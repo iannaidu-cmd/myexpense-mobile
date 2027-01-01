@@ -42,6 +42,8 @@ import { isEnabled } from "@/lib/featureFlags";
 import { getActiveCompanyId } from "@/lib/workspace";
 import { buildRental, RENTAL_SECTION_TITLE, type RentalSection } from "@/lib/rental";
 import { rentalService } from "@/services/rentalService";
+import { capitalGainService } from "@/services/capitalGainService";
+import { capitalGainsNote, disposalKindShort, type CapitalGainYear } from "@/lib/capitalGains";
 import { assetService } from "@/services/assetService";
 import { withoutLinked } from "@/lib/personalAssets";
 
@@ -77,6 +79,8 @@ export default function ITR12ExportPreviewScreen() {
   const [vehicleNote, setVehicleNote] = useState<string | null>(null);
   // Phase 2 (extra 2): Local Rental Income, one block per property.
   const [rental, setRental] = useState<RentalSection[]>([]);
+  // SARS coverage: things sold this year (capital gains).
+  const [gains, setGains] = useState<CapitalGainYear | null>(null);
 
   const loadData = useCallback(async () => {
     if (!user) {
@@ -120,6 +124,8 @@ export default function ITR12ExportPreviewScreen() {
         ? await rentalService.list(user.id).catch(() => null)
         : null;
       setRental(properties ? buildRental(properties, incomeEntries, expenses) : []);
+      const cg = await capitalGainService.yearFigures(user.id, taxYear).catch(() => null);
+      setGains(cg && cg.rows.length ? cg : null);
       setTaxLiability(liabilityEstimate);
     } catch (e) {
       console.error("ITR12Preview load error:", e);
@@ -185,6 +191,14 @@ export default function ITR12ExportPreviewScreen() {
           `${"Total expenditure".padEnd(30)} ${fmt(s.totalRands)}`,
           `${(s.resultRands < 0 ? "Taxable Loss (4211)" : "Taxable Profit (4210)").padEnd(30)} ${fmt(Math.abs(s.resultRands))}`,
         ]),
+        ...(gains
+          ? [
+              "",
+              "Capital gains: things you sold",
+              ...gains.rows.map((r) => `${`${r.disposal.description} (${disposalKindShort(r.disposal.kind)})`.padEnd(30)} ${r.gain < 0 ? "-" : ""}${fmt(Math.abs(r.gain))}`),
+              `${"Taxed part".padEnd(30)} ${fmt(gains.taxableCapitalGain)}`,
+            ]
+          : []),
         ...(medical.length
           ? ["", "Medical section", ...medical.map((m) => `${`${m.label} (${m.code})`.padEnd(30)} ${fmt(m.amount)}`)]
           : []),
@@ -587,6 +601,32 @@ export default function ITR12ExportPreviewScreen() {
                 )}
               </View>
             ))}
+            {gains && (
+              <View
+                style={{
+                  marginHorizontal: space.md,
+                  backgroundColor: colour.white,
+                  borderRadius: radius.md,
+                  borderWidth: 1,
+                  borderColor: colour.borderLight,
+                  padding: space.md,
+                  marginBottom: space.md,
+                }}
+              >
+                <Text style={{ fontSize: 13, fontWeight: "700", color: colour.text, marginBottom: 2 }}>Capital gains: things you sold</Text>
+                {gains.rows.map((r) => (
+                  <View key={r.disposal.id} style={{ flexDirection: "row", justifyContent: "space-between", paddingVertical: 6 }}>
+                    <Text style={{ fontSize: 12, color: colour.text, flex: 1 }}>{r.disposal.description} ({disposalKindShort(r.disposal.kind)})</Text>
+                    <Text style={{ fontSize: 12, fontWeight: "700", color: colour.primary }}>{r.gain < 0 ? "-" : ""}{fmt(Math.abs(r.gain))}</Text>
+                  </View>
+                ))}
+                <View style={{ flexDirection: "row", justifyContent: "space-between", paddingVertical: 6 }}>
+                  <Text style={{ fontSize: 12, fontWeight: "700", color: colour.text, flex: 1 }}>Taxed part added to taxable income</Text>
+                  <Text style={{ fontSize: 12, fontWeight: "700", color: colour.primary }}>{fmt(gains.taxableCapitalGain)}</Text>
+                </View>
+                <Text style={{ ...typography.bodyXS, color: colour.textSub, marginTop: 4 }}>{capitalGainsNote(gains, fmt)}</Text>
+              </View>
+            )}
             {medical.length > 0 && (
               <View
                 style={{

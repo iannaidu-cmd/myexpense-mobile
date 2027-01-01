@@ -398,6 +398,7 @@ export default function TaxLiabilityInputsScreen() {
         remuneration: p2.remuneration,
         tradeProfit: Math.max(0, businessTaxableIncome - (p2.remuneration ?? 0) - (p2.otherSection ?? 0)),
         localInterest: phase2LocalInterest(p2, parseFloat(otherInterestNorm), parseFloat(otherIncomeNorm)),
+        taxableCapitalGain: p2.taxableCapitalGain,
         retirement_severance_lump_sum: parseFloat(primaryLumpSum.amountNorm),
         prior_retirement_severance_lump_sums: parseFloat(priorLumpSumsNorm),
         actual_lump_sum_tax: primaryLumpSum.useActualTax ? parseFloat(primaryLumpSum.actualTaxNorm) : null,

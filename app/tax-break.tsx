@@ -98,6 +98,8 @@ export default function TaxBreakScreen() {
           ? { label: "Add contributions", onPress: () => router.push("/tax-liability-inputs" as any) }
           : breakId === "equipment" && side === "self_employed" && isEnabled("phase2_breaks") && !getActiveCompanyId()
             ? { label: "See things you own", onPress: () => router.push("/assets" as any) }
+          : breakId === "selling_home" && isEnabled("phase2_breaks") && !getActiveCompanyId()
+            ? { label: "Add something you sold", onPress: () => router.push("/things-sold" as any) }
           : breakId === "equipment"
             ? { label: "See my equipment", onPress: () => router.push("/category-breakdown" as any) }
             : null;

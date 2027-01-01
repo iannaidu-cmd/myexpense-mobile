@@ -2,6 +2,7 @@ import { isEnabled } from "@/lib/featureFlags";
 import { annualMedicalContributions, classifyIncome, medicalTotals } from "@/lib/itr12Summary";
 import { incomeExVat } from "@/lib/vat";
 import { rentalCostsTotal } from "@/lib/rental";
+import { capitalGainService } from "@/services/capitalGainService";
 import { assetService } from "@/services/assetService";
 import { supabase } from "@/lib/supabase";
 import { calculateTaxLiability, type TaxLiabilityInput } from "@/lib/taxLiability";
@@ -25,6 +26,9 @@ export interface RecalculateEstimateInputs extends NewTaxLiabilityEstimate {
   tradeProfit?: number;
   /** Phase 2 extra: South African interest in income, for the exemption. */
   localInterest?: number;
+  /** 40% of the year's net capital gain (things you sold). Calculation
+   *  only, never saved. */
+  taxableCapitalGain?: number;
 }
 
 /** "2026/27" → "2025/26". */
@@ -52,6 +56,8 @@ export interface Phase2Business {
   /** Extra 4: things you own sold for more than was left to claim. Counts
    *  as business income. The allowances are in the expense totals. */
   assetRecoupments?: number;
+  /** Things you sold: 40% of the year's net capital gain. */
+  taxableCapitalGain?: number;
 }
 
 const INTEREST_SOURCE = /Interest Received/i;
@@ -81,12 +87,13 @@ export async function phase2Business(
   closingStock: number | null | undefined,
 ): Promise<Phase2Business> {
   if (!isEnabled("phase2_breaks")) return { opening: 0, closing: 0, stockChange: 0 };
-  const [prior, income, current, expenses, assets] = await Promise.all([
+  const [prior, income, current, expenses, assets, gains] = await Promise.all([
     taxLiabilityService.getEstimate(userId, priorTaxYear(taxYear)).catch(() => null),
     incomeService.getIncome(userId, taxYear),
     closingStock === undefined ? taxLiabilityService.getEstimate(userId, taxYear).catch(() => null) : Promise.resolve(null),
     expenseService.getExpenses(userId, taxYear).catch(() => []),
     assetService.personalFigures(userId, taxYear).catch(() => null),
+    capitalGainService.yearFigures(userId, taxYear).catch(() => null),
   ]);
   const opening = Math.max(0, Number(prior?.closing_stock ?? 0));
   const closing = Math.max(0, Number((closingStock === undefined ? current?.closing_stock : closingStock) ?? 0));
@@ -98,6 +105,7 @@ export async function phase2Business(
   return {
     opening, closing, stockChange: closing - opening, remuneration, interest, otherSection, rentalCosts,
     assetRecoupments: assets?.recoupments ?? 0,
+    taxableCapitalGain: gains?.taxableCapitalGain ?? 0,
   };
 }
 
@@ -153,6 +161,7 @@ export const taxLiabilityService = {
       tradeProfit: inputs.tradeProfit,
       remuneration: inputs.remuneration,
       localInterest: inputs.localInterest,
+      taxableCapitalGain: inputs.taxableCapitalGain,
       taxAlreadyPaid: inputs.tax_already_paid,
       retirementSeveranceLumpSum: inputs.retirement_severance_lump_sum,
       priorRetirementSeveranceLumpSums: inputs.prior_retirement_severance_lump_sums,
@@ -259,6 +268,7 @@ export const taxLiabilityService = {
       tradeProfit,
       remuneration: p2.remuneration,
       localInterest,
+      taxableCapitalGain: p2.taxableCapitalGain,
       taxAlreadyPaid,
       retirementSeveranceLumpSum: existing.retirement_severance_lump_sum,
       priorRetirementSeveranceLumpSums: existing.prior_retirement_severance_lump_sums,
@@ -285,6 +295,7 @@ export const taxLiabilityService = {
       tradeProfit,
       remuneration: p2.remuneration,
       localInterest,
+      taxableCapitalGain: p2.taxableCapitalGain,
       retirement_severance_lump_sum: existing.retirement_severance_lump_sum,
       prior_retirement_severance_lump_sums: existing.prior_retirement_severance_lump_sums,
       actual_lump_sum_tax: existing.actual_lump_sum_tax,

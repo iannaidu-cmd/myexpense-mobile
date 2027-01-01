@@ -1,0 +1,170 @@
+// ─── Things you sold: capital gains for a person (Phase 2, SARS coverage) ────
+// When a person sells shares, crypto, property or a business asset for more
+// than it cost, part of the profit is taxed. Rules (SARS capital gains tax
+// page and the Eighth Schedule, checked 1 Jan 2027):
+//  - Gain or loss = what it sold for, less what it cost (base cost) and the
+//    costs of selling it (agent's commission, transfer fees, broker fees).
+//  - Main home: the first R3 million of the gain (or loss) is left out.
+//  - Annual exclusion: the first R50 000 of the year's total gain (or loss)
+//    is left out. Only in a year with a sale.
+//  - Last year's unused capital loss comes off this year's gain. What is
+//    left over carries on to the next year.
+//  - 40% of the net gain is added to taxable income.
+// Things used privately, like a car, furniture or clothes, are left out by
+// SARS and are not added here. Someone who trades crypto or shares often to
+// make a profit has business income instead: that goes in as income.
+//
+// The tax year of a sale is the year of the day it was sold (1 March to the
+// end of February). Years are worked out in order from the first sale, so a
+// loss carries forward without being typed in.
+// ─────────────────────────────────────────────────────────────────────────────
+import {
+  CGT_ANNUAL_EXCLUSION,
+  CGT_INCLUSION_RATE_PERSON,
+  CGT_PRIMARY_RESIDENCE_EXCLUSION,
+  taxYearForDate,
+} from "@/lib/taxRules";
+
+export type DisposalKind = "shares" | "crypto" | "property" | "main_home" | "business_asset" | "other";
+
+export const DISPOSAL_KINDS: { value: DisposalKind; title: string; sub: string }[] = [
+  { value: "shares", title: "Shares or unit trusts", sub: "Outside a tax-free savings account" },
+  { value: "crypto", title: "Crypto", sub: "Bitcoin and other crypto, swapped or sold" },
+  { value: "main_home", title: "Your main home", sub: "The home you lived in" },
+  { value: "property", title: "Other property", sub: "A holiday home, plot or rental property" },
+  { value: "business_asset", title: "Something from your business", sub: "Equipment, a vehicle or goodwill" },
+  { value: "other", title: "Something else", sub: "Collectibles, gold, foreign shares" },
+];
+
+export interface Disposal {
+  id: string;
+  kind: DisposalKind;
+  description: string;
+  acquired_on: string | null;
+  sold_on: string;
+  proceeds: number;
+  base_cost: number;
+  selling_costs: number;
+}
+
+export interface DisposalResult {
+  disposal: Disposal;
+  /** Proceeds less base cost and selling costs. */
+  gain: number;
+  /** The gain after the main home exclusion (same as gain otherwise). */
+  counted: number;
+}
+
+export interface CapitalGainYear {
+  taxYear: string;
+  rows: DisposalResult[];
+  /** Sum of the counted gains and losses. */
+  total: number;
+  /** The part of the annual exclusion used (0 to R50 000). */
+  annualExclusionUsed: number;
+  /** Unused loss from earlier years, as a positive number. */
+  lossBroughtForward: number;
+  /** Net gain after last year's loss (0 when there is a loss). */
+  netGain: number;
+  /** 40% of the net gain: the amount added to taxable income. */
+  taxableCapitalGain: number;
+  /** Unused loss that carries to next year, as a positive number. */
+  lossCarriedForward: number;
+  /** ITR12 totals: proceeds and base cost (including selling costs). */
+  local: { proceeds: number; baseCost: number };
+  crypto: { proceeds: number; baseCost: number };
+}
+
+const round2 = (n: number) => Math.round(n * 100) / 100;
+const startYearOf = (taxYear: string) => parseInt(taxYear.split("/")[0], 10);
+const label = (start: number) => `${start}/${String(start + 1).slice(-2)}`;
+
+export const disposalTaxYear = (d: Pick<Disposal, "sold_on">) => taxYearForDate(d.sold_on);
+
+export function disposalGain(d: Disposal): number {
+  return round2(Number(d.proceeds) - Number(d.base_cost) - Number(d.selling_costs ?? 0));
+}
+
+/** The gain or loss after the main home exclusion. */
+export function countedGain(d: Disposal): number {
+  const gain = disposalGain(d);
+  if (d.kind !== "main_home") return gain;
+  if (gain > 0) return Math.max(0, gain - CGT_PRIMARY_RESIDENCE_EXCLUSION);
+  return Math.min(0, gain + CGT_PRIMARY_RESIDENCE_EXCLUSION);
+}
+
+function oneYear(taxYear: string, sold: Disposal[], lossBroughtForward: number): CapitalGainYear {
+  const rows = sold.map((d) => ({ disposal: d, gain: disposalGain(d), counted: countedGain(d) }));
+  const total = round2(rows.reduce((s, r) => s + r.counted, 0));
+  const annualExclusionUsed = rows.length ? Math.min(Math.abs(total), CGT_ANNUAL_EXCLUSION) : 0;
+  const aggregate = total > 0 ? total - annualExclusionUsed : total + annualExclusionUsed;
+  const afterLoss = round2(aggregate - lossBroughtForward);
+  const netGain = Math.max(0, afterLoss);
+  const sum = (ds: Disposal[]) => ({
+    proceeds: round2(ds.reduce((s, d) => s + Number(d.proceeds), 0)),
+    baseCost: round2(ds.reduce((s, d) => s + Number(d.base_cost) + Number(d.selling_costs ?? 0), 0)),
+  });
+  return {
+    taxYear,
+    rows,
+    total,
+    annualExclusionUsed,
+    lossBroughtForward,
+    netGain,
+    taxableCapitalGain: round2(netGain * CGT_INCLUSION_RATE_PERSON),
+    lossCarriedForward: Math.max(0, -afterLoss),
+    local: sum(sold.filter((d) => d.kind !== "crypto")),
+    crypto: sum(sold.filter((d) => d.kind === "crypto")),
+  };
+}
+
+/** The year's figures, with loss carried forward from every earlier year. */
+export function capitalGainYear(all: Disposal[], taxYear: string): CapitalGainYear {
+  const target = startYearOf(taxYear);
+  const byYear = new Map<number, Disposal[]>();
+  for (const d of all) {
+    const y = startYearOf(disposalTaxYear(d));
+    if (y > target) continue;
+    byYear.set(y, [...(byYear.get(y) ?? []), d]);
+  }
+  const first = Math.min(target, ...byYear.keys());
+  let carried = 0;
+  let year = oneYear(label(first), byYear.get(first) ?? [], 0);
+  for (let y = first; y <= target; y++) {
+    year = oneYear(label(y), byYear.get(y) ?? [], carried);
+    carried = year.lossCarriedForward;
+  }
+  return year;
+}
+
+/** What is wrong with the form, in plain words, or null. */
+export function disposalError(d: {
+  description: string;
+  sold_on: string | null;
+  acquired_on: string | null;
+  proceeds: string;
+  base_cost: string;
+}): string | null {
+  if (!d.description.trim()) return "Say what you sold.";
+  if (d.description.trim().length > 80) return "Keep the name to 80 letters or fewer.";
+  if (!d.sold_on) return "Add the day you sold it.";
+  if (d.acquired_on && d.acquired_on > d.sold_on) return "The day you got it must be before the day you sold it.";
+  if (d.proceeds.trim() === "" || !(Number(d.proceeds) >= 0)) return "Add what you sold it for.";
+  if (d.base_cost.trim() === "" || !(Number(d.base_cost) >= 0)) return "Add what it cost you.";
+  if (Number(d.proceeds) > 9_999_999_999.99 || Number(d.base_cost) > 9_999_999_999.99) return "That amount is too large.";
+  return null;
+}
+
+const KIND_SHORT: Record<DisposalKind, string> = {
+  shares: "Shares", crypto: "Crypto", main_home: "Main home", property: "Property",
+  business_asset: "Business item", other: "Other",
+};
+export const disposalKindShort = (k: DisposalKind) => KIND_SHORT[k];
+
+/** The ITR12 pack note for the capital gains part, in plain words. */
+export function capitalGainsNote(y: CapitalGainYear, rands: (n: number) => string): string {
+  const pct = Math.round(CGT_INCLUSION_RATE_PERSON * 100);
+  const loss = y.lossBroughtForward > 0 ? ` Your unused loss from earlier years (${rands(y.lossBroughtForward)}) comes off first.` : "";
+  const carried = y.lossCarriedForward > 0 ? ` ${rands(y.lossCarriedForward)} of loss carries on to next year.` : "";
+  return `On eFiling, answer Yes to the capital gains question and add each sale: crypto as crypto assets, the rest as local. Base cost here includes the costs of selling. SARS takes off the first ${rands(CGT_ANNUAL_EXCLUSION)} of the year's total itself, then adds ${pct}% of the rest to your taxable income: ${rands(y.taxableCapitalGain)} by our sums.${loss}${carried} Declare a main home sale as your primary residence so the first ${rands(CGT_PRIMARY_RESIDENCE_EXCLUSION)} is left out.`;
+}
