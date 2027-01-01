@@ -1,6 +1,11 @@
 // Phase 2, C5: Add an asset, or change one (sold, deleted). New assets start
 // with the asset class; the way it is claimed comes from the class and the
 // small business check (lib/assets.ts) and is saved with the asset.
+//
+// Extra 4: with no company open, a self-employed person adds to their own
+// list (phase2_breaks). No small business or zone classes, a work share, and
+// it can start from an expense (expenseId): that expense is then claimed
+// through the asset instead of in full (lib/personalAssets.ts).
 import { SourceLine, TextField } from "@/components/CompanyUi";
 import { DateRow } from "@/components/DateRow";
 import { Card, OptionRow, PrimaryButton, SecondaryButton, YES_NO, rand } from "@/components/EmployeeUi";
@@ -24,13 +29,17 @@ import {
   type UdzKind,
 } from "@/lib/assets";
 import { sbcResult } from "@/lib/companyTax";
+import { isEnabled } from "@/lib/featureFlags";
+import { PERSONAL_CLASS_ORDER, PERSONAL_YEAR_END_MONTH, businessUseError, personalAssetYear } from "@/lib/personalAssets";
+import { deductibleBase, expenseService } from "@/services/expenseService";
+import { profileService } from "@/services/profileService";
 import { companyYearForLabel } from "@/lib/companyYear";
 import { localISODate } from "@/lib/dateInput";
 import { safeBack } from "@/lib/navigation";
-import { assetService, type Asset } from "@/services/assetService";
+import { assetService, personalOwner, type Asset } from "@/services/assetService";
 import { companyTaxService } from "@/services/companyTaxService";
 import { useAuthStore } from "@/stores/authStore";
-import { useActiveCompany } from "@/stores/companyStore";
+import { useActiveCompany, useSideRole } from "@/stores/companyStore";
 import { useExpenseStore } from "@/stores/expenseStore";
 import { colour, space } from "@/tokens";
 import { useLocalSearchParams, useRouter } from "expo-router";
@@ -44,10 +53,16 @@ const fmtDay = (iso: string) =>
 
 export default function AssetFormScreen() {
   const router = useRouter();
-  const { id } = useLocalSearchParams<{ id?: string }>();
+  const { id, expenseId } = useLocalSearchParams<{ id?: string; expenseId?: string }>();
   const company = useActiveCompany();
   const userId = useAuthStore((s) => s.user?.id);
+  const side = useSideRole();
   const taxYear = useExpenseStore((s) => s.activeTaxYear);
+  // Extra 4: a self-employed person's own list.
+  const personal = !company && !!userId && isEnabled("phase2_breaks") && side === "self_employed";
+  const [vatRegistered, setVatRegistered] = useState(false);
+  const [businessUse, setBusinessUse] = useState("100");
+  const [fromExpense, setFromExpense] = useState<string | null>(null);
 
   const [existing, setExisting] = useState<Asset | null>(null);
   const [cls, setCls] = useState<AssetClass | null>(null);
@@ -66,15 +81,19 @@ export default function AssetFormScreen() {
   const [isSold, setIsSold] = useState(false);
   const [soldOn, setSoldOn] = useState(localISODate(new Date()));
   const [soldFor, setSoldFor] = useState("");
-  const [sbc, setSbc] = useState<boolean | null>(null);
+  const [sbcState, setSbc] = useState<boolean | null>(null);
+  // A person is never a small business corporation (extra 4).
+  const sbc = personal ? false : sbcState;
   const [saving, setSaving] = useState(false);
 
   useEffect(() => {
-    if (!company || !id) return;
-    assetService.list(company.id).then((l) => {
+    if ((!company && !personal) || !id) return;
+    (company ? assetService.list(company.id) : assetService.listPersonal(userId!)).then((l) => {
       const a = l.find((x) => x.id === id);
       if (!a) return;
       setExisting(a);
+      setBusinessUse(String(Math.round(a.business_use * 100)));
+      setFromExpense(a.expense_id ?? null);
       setCls(a.asset_class);
       setName(a.name);
       setCost(String(a.cost));
@@ -97,7 +116,26 @@ export default function AssetFormScreen() {
         setSoldFor(a.sold_for != null ? String(a.sold_for) : "");
       }
     }).catch(() => {});
-  }, [company, id]);
+  }, [company, personal, userId, id]);
+
+  // Extra 4: personal VAT status, and a new asset started from an expense.
+  useEffect(() => {
+    if (!personal) return;
+    let live = true;
+    profileService.getProfile(userId!).then(async (p) => {
+      const vat = p?.vat_registered ?? false;
+      if (!live) return;
+      setVatRegistered(vat);
+      if (!expenseId || id) return;
+      const e = await expenseService.getExpenseById(expenseId);
+      if (!live) return;
+      setFromExpense(e.id);
+      setName(e.vendor ?? "");
+      setCost(String(Math.round(deductibleBase(e, vat) * 100) / 100));
+      if (e.expense_date) setInUseOn(e.expense_date.slice(0, 10));
+    }).catch(() => {});
+    return () => { live = false; };
+  }, [personal, userId, expenseId, id]);
 
   // The small business check decides how small business and manufacturing
   // assets are claimed. Same income figure as company Home.
@@ -110,13 +148,17 @@ export default function AssetFormScreen() {
       .catch(() => setSbc(sbcResult(company, 0).status === "may_qualify"));
   }, [company, userId, taxYear]);
 
-  if (!company) {
+  if (!company && !personal) {
     return (
       <SafeAreaView edges={["top"]} style={{ flex: 1, backgroundColor: colour.background }}>
         <MXHeader title="Add an asset" showBack onBack={() => safeBack(router)} />
       </SafeAreaView>
     );
   }
+  const yearEndMonth = company ? company.year_end_month : PERSONAL_YEAR_END_MONTH;
+  const vat = company ? !!company.vat_number : vatRegistered;
+  const who = company ? "the company" : "you";
+  const classOrder = company ? CLASS_ORDER : PERSONAL_CLASS_ORDER;
 
   // ── Choose asset class ──
   if (!cls) {
@@ -126,7 +168,7 @@ export default function AssetFormScreen() {
         <MXHeader title="Add an asset" showBack onBack={() => safeBack(router)} />
         <ScrollView contentContainerStyle={{ padding: space.lg, paddingBottom: space["5xl"] }}>
           <Text style={{ fontSize: 13.5, fontWeight: "600", color: colour.text, marginBottom: 8 }}>Asset class</Text>
-          {CLASS_ORDER.map((c) => (
+          {classOrder.map((c) => (
             <OptionRow
               key={c}
               option={{ value: c, title: ASSET_CLASSES[c].title, sub: ASSET_CLASSES[c].line }}
@@ -161,7 +203,11 @@ export default function AssetFormScreen() {
   const lifeValue = Number(life);
   const costShare = cls === "udz_building" && udzDeveloper && udzKind ? udzDeveloperShare(udzKind) : 1;
   const reason =
-    cls === "small_business" || cls === "manufacturing"
+    personal
+      ? cls === "udz_building"
+        ? `The building must be in use by ${fmtDay(UDZ_IN_USE_BY)}.${cls === "udz_building" && udzDeveloper && udzKind ? ` Bought from a developer, so on ${Math.round(udzDeveloperShare(udzKind) * 100)}% of the price.` : ""}`
+        : null
+      : cls === "small_business" || cls === "manufacturing"
       ? sbc
         ? "Because the company may count as a small business (C3)."
         : "Because the company doesn't count as a small business, or the check isn't finished."
@@ -190,12 +236,14 @@ export default function AssetFormScreen() {
     cls !== "udz_building"
       ? null
       : udzOwnTrade === false
-        ? "The company has to own the building and use it only for its trade."
+        ? (company ? "The company has to own the building and use it only for its trade." : "You have to own the building and use it only for your trade.")
         : inUseOn > UDZ_IN_USE_BY
           ? "The building has to be in use by 31 March 2030."
           : null;
   const udzAnswered = cls !== "udz_building" || (!!udzKind && udzDeveloper != null && udzOwnTrade === true);
+  const useError = personal ? businessUseError(businessUse) : null;
   const canSave =
+    !useError &&
     name.trim().length > 0 && costOk && lowValueOk && lifeOk && soldOk && answered && sbc != null && !saving &&
     sezAnswered && !sezBlock && udzAnswered && !udzBlock;
 
@@ -213,12 +261,17 @@ export default function AssetFormScreen() {
       cost_share: costShare,
       udz_kind: cls === "udz_building" ? udzKind : null,
       sez_zone: cls === "sez_building" ? sezZone : null,
+      ...(personal ? { business_use: Number(businessUse) / 100, expense_id: fromExpense } : {}),
     };
     try {
+      const owner = company ? company.id : personalOwner(userId!);
       const saved = existing
-        ? await assetService.update(company.id, existing.id, fields)
-        : await assetService.add(company.id, fields);
-      const y = assetYear(saved, company.year_end_month, companyYearForLabel(company.year_end_month, taxYear));
+        ? await assetService.update(owner, existing.id, fields)
+        : company
+          ? await assetService.add(company.id, fields)
+          : await assetService.addPersonal(userId!, fields);
+      const year = companyYearForLabel(yearEndMonth, taxYear);
+      const y = company ? assetYear(saved, yearEndMonth, year) : personalAssetYear(saved, year);
       const line =
         method === "full"
           ? "Its cost is claimed in full."
@@ -237,13 +290,17 @@ export default function AssetFormScreen() {
   const remove = () =>
     showNotice({
       title: `Delete ${existing?.name}?`,
-      message: "It comes off the list and out of the company tax estimate.",
+      message: company
+        ? "It comes off the list and out of the company tax estimate."
+        : fromExpense
+          ? "It comes off the list and out of your tax estimate. The expense it came from is claimed in full again."
+          : "It comes off the list and out of your tax estimate.",
       confirmLabel: "Delete",
       cancelLabel: "Keep it",
       destructive: true,
       onConfirm: async () => {
         try {
-          await assetService.remove(company.id, existing!.id);
+          await assetService.remove(company ? company.id : personalOwner(userId!), existing!.id);
           safeBack(router, "/assets");
         } catch {
           showNotice({ title: "Couldn't delete it", message: "Please try again.", tone: "problem" });
@@ -267,8 +324,8 @@ export default function AssetFormScreen() {
             cls === "low_value" && costOk && !lowValueOk
               ? undefined
               : cls === "sez_building" || cls === "udz_building"
-                ? `Leave out the cost of the land.${company.vat_number ? " Without the VAT you claim back." : ""}`
-                : company.vat_number
+                ? `Leave out the cost of the land.${vat ? " Without the VAT you claim back." : ""}`
+                : vat
                   ? "Without the VAT you claim back."
                   : undefined
           }
@@ -283,7 +340,7 @@ export default function AssetFormScreen() {
         <OptionRow option={{ value: cls, title: "Asset class", sub: info.title }} selected onPress={() => !existing && setCls(null)} />
 
         {cls === "manufacturing" && sbc === false && (
-          <Question title="Was it new when the company bought it?" value={newAndUnused} onChange={setNewAndUnused} />
+          <Question title={company ? "Was it new when the company bought it?" : "Was it new when you bought it?"} value={newAndUnused} onChange={setNewAndUnused} />
         )}
         {cls === "renewable" && (
           <Question title="Is it solar power of 1 MW or less?" value={smallSolar} onChange={setSmallSolar} />
@@ -313,8 +370,8 @@ export default function AssetFormScreen() {
             {UDZ_KINDS.map((k) => (
               <OptionRow key={k.value} option={k} selected={udzKind === k.value} onPress={() => setUdzKind(k.value)} />
             ))}
-            <Question title="Did the company buy it from a developer?" value={udzDeveloper} onChange={setUdzDeveloper} />
-            <Question title="Does the company own it and use it only for its trade?" value={udzOwnTrade} onChange={setUdzOwnTrade} />
+            <Question title={`Did ${who} buy it from a developer?`} value={udzDeveloper} onChange={setUdzDeveloper} />
+            <Question title={company ? "Does the company own it and use it only for its trade?" : "Do you own it and use it only for your trade?"} value={udzOwnTrade} onChange={setUdzOwnTrade} />
             {udzBlock && <Text style={{ fontSize: 13, color: colour.danger, marginBottom: space.md, lineHeight: 19 }}>{udzBlock}</Text>}
           </>
         )}
@@ -328,6 +385,26 @@ export default function AssetFormScreen() {
             placeholder="Years"
             maxLength={2}
           />
+        )}
+
+        {personal && (
+          <>
+            <TextField
+              label="How much of the time is it used for work? (%)"
+              hint={fromExpense ? "Only the work share is claimed. If the expense already has a work share, leave this at 100." : "Only the work share is claimed. 100 if you use it only for work."}
+              error={businessUse ? useError : null}
+              value={businessUse}
+              onChange={(t) => setBusinessUse(t.replace(/[^0-9]/g, ""))}
+              keyboardType="number-pad"
+              placeholder="100"
+              maxLength={3}
+            />
+            {fromExpense && (
+              <Text style={{ fontSize: 13, color: colour.textSub, marginBottom: space.md, lineHeight: 19 }}>
+                Added from an expense. That expense is now claimed here, bit by bit, instead of in full.
+              </Text>
+            )}
+          </>
         )}
 
         <Card>
@@ -348,7 +425,7 @@ export default function AssetFormScreen() {
         {existing && (
           <>
             <OptionRow
-              option={{ value: "sold", title: "The company sold it", sub: "What it sold for counts in this year's figures" }}
+              option={{ value: "sold", title: company ? "The company sold it" : "You sold it", sub: "What it sold for counts in this year's figures" }}
               selected={isSold}
               onPress={() => setIsSold((v) => !v)}
             />

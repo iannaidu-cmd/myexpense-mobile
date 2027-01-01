@@ -19,8 +19,10 @@ import { taxLiabilityService } from "@/services/taxLiabilityService";
 import { useAuthStore } from "@/stores/authStore";
 import { colour, radius, space, typography } from "@/tokens";
 import { ACTIVE_TAX_YEAR } from "@/types/database";
-import { useLocalSearchParams, useRouter } from "expo-router";
-import React, { useEffect, useState } from "react";
+import { useFocusEffect, useLocalSearchParams, useRouter } from "expo-router";
+import React, { useCallback, useEffect, useState } from "react";
+import { assetService, type Asset } from "@/services/assetService";
+import { useActiveCompany, useSideRole } from "@/stores/companyStore";
 import {
   ActivityIndicator,
   Dimensions,
@@ -277,6 +279,22 @@ export default function ExpenseDetailScreen() {
   // expenses don't lower turnover tax; retirement annuity still lowers
   // income tax on other income.
   const [registeredOn, setRegisteredOn] = useState<string | null>(null);
+  // Extra 4: equipment can be claimed over the years on Things you own.
+  const activeCompany = useActiveCompany();
+  const side = useSideRole();
+  const assetsOn = !!user && !activeCompany && isEnabled("phase2_breaks") && side === "self_employed";
+  const [linkedAsset, setLinkedAsset] = useState<Asset | null | undefined>(undefined);
+  useFocusEffect(
+    useCallback(() => {
+      if (!assetsOn || !id) return;
+      let live = true;
+      assetService
+        .listPersonal(user!.id)
+        .then((l) => live && setLinkedAsset(l.find((a) => a.expense_id === id) ?? null))
+        .catch(() => live && setLinkedAsset(null));
+      return () => { live = false; };
+    }, [assetsOn, id, user]),
+  );
   useEffect(() => {
     if (!user || !isEnabled("phase2_breaks")) return;
     profileService.getProfile(user.id).then((p) => setRegisteredOn(p?.turnover_tax_registered_on ?? null)).catch(() => {});
@@ -691,6 +709,35 @@ export default function ExpenseDetailScreen() {
           >
             <Text style={{ ...typography.mBtn, color: colour.textOnPrimary }}>Open rental property</Text>
           </TouchableOpacity>
+        )}
+        {assetsOn && linkedAsset !== undefined && canonicalCategory(expense.category) === "Equipment & Tools" && expense.is_deductible && (
+          <View style={{ marginBottom: space.md }}>
+            <Text style={{ fontSize: 13, color: colour.textSub, lineHeight: 19, marginBottom: space.sm }}>
+              {linkedAsset
+                ? `Claimed over the years on Things you own, as ${linkedAsset.name}. It is not claimed in full here.`
+                : Number(expense.amount) >= 7000
+                  ? "Items of R7,000 or more are claimed over the years they last, not all at once. Add it to Things you own to claim it the right way."
+                  : "If this lasts for years, you can add it to Things you own. Items under R7,000 are still claimed in full this year."}
+            </Text>
+            <TouchableOpacity
+              onPress={() =>
+                router.push(
+                  (linkedAsset ? { pathname: "/asset-form", params: { id: linkedAsset.id } } : { pathname: "/asset-form", params: { expenseId: expense.id } }) as any,
+                )
+              }
+              style={{
+                backgroundColor: colour.white,
+                borderWidth: 1,
+                borderColor: colour.border,
+                borderRadius: radius.pill,
+                height: 52,
+                alignItems: "center",
+                justifyContent: "center",
+              }}
+            >
+              <Text style={{ ...typography.mBtn, color: colour.text }}>{linkedAsset ? "Open in Things you own" : "Add to Things you own"}</Text>
+            </TouchableOpacity>
+          </View>
         )}
         {!isWearAndTear && !isRentalCost && (<>
         <TouchableOpacity

@@ -376,7 +376,7 @@ export default function TaxLiabilityInputsScreen() {
       const p2 = await phase2Business(user.id, activeTaxYear, closingValue);
       const businessTaxableIncome = Math.max(
         0,
-        incomeTotals.totalIncome - deductionsFor(expenseTotals, adj) - adj.travelClaim - adj.foreignExempt + p2.stockChange,
+        incomeTotals.totalIncome - deductionsFor(expenseTotals, adj) - adj.travelClaim - adj.foreignExempt + p2.stockChange + (p2.assetRecoupments ?? 0),
       );
 
       const [primaryLumpSum, ...additionalLumpSumEntries] = normalisedLumpSumEntries;

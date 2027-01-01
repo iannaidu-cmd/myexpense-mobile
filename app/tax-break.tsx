@@ -9,6 +9,7 @@ import { MXHeader } from "@/components/MXHeader";
 import { MXTabBar } from "@/components/MXTabBar";
 import { isEnabled } from "@/lib/featureFlags";
 import { safeBack } from "@/lib/navigation";
+import { getActiveCompanyId } from "@/lib/workspace";
 import { taxBreakDetail, type TaxBreakId } from "@/lib/taxBreaks";
 import { taxDataForYear } from "@/lib/taxRules";
 import { homeOfficeService } from "@/services/homeOfficeService";
@@ -95,6 +96,8 @@ export default function TaxBreakScreen() {
         ? { label: "Add my time abroad", onPress: () => router.push("/working-abroad" as any) }
         : breakId === "retirement"
           ? { label: "Add contributions", onPress: () => router.push("/tax-liability-inputs" as any) }
+          : breakId === "equipment" && side === "self_employed" && isEnabled("phase2_breaks") && !getActiveCompanyId()
+            ? { label: "See things you own", onPress: () => router.push("/assets" as any) }
           : breakId === "equipment"
             ? { label: "See my equipment", onPress: () => router.push("/category-breakdown" as any) }
             : null;

@@ -63,6 +63,8 @@ const CATEGORY_META: Record<
   "Stock and materials":        { icon: "briefcase.fill",       color: C.accentDeep,   itr12Code: "S11(a)/S22" },
   "Bad debts":                  { icon: "exclamationmark.circle", color: C.dangerMid,  itr12Code: "S11(i)" },
   "Rental property":            { icon: "house.fill",           color: C.accentDeep,   itr12Code: "Rental" },
+  // Phase 2 (extra 4): allowances on the person's own asset list.
+  "Things you own":             { icon: "briefcase.fill",       color: C.midNavy2,     itr12Code: "S11(e)" },
 };
 
 const DEFAULT_META = { icon: "briefcase.fill", color: C.primary, itr12Code: "S11(a)" };
@@ -82,6 +84,11 @@ export default function CategoryBreakdownScreen() {
   const setExpenseFilters = useExpenseFilterStore((st) => st.setFilters);
   // Opens Expense history showing just this category for this tax year.
   const openCategoryExpenses = (name: string) => {
+    // Allowances on things you own are not expenses: open the list instead.
+    if (name === "Things you own") {
+      router.push("/assets" as any);
+      return;
+    }
     setExpenseFilters({
       category: canonicalCategory(name),
       deductible: "all",
@@ -399,7 +406,7 @@ export default function CategoryBreakdownScreen() {
                   onPress={() => openCategoryExpenses(selectedCat.name)}
                   style={{ flexDirection: "row", alignItems: "center", marginTop: space.md, gap: 4 }}
                 >
-                  <Text style={{ ...typography.labelS, color: C.onPrimary }}>See these expenses</Text>
+                  <Text style={{ ...typography.labelS, color: C.onPrimary }}>{selectedCat.name === "Things you own" ? "See the list" : "See these expenses"}</Text>
                   <IconSymbol name="chevron.right" size={12} color={C.onPrimary} />
                 </TouchableOpacity>
               </View>

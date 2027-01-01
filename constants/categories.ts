@@ -80,6 +80,9 @@ export const BAD_DEBTS_CATEGORY = "Bad debts";
 // picker: made on the rental property screens, with the SARS rental field in
 // sars_field. Declared in the ITR12 rental section, not the business one.
 export const RENTAL_CATEGORY = "Rental property";
+/** Phase 2 (extra 4): the year's allowances on things you own, in the
+ *  category breakdown. Not a category you can pick for an expense. */
+export const PERSONAL_ASSETS_CATEGORY = "Things you own";
 
 export const PERSONAL_BUSINESS_CATEGORIES: Category[] = [
   { label: STAFF_COSTS_CATEGORY, icon: "person.badge.fill",      code: "S11(a)",     deductible: true, examples: "Wages you pay staff, UIF, the skills levy (SDL) and staff training" },

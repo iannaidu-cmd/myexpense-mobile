@@ -42,6 +42,8 @@ import { isEnabled } from "@/lib/featureFlags";
 import { getActiveCompanyId } from "@/lib/workspace";
 import { buildRental, RENTAL_SECTION_TITLE, type RentalSection } from "@/lib/rental";
 import { rentalService } from "@/services/rentalService";
+import { assetService } from "@/services/assetService";
+import { withoutLinked } from "@/lib/personalAssets";
 
 // Whole rands, as eFiling takes them.
 const fmt = (n: number) =>
@@ -85,14 +87,18 @@ export default function ITR12ExportPreviewScreen() {
     try {
       const prof = await profileService.getProfile(user.id);
       const vatRegistered = prof?.vat_registered ?? false;
-      const [expenses, incomeEntries, liabilityEstimate, setupClaim, logbook] = await Promise.all([
+      const [allExpenses, incomeEntries, liabilityEstimate, setupClaim, logbook, assets] = await Promise.all([
         expenseService.getExpenses(user.id, taxYear),
         incomeService.getIncome(user.id, taxYear),
         taxLiabilityService.getEstimate(user.id, taxYear).catch(() => null),
         expenseService.getHomeOfficeSetupClaim(user.id, taxYear).catch(() => null),
         loadVehicleLogbook(user.id, taxYear),
+        // Phase 2 (extra 4): things you own; null without the flag.
+        assetService.personalFigures(user.id, taxYear).catch(() => null),
       ]);
-      const exp = buildExpenditure(expenses, vatRegistered, setupClaim?.amount ?? 0, logbook);
+      // An expense claimed through an asset comes in as its allowance.
+      const expenses = assets ? withoutLinked(allExpenses, assets.linkedIds) : allExpenses;
+      const exp = buildExpenditure(expenses, vatRegistered, setupClaim?.amount ?? 0, logbook, assets?.allowances ?? 0);
       setVehicleNote(vehicleClaimNote(expenses, logbook, taxYear));
       setProfile(prof);
       setExpenditure(exp);
@@ -106,7 +112,9 @@ export default function ITR12ExportPreviewScreen() {
       );
       // Phase 2 (F12): stock on hand; zero without the flag.
       const p2 = await phase2Business(user.id, taxYear, undefined).catch(() => null);
-      setResult(businessResult(buildIncome(incomeEntries), exp, p2 ? { opening: p2.opening, closing: p2.closing } : undefined));
+      const inc = buildIncome(incomeEntries);
+      if (assets) inc.recoupment += assets.recoupments;
+      setResult(businessResult(inc, exp, p2 ? { opening: p2.opening, closing: p2.closing } : undefined));
       setHomeOfficeSetupLabel(setupClaim?.description ?? null);
       const properties = isEnabled("phase2_breaks") && !getActiveCompanyId()
         ? await rentalService.list(user.id).catch(() => null)
@@ -650,7 +658,7 @@ export default function ITR12ExportPreviewScreen() {
                   {r.categories.map((c) => (
                     <View key={`${c.category}${c.fromSetup ? "-setup" : ""}`} style={{ flexDirection: "row", justifyContent: "space-between", marginBottom: 2 }}>
                       <Text style={{ fontSize: 11, color: colour.textSub, flex: 1 }}>
-                        {c.category} · {c.fromSetup ? "from setup" : `${c.count} ${c.count === 1 ? "item" : "items"}`}
+                        {c.category} · {c.fromSetup ? "from setup" : c.category === "Things you own" ? "from your list" : `${c.count} ${c.count === 1 ? "item" : "items"}`}
                       </Text>
                       <Text style={{ fontSize: 11, color: colour.textSub }}>{fmt(c.amount)}</Text>
                     </View>

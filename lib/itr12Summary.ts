@@ -15,7 +15,7 @@
 //     in the year it is bought; dearer items are spread over several years.
 // ─────────────────────────────────────────────────────────────────────────────
 
-import { CATEGORY_PARTIAL_CAPS, NON_DEDUCTIBLE_LABEL, RENTAL_CATEGORY, STOCK_CATEGORY } from "@/constants/categories";
+import { CATEGORY_PARTIAL_CAPS, NON_DEDUCTIBLE_LABEL, PERSONAL_ASSETS_CATEGORY, RENTAL_CATEGORY, STOCK_CATEGORY } from "@/constants/categories";
 import { medicalTaxCreditForYear } from "@/lib/taxRules";
 import { claimableInputVat, countsTowardVatTurnover, incomeExVat, incomeVat } from "@/lib/vat";
 import { ITR12_CATEGORIES } from "@/types/database";
@@ -273,6 +273,8 @@ export function buildExpenditure(
   homeOfficeSetupAmount = 0,
   /** Vehicle running costs claim this logbook share (lib/vehicleClaim.ts). */
   logbook?: VehicleLogbook,
+  /** Phase 2 (extra 4): allowances on things you own, 0 if none. */
+  capitalAllowances = 0,
 ): ExpenditureSummary {
   const byField = new Map<SarsExpenditureField, Map<string, FieldCategoryDetail>>();
   const retirementAnnuity = { amount: 0, count: 0 };
@@ -318,6 +320,7 @@ export function buildExpenditure(
   }
 
   if (homeOfficeSetupAmount > 0) add("Rental Paid", "Home Office", homeOfficeSetupAmount, 0, true);
+  if (capitalAllowances > 0) add("Capital Allowances", PERSONAL_ASSETS_CATEGORY, capitalAllowances, 0);
 
   const rows: FieldRow[] = SARS_EXPENDITURE_FIELDS.flatMap((field) => {
     const cats = byField.get(field);

@@ -233,6 +233,9 @@ export default function SettingsTabScreen() {
           if (isEmployee && BUSINESS_ROUTES.includes(item.route)) return [];
           if (companyOpen && PERSONAL_ONLY_ROUTES.includes(item.route)) return [];
           if (companyOpen && item.route === "/vat-summary") return [{ ...item, sub: "The company's VAT position" }];
+          // Extra 4: a self-employed person's own asset list, next to Home office.
+          if (item.route === "/home-office-setup" && !companyOpen && side === "self_employed" && isEnabled("phase2_breaks"))
+            return [item, { icon: "briefcase.fill", label: "Things you own", sub: "Laptops, tools and other work items", route: "/assets" }];
           if (item.route === "/profile")
             return [
               isEmployee ? { ...item, sub: "Name, email, tax number, medical aid" } : item,

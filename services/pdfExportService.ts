@@ -34,6 +34,8 @@ import { buildRental, isRentalCost, RENTAL_SECTION_TITLE, type RentalProperty } 
 import { isEnabled } from "@/lib/featureFlags";
 import { getActiveCompanyId } from "@/lib/workspace";
 import { rentalService } from "@/services/rentalService";
+import { assetService, type PersonalAssetFigures } from "@/services/assetService";
+import { withoutLinked } from "@/lib/personalAssets";
 import { expenseService, type HomeOfficeSetupClaim } from "@/services/expenseService";
 import { loadVehicleLogbook } from "@/services/vehicleLogbookService";
 import type { VehicleLogbook } from "@/lib/vehicleClaim";
@@ -93,7 +95,7 @@ function checkText(c: FilingCheck): string {
     case "duplicate":
       return `<strong>Possible duplicate:</strong> ${what} is logged ${c.count} times. Delete the extra ${c.count === 2 ? "entry" : "entries"} if it was one purchase.`;
     case "largeEquipment":
-      return `<strong>Equipment of R7&nbsp;000 or more:</strong> ${what}. SARS lets you claim items under R7&nbsp;000 in full in the year you buy them. Dearer items are claimed over several years, so this year's amount should be smaller.`;
+      return `<strong>Equipment of R7&nbsp;000 or more:</strong> ${what}. SARS lets you claim items under R7&nbsp;000 in full in the year you buy them. Dearer items are claimed over several years, so this year's amount should be smaller.${isEnabled("phase2_breaks") && !getActiveCompanyId() ? " Open the expense in MyExpense and add it to Things you own to claim it the right way." : ""}`;
     case "supermarketEntertainment":
       return `<strong>Supermarket under Entertainment:</strong> ${what}. Only claim it if it was for business entertaining, not personal groceries.`;
     case "bondInterest":
@@ -137,6 +139,9 @@ interface BuildOpts {
   /** Phase 2 (extra 2): the person's rental properties. Given only with
    *  phase2_breaks on; adds the Local Rental Income section per property. */
   rentalProperties?: RentalProperty[];
+  /** Phase 2 (extra 4): the person's own asset list. Given only with
+   *  phase2_breaks on and no company open. */
+  personalAssets?: PersonalAssetFigures | null;
 }
 
 /** How Cost of Sales was worked out, under the field in the pack. */
@@ -157,17 +162,21 @@ export function buildITR12HTML(opts: BuildOpts): string {
   const vatRegistered = profile.vat_registered;
   // On turnover tax the business section belongs on the TT03, not here.
   const turnoverTax = !!opts.turnoverTax;
+  // Extra 4: expenses claimed through an asset come in as its allowance.
+  const assets = turnoverTax ? null : opts.personalAssets ?? null;
+  const allExpenses = assets ? withoutLinked(opts.expenses, assets.linkedIds) : opts.expenses;
   const expenses = turnoverTax
-    ? opts.expenses.filter((e) => canonicalCategory(e.category) === RETIREMENT_ANNUITY_CATEGORY || isMedicalCategory(e.category) || isRentalCost(e))
-    : opts.expenses;
+    ? allExpenses.filter((e) => canonicalCategory(e.category) === RETIREMENT_ANNUITY_CATEGORY || isMedicalCategory(e.category) || isRentalCost(e))
+    : allExpenses;
   const homeOfficeSetup = turnoverTax ? null : opts.homeOfficeSetup;
   const logbook = turnoverTax ? undefined : opts.logbook;
   // The saved estimate is normal income tax on the business too, so it is
   // left out on turnover tax.
   const taxLiabilityEstimate = turnoverTax ? null : opts.taxLiabilityEstimate;
 
-  const expenditure = buildExpenditure(expenses, vatRegistered, homeOfficeSetup?.amount ?? 0, logbook);
+  const expenditure = buildExpenditure(expenses, vatRegistered, homeOfficeSetup?.amount ?? 0, logbook, assets?.allowances ?? 0);
   const income = buildIncome(turnoverTax ? opts.income.filter((i) => classifyIncome(i) !== "turnover") : opts.income);
+  if (assets) income.recoupment += assets.recoupments;
   const result = businessResult(income, expenditure, turnoverTax ? undefined : opts.stock);
   const stock = turnoverTax ? undefined : opts.stock;
   const checks = filingChecks(expenses, logbook);
@@ -216,7 +225,11 @@ export function buildITR12HTML(opts: BuildOpts): string {
     .map((r) => {
       const detail = r.categories
         .map((c) => {
-          const n = c.fromSetup ? "from your home office setup" : `${c.count} ${c.count === 1 ? "item" : "items"}`;
+          const n = c.fromSetup
+            ? "from your home office setup"
+            : c.category === "Things you own"
+              ? "this year's part of their cost, from your asset list"
+              : `${c.count} ${c.count === 1 ? "item" : "items"}`;
           return `${esc(c.category)} (${n}) ${fmtZAR(c.amount)}`;
         })
         .join("<br>");
@@ -571,6 +584,8 @@ export async function generateITR12PDF(opts: PDFExportOptions): Promise<void> {
   const rentalProperties = isEnabled("phase2_breaks") && !getActiveCompanyId()
     ? await rentalService.list(userId).catch(() => [])
     : undefined;
+  // Phase 2 (extra 4): things you own; null without the flag or with a company open.
+  const personalAssets = await assetService.personalFigures(userId, taxYear).catch(() => null);
 
   const html = buildITR12HTML({
     profile: {
@@ -595,6 +610,7 @@ export async function generateITR12PDF(opts: PDFExportOptions): Promise<void> {
     turnoverTax,
     stock: p2 ? { opening: p2.opening, closing: p2.closing } : undefined,
     rentalProperties,
+    personalAssets,
   });
 
   const { uri } = await Print.printToFileAsync({ html, base64: false });

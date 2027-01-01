@@ -11,6 +11,14 @@ import { loadVehicleLogbook } from "@/services/vehicleLogbookService";
 import { homeOfficeService, type HomeOfficeSetting } from "@/services/homeOfficeService";
 import type { Expense, NewExpense, UpdateExpense } from "@/types/database";
 import { workspaceCompanyId, workspaceOp, workspaceValue } from "@/lib/workspace";
+import { PERSONAL_ASSETS_CATEGORY } from "@/constants/categories";
+import { assetService, type PersonalAssetFigures } from "@/services/assetService";
+
+// Phase 2 (extra 4): a person's own assets. Null (no change) without
+// phase2_breaks or with a company open, and never fails the totals.
+function loadPersonalAssets(userId: string, taxYear: string): Promise<PersonalAssetFigures | null> {
+  return assetService.personalFigures(userId, taxYear).catch(() => null);
+}
 
 // Income-tax-deductible base of one expense row. A registered VAT vendor
 // claims input VAT back separately (VAT201), so only the VAT they can
@@ -184,19 +192,22 @@ export const expenseService = {
     const cached = getCached<ExpenseTotals>(key);
     if (cached) return cached;
 
-    const [{ data, error }, homeOffice, logbook] = await Promise.all([
+    const [{ data, error }, homeOffice, logbook, assets] = await Promise.all([
       allRows(supabase
         .from("expenses")
-        .select("amount, is_deductible, category, vat_amount, business_use_pct, gross_amount, vehicle_id, wear_and_tear_vehicle_id")
+        .select("id, amount, is_deductible, category, vat_amount, business_use_pct, gross_amount, vehicle_id, wear_and_tear_vehicle_id")
         .eq("user_id", userId).filter("company_id", workspaceOp(), workspaceValue())
         .eq("tax_year", taxYear)),
       loadHomeOfficeSetting(userId),
       loadVehicleLogbook(userId, taxYear),
+      loadPersonalAssets(userId, taxYear),
     ]);
 
     if (error) throw new Error(error.message);
 
     const expenses = data ?? [];
+    // Extra 4: an expense claimed through an asset comes off as its allowance.
+    const claimedAsAsset = (e: { id?: string }) => !!assets && !!e.id && assets.linkedIds.has(e.id);
     // Annual rent entered on the Home office setup screen. Counts as
     // a deduction only (it isn't a logged expense or receipt) and carries no
     // claimable VAT. See lib/homeOffice.ts for the no-double-count rule.
@@ -206,12 +217,12 @@ export const expenseService = {
       totalDeductions:
         expenses
           // Medical is a tax credit, never a business deduction.
-          .filter((e) => e.is_deductible && !isMedicalCategory(e.category))
+          .filter((e) => e.is_deductible && !isMedicalCategory(e.category) && !claimedAsAsset(e))
           .reduce((sum, e) => {
             const cap = CATEGORY_PARTIAL_CAPS[e.category] ?? 1;
             // Vehicle running costs: logbook share only (lib/vehicleClaim.ts).
             return sum + deductibleBase(withLogbookShare(e, logbook), vatRegistered) * cap;
-          }, 0) + setupClaim,
+          }, 0) + setupClaim + (assets?.allowances ?? 0),
       receiptCount: expenses.length,
       homeOfficeDeductions:
         expenses
@@ -339,21 +350,23 @@ export const expenseService = {
     const cached = getCached<Record<string, number>>(key);
     if (cached) return cached;
 
-    const [{ data, error }, homeOffice, logbook] = await Promise.all([
+    const [{ data, error }, homeOffice, logbook, assets] = await Promise.all([
       allRows(supabase
         .from("expenses")
-        .select("category, amount, vat_amount, business_use_pct, is_deductible, gross_amount, vehicle_id, wear_and_tear_vehicle_id")
+        .select("id, category, amount, vat_amount, business_use_pct, is_deductible, gross_amount, vehicle_id, wear_and_tear_vehicle_id")
         .eq("user_id", userId).filter("company_id", workspaceOp(), workspaceValue())
         .eq("tax_year", taxYear)
         .eq("is_deductible", true)),
       loadHomeOfficeSetting(userId),
       loadVehicleLogbook(userId, taxYear),
+      loadPersonalAssets(userId, taxYear),
     ]);
 
     if (error) throw new Error(error.message);
 
     // Medical is a tax credit, never a business deduction.
-    const rows = (data ?? []).filter((e) => !isMedicalCategory(e.category));
+    // Extra 4: expenses claimed through an asset are in its allowance instead.
+    const rows = (data ?? []).filter((e) => !isMedicalCategory(e.category) && !(assets && e.id && assets.linkedIds.has(e.id)));
     const result = rows.reduce<Record<string, number>>((acc, e) => {
       const cap = CATEGORY_PARTIAL_CAPS[e.category] ?? 1;
       acc[e.category] = (acc[e.category] ?? 0) + deductibleBase(withLogbookShare(e, logbook), vatRegistered) * cap;
@@ -364,6 +377,7 @@ export const expenseService = {
     if (setupClaim > 0) {
       result[HOME_OFFICE_CATEGORY] = (result[HOME_OFFICE_CATEGORY] ?? 0) + setupClaim;
     }
+    if (assets && assets.allowances > 0) result[PERSONAL_ASSETS_CATEGORY] = assets.allowances;
     setCached(key, result);
     return result;
   },
