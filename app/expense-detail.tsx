@@ -427,6 +427,10 @@ export default function ExpenseDetailScreen() {
   // Phase 2 (extra 2): a rental property cost is changed on its property screen.
   const isRentalCost = expense.category === RENTAL_CATEGORY;
   const rentalHref = expense.rental_property_id ? `/rental-property?id=${expense.rental_property_id}` : "/rental-properties";
+  // A sole proprietor's payroll month makes its own Staff costs expense; it
+  // changes with the payroll, so it's changed there.
+  const isPayrollCost = !!expense.payroll_month_id;
+  const payrollHref = `/payroll?month=${(expense.expense_date ?? "").slice(0, 7)}`;
 
   const claimable = expense.is_deductible ? Number(expense.amount) : 0;
   const noTurnoverEffect =
@@ -457,7 +461,7 @@ export default function ExpenseDetailScreen() {
         showBack
         right={isWearAndTear ? undefined : (
           <TouchableOpacity
-            onPress={() => router.push((isRentalCost ? rentalHref : `/edit-expense?id=${expense.id}`) as any)}
+            onPress={() => router.push((isPayrollCost ? payrollHref : isRentalCost ? rentalHref : `/edit-expense?id=${expense.id}`) as any)}
             style={{ backgroundColor: colour.white, borderWidth: 1, borderColor: colour.border, borderRadius: radius.pill, paddingHorizontal: space.md, paddingVertical: space.xs }}
           >
             <Text style={{ ...typography.labelS, color: colour.text }}>Edit</Text>
@@ -739,7 +743,28 @@ export default function ExpenseDetailScreen() {
             </TouchableOpacity>
           </View>
         )}
-        {!isWearAndTear && !isRentalCost && (<>
+        {isPayrollCost && (
+          <View style={{ marginBottom: space.md }}>
+            <Text style={{ fontSize: 13, color: colour.textSub, lineHeight: 19, marginBottom: space.sm }}>
+              Made from your payroll. To change or remove it, change that month&apos;s payroll.
+            </Text>
+            <TouchableOpacity
+              onPress={() => router.push(payrollHref as any)}
+              style={{
+                backgroundColor: colour.white,
+                borderWidth: 1,
+                borderColor: colour.border,
+                borderRadius: radius.pill,
+                height: 52,
+                alignItems: "center",
+                justifyContent: "center",
+              }}
+            >
+              <Text style={{ ...typography.mBtn, color: colour.text }}>Open payroll</Text>
+            </TouchableOpacity>
+          </View>
+        )}
+        {!isWearAndTear && !isRentalCost && !isPayrollCost && (<>
         <TouchableOpacity
           onPress={() => router.push(`/edit-expense?id=${expense.id}` as any)}
           style={{

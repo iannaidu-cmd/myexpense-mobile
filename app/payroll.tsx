@@ -6,6 +6,9 @@
 // Opens from company Reports, the SARS dates EMP201 and EMP501 rows (C15)
 // and their reminders. Figures are labelled Estimate unless the owner typed
 // the PAYE from their payroll.
+// A sole proprietor with staff (no company open, phase2_breaks) gets the same
+// screen for their own PAYE number (stores/payrollEmployer.ts). Each month
+// they save also makes a Staff costs expense for their ITR12.
 import { SourceLine, TextField } from "@/components/CompanyUi";
 import { DateRow } from "@/components/DateRow";
 import { Card, OptionRow, PrimaryButton, SecondaryButton, rand } from "@/components/EmployeeUi";
@@ -42,10 +45,13 @@ import {
 import { fmtShortDate } from "@/lib/sarsDates";
 import { shareEmp201WorksheetPDF } from "@/services/emp201Service";
 import { expenseService } from "@/services/expenseService";
-import { broughtForwardFrom, payrollService, type PayrollMonthRow, type PayrollReconciliation } from "@/services/payrollService";
+import { broughtForwardFrom, payrollService, staffCostFor, type PayrollMonthRow, type PayrollReconciliation } from "@/services/payrollService";
 import { teamService, type EtiEmployeeRow } from "@/services/teamService";
 import { useAuthStore } from "@/stores/authStore";
-import { useActiveCompany } from "@/stores/companyStore";
+import { usePayrollEmployer } from "@/stores/payrollEmployer";
+import { STAFF_COSTS_CATEGORY } from "@/constants/categories";
+import { FREE_USE_LIMIT } from "@/constants/freeTier";
+import { countFreeUses } from "@/services/freeUsageService";
 import { colour, radius, space } from "@/tokens";
 import { useFocusEffect, useLocalSearchParams, useRouter } from "expo-router";
 import React, { useCallback, useMemo, useState } from "react";
@@ -67,8 +73,13 @@ const shortDay = (iso: string) => new Date(`${iso}T00:00:00`).toLocaleDateString
 export default function PayrollScreen() {
   const router = useRouter();
   const params = useLocalSearchParams<{ tab?: string; month?: string }>();
-  const company = useActiveCompany();
+  const employer = usePayrollEmployer();
+  const person = employer?.kind === "person";
   const userId = useAuthStore((s) => s.user?.id);
+  const isPremium = useAuthStore((s) => s.isPremium);
+  // What the pay is booked as: Salaries and wages for a company, Staff costs
+  // for a sole proprietor. Expenses the payroll made itself aren't counted.
+  const costCategory = person ? STAFF_COSTS_CATEGORY : SALARIES;
 
   const [tab, setTab] = useState<Tab>(params.tab === "year-end" ? "year-end" : "monthly");
   const [ym, setYm] = useState<YearMonth>(() => parseMonth(params.month) ?? emp201MonthFor());
@@ -86,12 +97,12 @@ export default function PayrollScreen() {
   const endYear = emp501YearFor();
 
   const load = useCallback(async () => {
-    if (!company) return;
+    if (!employer) return;
     try {
       const [m, e, r] = await Promise.all([
-        payrollService.months(company.id),
-        teamService.etiEmployees(company.id).catch(() => [] as EtiEmployeeRow[]),
-        payrollService.reconciliations(company.id, endYear),
+        payrollService.months(employer.key),
+        teamService.etiEmployees(employer.key).catch(() => [] as EtiEmployeeRow[]),
+        payrollService.reconciliations(employer.key, endYear),
       ]);
       setMonths(m);
       setEti(e);
@@ -100,22 +111,22 @@ export default function PayrollScreen() {
     } catch {
       setFailed(true);
     }
-  }, [company, endYear]);
+  }, [employer, endYear]);
   useFocusEffect(useCallback(() => { load(); }, [load]));
 
   // The company's Salaries and wages expenses for the month, to check against.
   useFocusEffect(
     useCallback(() => {
-      if (!userId || !company) return;
+      if (!userId || !employer) return;
       let live = true;
       const start = ymIso(ym);
       const end = localISODate(new Date(ym.year, ym.month, 0));
       expenseService
         .getExpensesInRange(userId, start, end)
-        .then((list) => live && setSalaries(list.filter((x: any) => x.category === SALARIES).reduce((s: number, x: any) => s + Number(x.amount), 0)))
+        .then((list) => live && setSalaries(list.filter((x: any) => x.category === costCategory && !x.payroll_month_id).reduce((s: number, x: any) => s + Number(x.amount), 0)))
         .catch(() => live && setSalaries(null));
       return () => { live = false; };
-    }, [userId, company, ym]),
+    }, [userId, employer, ym, costCategory]),
   );
 
   const saved = months?.find((m) => ymEqual({ year: Number(m.month.slice(0, 4)), month: Number(m.month.slice(5, 7)) }, ym)) ?? null;
@@ -123,11 +134,11 @@ export default function PayrollScreen() {
   const previousMonthRow = months?.find((m) => m.month === ymIso(ymShift(ym, -1))) ?? null;
   const etiThisMonth = useMemo(() => emp201Rows({ employees: eti, year: ym.year, month: ym.month }).total, [eti, ym]);
 
-  if (!company) {
+  if (!employer) {
     return (
       <SafeAreaView edges={["top"]} style={{ flex: 1, backgroundColor: colour.background }}>
         <MXHeader title="Payroll returns" showBack onBack={() => safeBack(router)} />
-        <Text style={{ padding: space.lg, fontSize: 15, color: colour.textSub }}>Open a company to see its payroll returns.</Text>
+        <Text style={{ padding: space.lg, fontSize: 15, color: colour.textSub }}>Open a company to see its payroll returns. If you work for yourself and employ staff, choose "Self-employed" under How you earn.</Text>
       </SafeAreaView>
     );
   }
@@ -141,9 +152,20 @@ export default function PayrollScreen() {
         etiCalculated={etiThisMonth}
         etiBroughtForward={broughtForwardFrom(ym, previousMonthRow)}
         onBack={() => setEditing(false)}
+        person={person}
         onSave={async (lines, names, payeOverride) => {
+          // A sole proprietor's month adds a Staff costs expense, so it counts
+          // as one of the free plan's uses, like any other expense.
+          if (person && !isPremium && userId && !saved) {
+            const count = await countFreeUses(userId).catch(() => null);
+            if (count !== null && count >= FREE_USE_LIMIT) {
+              setEditing(false);
+              router.push("/paywall-upgrade?from=expense_limit" as any);
+              return;
+            }
+          }
           const bf = broughtForwardFrom(ym, previousMonthRow);
-          const { figures } = await payrollService.saveMonth(company.id, ym, { lines, names, payeOverride, etiCalculated: etiThisMonth, etiBroughtForward: bf });
+          const { figures } = await payrollService.saveMonth(employer.key, ym, { lines, names, payeOverride, etiCalculated: etiThisMonth, etiBroughtForward: bf });
           setEditing(false);
           await load();
           const t = emp201Totals(ym, figures, { calculated: etiThisMonth, broughtForward: bf });
@@ -179,13 +201,13 @@ export default function PayrollScreen() {
         sentOn={sent?.sent_on ?? null}
         onBack={() => setSending(null)}
         onSave={async (d) => {
-          await payrollService.markSent(company.id, sending.endYear, sending.kind, d);
+          await payrollService.markSent(employer.key, sending.endYear, sending.kind, d);
           setSending(null);
           await load();
           showNotice({ title: `${sending.kind === "interim" ? "Mid-year" : "Year-end"} check marked as sent.` });
         }}
         onClear={async () => {
-          await payrollService.clearSent(company.id, sending.endYear, sending.kind);
+          await payrollService.clearSent(employer.key, sending.endYear, sending.kind);
           setSending(null);
           await load();
         }}
@@ -201,7 +223,7 @@ export default function PayrollScreen() {
     setBusy(true);
     try {
       await shareEmp201WorksheetPDF({
-        companyName: company.name,
+        companyName: employer.name,
         year: ym.year,
         month: ym.month,
         employees: eti,
@@ -221,8 +243,8 @@ export default function PayrollScreen() {
     const s = summaries.find((x) => x.period.kind === kind)!;
     setBusy(true);
     try {
-      if (format === "pdf") await payrollService.shareEmp501PDF(s, company.name);
-      else await payrollService.shareEmp501CSV(s, company.name);
+      if (format === "pdf") await payrollService.shareEmp501PDF(s, employer.name);
+      else await payrollService.shareEmp501CSV(s, employer.name);
       setSummarySheet(false);
       showNotice({ title: "Your EMP501 summary is ready." });
     } catch {
@@ -235,7 +257,7 @@ export default function PayrollScreen() {
   return (
     <SafeAreaView edges={["top"]} style={{ flex: 1, backgroundColor: colour.background }}>
       <StatusBar barStyle="dark-content" />
-      <MXHeader title="Payroll returns" subtitle={company.name} showBack onBack={() => safeBack(router)} />
+      <MXHeader title="Payroll returns" subtitle={employer.name} showBack onBack={() => safeBack(router)} />
       <ScrollView contentContainerStyle={{ padding: space.lg, paddingBottom: space["5xl"] }}>
         <Tabs value={tab} onChange={setTab} />
 
@@ -252,6 +274,9 @@ export default function PayrollScreen() {
             setYm={setYm}
             saved={saved}
             salaries={salaries}
+            person={person}
+            costLabel={costCategory}
+            onEti={() => router.push("/eti-tracker" as any)}
             onEdit={() => setEditing(true)}
             onMark={() => setMarking(true)}
             onFigures={getFigures}
@@ -366,12 +391,15 @@ function Tabs({ value, onChange }: { value: Tab; onChange: (t: Tab) => void }) {
 }
 
 function Monthly({
-  ym, setYm, saved, salaries, onEdit, onMark, onFigures, busy,
+  ym, setYm, saved, salaries, person, costLabel, onEti, onEdit, onMark, onFigures, busy,
 }: {
   ym: YearMonth;
   setYm: (f: (y: YearMonth) => YearMonth) => void;
   saved: PayrollMonthRow | null;
   salaries: number | null;
+  person: boolean;
+  costLabel: string;
+  onEti: () => void;
   onEdit: () => void;
   onMark: () => void;
   onFigures: () => void;
@@ -407,16 +435,22 @@ function Monthly({
         <Card>
           <Text style={{ fontSize: 16, fontWeight: "800", color: colour.text }}>No payroll for {name} yet</Text>
           <Text style={{ fontSize: 14, color: colour.textSub, marginTop: 6, lineHeight: 20 }}>
-            Add each person's gross pay for {name}, including any salary the company pays you as a director. We work out the PAYE, UIF and SDL for the EMP201, due {fmtShortDate(due)}.
+            {person
+              ? `Add each staff member's gross pay for ${name}. Leave yourself out: as a sole proprietor you aren't on your own payroll.`
+              : `Add each person's gross pay for ${name}, including any salary the company pays you as a director.`}{" "}We work out the PAYE, UIF and SDL for the EMP201, due {fmtShortDate(due)}.
           </Text>
           {salaries != null && salaries > 0 && (
             <Text style={{ fontSize: 13.5, color: colour.text, marginTop: 8, lineHeight: 19 }}>
-              Your {SALARIES} expenses for {name} add up to {randCents(salaries)}. Once you add the payroll, company tax uses it for {name} instead of these expenses.
+              {person
+                ? `Your ${costLabel} expenses for ${name} add up to ${randCents(salaries)}. The payroll adds its own ${costLabel} expense, so delete these if they're the same pay.`
+                : `Your ${costLabel} expenses for ${name} add up to ${randCents(salaries)}. Once you add the payroll, company tax uses it for ${name} instead of these expenses.`}
             </Text>
           )}
         </Card>
         <Text style={{ fontSize: 13, color: colour.textSub, lineHeight: 19 }}>
-          Only needed if the company pays salaries. A company with staff sends SARS an EMP201 every month, by the 7th.
+          {person
+            ? "Only needed if you employ staff. An employer sends SARS an EMP201 every month, by the 7th."
+            : "Only needed if the company pays salaries. A company with staff sends SARS an EMP201 every month, by the 7th."}
         </Text>
         <SourceLine source={PAYROLL_SOURCE} checked={PAYROLL_CHECKED} />
         <PrimaryButton label={`Add the ${name} payroll`} onPress={onEdit} />
@@ -455,8 +489,8 @@ function Monthly({
 
       <Text style={{ fontSize: 13.5, color: colour.textSub, lineHeight: 20 }}>
         {saved.sdl > 0
-          ? `SDL applies because the company pays more than ${rand(SDL_THRESHOLD)} a year in salaries.`
-          : `No SDL: the company pays ${rand(SDL_THRESHOLD)} a year or less in salaries.`}
+          ? `SDL applies because ${person ? "you pay" : "the company pays"} more than ${rand(SDL_THRESHOLD)} a year in salaries.`
+          : `No SDL: ${person ? "you pay" : "the company pays"} ${rand(SDL_THRESHOLD)} a year or less in salaries.`}
         {estimate
           ? ` PAYE is worked out from the SARS tax tables for each person's pay. It doesn't include medical aid credits, retirement fund contributions or the extra rebate for staff aged 65 or older.`
           : " PAYE is the amount you typed from your payroll."}
@@ -464,14 +498,21 @@ function Monthly({
         {" "}Check the figures against your payslips before you submit on eFiling.
       </Text>
       <Text style={{ fontSize: 13.5, color: colour.text, lineHeight: 20, marginTop: 8 }}>
-        Company tax uses this payroll for {name}: {rand(saved.gross_pay)} in salaries, plus the company's share of UIF and the SDL.
-        {hasSalaryExpenses ? ` Your ${SALARIES} expenses for ${name} (${randCents(salaries!)}) aren't counted again.` : ""}
+        {person
+          ? `Your tax return counts this payroll as a ${costLabel} expense of ${randCents(staffCostFor(saved).amount)} for ${name}: the pay plus your share of UIF and the SDL.`
+          : `Company tax uses this payroll for ${name}: ${rand(saved.gross_pay)} in salaries, plus the company's share of UIF and the SDL.`}
+        {hasSalaryExpenses
+          ? person
+            ? ` You also have other ${costLabel} expenses of ${randCents(salaries!)} for ${name}. If they're the same pay, delete them so it isn't counted twice.`
+            : ` Your ${costLabel} expenses for ${name} (${randCents(salaries!)}) aren't counted again.`
+          : ""}
       </Text>
 
       <SourceLine source={EMP201_SOURCE} checked={PAYROLL_CHECKED} />
       <PrimaryButton label={busy ? "Making the worksheet..." : "Get my EMP201 figures"} disabled={busy} onPress={onFigures} />
       <SecondaryButton label={saved.paid_on ? "Change the payment" : "Mark as paid"} onPress={onMark} />
       <SecondaryButton label="Change the payroll" onPress={onEdit} />
+      {person && <SecondaryButton label="Young staff incentive" onPress={onEti} />}
     </>
   );
 }
@@ -486,8 +527,9 @@ function Line({ label, value, strong, last }: { label: string; value: string; st
 }
 
 function EditPayroll({
-  ym, start, copiedFrom, etiCalculated, etiBroughtForward, onBack, onSave,
+  ym, start, copiedFrom, etiCalculated, etiBroughtForward, person, onBack, onSave,
 }: {
+  person: boolean;
   ym: YearMonth;
   start: PayrollMonthRow | null;
   copiedFrom: PayrollMonthRow | null;
@@ -516,7 +558,7 @@ function EditPayroll({
       <MXHeader title={`${name} payroll`} subtitle={String(ym.year)} showBack onBack={onBack} />
       <ScrollView contentContainerStyle={{ padding: space.lg, paddingBottom: space["5xl"] }} keyboardShouldPersistTaps="handled">
         <Text style={{ fontSize: 14, color: colour.textSub, lineHeight: 20, marginBottom: space.md }}>
-          Each person's name and gross pay for {name}, before anything is taken off. Include any salary the company pays you as a director. The names let us work out each person's tax certificate at year end.
+          Each person's name and gross pay for {name}, before anything is taken off.{person ? " Leave yourself out." : " Include any salary the company pays you as a director."} The names let us work out each person's tax certificate at year end.
           {copiedFrom ? ` Filled in from ${monthName(Number(copiedFrom.month.slice(5, 7)))}. Change anything that's different.` : ""}
         </Text>
         {lines.map((l, i) => (

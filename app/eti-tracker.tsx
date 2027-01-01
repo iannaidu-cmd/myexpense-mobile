@@ -1,7 +1,8 @@
 // Phase 2, D7: Tax break for hiring young people (the employment tax
 // incentive). The owner's list of employees, this month's estimate for each,
 // and the EMP201 worksheet (L6). On the Growth plan; on Starter or no plan
-// it shows what it is and the plan it needs.
+// it shows what it is and the plan it needs. A sole proprietor with staff
+// (stores/payrollEmployer.ts) uses it on MyExpense Pro.
 import { SourceLine } from "@/components/CompanyUi";
 import { Card, PrimaryButton, SecondaryButton } from "@/components/EmployeeUi";
 import { MXHeader } from "@/components/MXHeader";
@@ -15,7 +16,8 @@ import { payrollFigures, ymIso } from "@/lib/payroll";
 import { shareEmp201WorksheetPDF } from "@/services/emp201Service";
 import { payrollService, type PayrollMonthRow } from "@/services/payrollService";
 import { teamService, type EtiEmployeeRow } from "@/services/teamService";
-import { useActiveCompany } from "@/stores/companyStore";
+import { useAuthStore } from "@/stores/authStore";
+import { usePayrollEmployer } from "@/stores/payrollEmployer";
 import { colour, radius, space } from "@/tokens";
 import { useFocusEffect, useRouter } from "expo-router";
 import React, { useCallback, useState } from "react";
@@ -26,7 +28,9 @@ const MONTH_NAMES = ["January", "February", "March", "April", "May", "June", "Ju
 
 export default function EtiTrackerScreen() {
   const router = useRouter();
-  const company = useActiveCompany();
+  const company = usePayrollEmployer();
+  const person = company?.kind === "person";
+  const isPremium = useAuthStore((s) => s.isPremium);
   const now = new Date();
   const [ym, setYm] = useState({ year: now.getFullYear(), month: now.getMonth() + 1 });
   const [list, setList] = useState<EtiEmployeeRow[] | null>(null);
@@ -38,21 +42,21 @@ export default function EtiTrackerScreen() {
     useCallback(() => {
       if (!company) return;
       let live = true;
-      teamService
-        .planOf(company.id)
+      // A sole proprietor has no company plan: Pro decides instead.
+      (person ? Promise.resolve(isPremium ? "growth" : null) : teamService.planOf(company.key as string))
         .then(async (p) => {
           if (!live) return;
           const pl = isCompanyPlan(p) ? p : null;
           setPlan(pl);
           if (planIncludes(pl, "growth")) {
-            const l = await teamService.etiEmployees(company.id);
+            const l = await teamService.etiEmployees(company.key);
             if (live) setList(l);
           }
           setFailed(false);
         })
         .catch(() => live && setFailed(true));
       return () => { live = false; };
-    }, [company]),
+    }, [company, person, isPremium]),
   );
 
   const shift = (by: number) =>
@@ -66,7 +70,7 @@ export default function EtiTrackerScreen() {
     setDownloading(true);
     try {
       // The month's payroll (C16), if entered, fills in PAYE, SDL and UIF.
-      const saved = (await payrollService.months(company.id).catch(() => [] as PayrollMonthRow[]))
+      const saved = (await payrollService.months(company.key).catch(() => [] as PayrollMonthRow[]))
         .find((m) => m.month === ymIso(ym)) ?? null;
       await shareEmp201WorksheetPDF({
         companyName: company.name,
@@ -108,10 +112,31 @@ export default function EtiTrackerScreen() {
     <>
       <Text style={{ fontSize: 21, fontWeight: "800", color: colour.text, letterSpacing: -0.3 }}>Tax break for hiring young people</Text>
       <Text style={{ fontSize: 14, color: colour.textSub, marginTop: 6, marginBottom: space.lg, lineHeight: 20 }}>
-        Staff aged 18 to 29 may lower the PAYE the company pays. SARS calls this the employment tax incentive (ETI).
+        Staff aged 18 to 29 may lower the PAYE {person ? "you pay" : "the company pays"}. SARS calls this the employment tax incentive (ETI).
       </Text>
     </>
   );
+
+  if (!planIncludes(plan, "growth") && person) {
+    return (
+      <SafeAreaView edges={["top"]} style={{ flex: 1, backgroundColor: colour.background }}>
+        <StatusBar barStyle="dark-content" />
+        {header}
+        <ScrollView contentContainerStyle={{ padding: space.lg, paddingBottom: space["5xl"] }}>
+          {intro}
+          <Card>
+            <Text style={{ fontSize: 16, fontWeight: "800", color: colour.text }}>Young staff incentive</Text>
+            <Text style={{ fontSize: 13, fontWeight: "700", color: colour.textSub, marginTop: 2 }}>On MyExpense Pro</Text>
+            <Text style={{ fontSize: 14, color: colour.text, marginTop: 10, lineHeight: 20 }}>
+              See which staff aged 18 to 29 may qualify for lower PAYE.
+            </Text>
+          </Card>
+          <PrimaryButton label="See Pro" onPress={() => router.push("/paywall-upgrade?from=eti" as any)} />
+          <SecondaryButton label="Not now" onPress={() => safeBack(router)} />
+        </ScrollView>
+      </SafeAreaView>
+    );
+  }
 
   if (!planIncludes(plan, "growth")) {
     return (

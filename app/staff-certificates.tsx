@@ -2,8 +2,9 @@
 // or IT3(a) when no tax was taken off), worked out from the saved monthly
 // payroll. The owner adds each person's ID and tax number here, then
 // downloads the figures to issue the certificates through e@syFile or their
-// payroll software. Opens from Payroll returns > Year-end. Company owners
-// only (row security on payroll_months and payroll_people). Rules in
+// payroll software. Opens from Payroll returns > Year-end. The company's
+// owner, or a sole proprietor for their own staff (stores/payrollEmployer.ts);
+// row security on payroll_months and payroll_people. Rules in
 // lib/staffCertificates.ts.
 import { SourceLine, TextField } from "@/components/CompanyUi";
 import { Card, ListRow, OptionRow, PrimaryButton, Row, SecondaryButton, rand } from "@/components/EmployeeUi";
@@ -23,7 +24,7 @@ import {
   type StaffCertificate,
 } from "@/lib/staffCertificates";
 import { payrollService, type PayrollMonthRow } from "@/services/payrollService";
-import { useActiveCompany } from "@/stores/companyStore";
+import { usePayrollEmployer } from "@/stores/payrollEmployer";
 import { colour, radius, space } from "@/tokens";
 import { useFocusEffect, useLocalSearchParams, useRouter } from "expo-router";
 import React, { useCallback, useMemo, useState } from "react";
@@ -33,7 +34,7 @@ import { SafeAreaView } from "react-native-safe-area-context";
 export default function StaffCertificatesScreen() {
   const router = useRouter();
   const params = useLocalSearchParams<{ year?: string }>();
-  const company = useActiveCompany();
+  const company = usePayrollEmployer();
   const endYear = Number(params.year) >= 2000 ? Number(params.year) : emp501YearFor();
 
   const [months, setMonths] = useState<PayrollMonthRow[] | null>(null);
@@ -46,7 +47,7 @@ export default function StaffCertificatesScreen() {
   const load = useCallback(async () => {
     if (!company) return;
     try {
-      const [m, p] = await Promise.all([payrollService.months(company.id), payrollService.people(company.id)]);
+      const [m, p] = await Promise.all([payrollService.months(company.key), payrollService.people(company.key)]);
       setMonths(m);
       setPeople(p);
       setFailed(false);
@@ -78,7 +79,7 @@ export default function StaffCertificatesScreen() {
     return (
       <SafeAreaView edges={["top"]} style={{ flex: 1, backgroundColor: colour.background }}>
         <MXHeader title="Staff tax certificates" showBack onBack={() => safeBack(router)} />
-        <Text style={{ padding: space.lg, fontSize: 15, color: colour.textSub }}>Open a company to see its staff tax certificates.</Text>
+        <Text style={{ padding: space.lg, fontSize: 15, color: colour.textSub }}>Open a company, or choose "Self-employed" under How you earn, to see staff tax certificates.</Text>
       </SafeAreaView>
     );
   }
@@ -166,7 +167,7 @@ export default function StaffCertificatesScreen() {
           cert={open}
           onClose={() => setOpen(null)}
           onSave={async (v) => {
-            await payrollService.savePerson(company.id, { full_name: open.name, ...v });
+            await payrollService.savePerson(company.key, { full_name: open.name, ...v });
             setOpen(null);
             await load();
             showNotice({ title: `Saved ${open.name}'s details.` });

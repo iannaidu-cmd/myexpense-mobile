@@ -2,7 +2,11 @@
 // The company's monthly payroll (payroll_months) and when each EMP501 was
 // sent (payroll_reconciliations). Tables from migration
 // 20261231090000_payroll_returns; row security lets only the company's owner
-// read or change them. Downloads: the EMP201 worksheet (L6, via
+// read or change them. A sole proprietor with staff (migration
+// 20270101200000) has the same rows under their user_id with no company:
+// pass { userId } instead of a company id. Each month they save also makes
+// one "Staff costs" expense (gross pay plus their UIF share and SDL), so the
+// pay reaches their ITR12 like any other business cost. Downloads: the EMP201 worksheet (L6, via
 // services/emp201Service.ts) and the EMP501 summary (PDF or CSV).
 // ─────────────────────────────────────────────────────────────────────────────
 
@@ -27,15 +31,29 @@ import {
   type CertificateYear,
   type PayrollPerson,
 } from "@/lib/staffCertificates";
+import { STAFF_COSTS_CATEGORY } from "@/constants/categories";
+import { invalidatePrefix } from "@/lib/queryCache";
 import { supabase } from "@/lib/supabase";
+import { taxYearForDate } from "@/lib/taxRules";
 import { shareCsvFile } from "@/services/csvExportService";
 import { colour } from "@/tokens";
 import * as Print from "expo-print";
 import * as Sharing from "expo-sharing";
 
+/** Whose payroll: a company id, or a sole proprietor's own user id. */
+export type EmployerKey = string | { userId: string };
+const isPerson = (e: EmployerKey): e is { userId: string } => typeof e !== "string";
+const ownerCols = (e: EmployerKey) => (isPerson(e) ? { user_id: e.userId } : { company_id: e });
+const ownerCol = (e: EmployerKey) => (isPerson(e) ? "user_id" : "company_id");
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+function scope(q: any, e: EmployerKey): any {
+  return isPerson(e) ? q.eq("user_id", e.userId).is("company_id", null) : q.eq("company_id", e);
+}
+
 export interface PayrollMonthRow extends StoredPayrollMonth {
   id: string;
-  company_id: string;
+  company_id: string | null;
+  user_id?: string | null;
   pay_lines: number[];
   /** The name on each pay line, same order as pay_lines. Empty before names were kept. */
   pay_line_names: string[];
@@ -75,11 +93,8 @@ export function broughtForwardFrom(ym: YearMonth, previous: PayrollMonthRow | nu
 
 export const payrollService = {
   /** Every saved month for the company, newest first. */
-  months: async (companyId: string): Promise<PayrollMonthRow[]> => {
-    const { data, error } = await supabase
-      .from("payroll_months")
-      .select("*")
-      .eq("company_id", companyId)
+  months: async (employer: EmployerKey): Promise<PayrollMonthRow[]> => {
+    const { data, error } = await scope(supabase.from("payroll_months").select("*"), employer)
       .order("month", { ascending: false });
     if (error) throw new Error(error.message);
     return (data ?? []).map(clean);
@@ -87,7 +102,7 @@ export const payrollService = {
 
   /** Saves (or replaces) one month's payroll, with its figures as worked out now. */
   saveMonth: async (
-    companyId: string,
+    employer: EmployerKey,
     ym: YearMonth,
     v: { lines: number[]; names?: string[]; payeOverride: number | null; etiCalculated: number; etiBroughtForward: number },
   ): Promise<{ row: PayrollMonthRow; figures: PayrollFigures }> => {
@@ -99,7 +114,7 @@ export const payrollService = {
       .from("payroll_months")
       .upsert(
         {
-          company_id: companyId,
+          ...ownerCols(employer),
           month: ymIso(ym),
           pay_lines: kept.map((l) => l.n),
           pay_line_names: kept.map((l) => l.name),
@@ -113,7 +128,7 @@ export const payrollService = {
           eti_calculated: t.etiCalculated,
           eti_utilised: t.etiUtilised,
         },
-        { onConflict: "company_id,month" },
+        { onConflict: `${ownerCol(employer)},month` },
       )
       .select()
       .single();
@@ -123,32 +138,31 @@ export const payrollService = {
     if (named.length) {
       await supabase
         .from("payroll_people")
-        .upsert(named.map((full_name) => ({ company_id: companyId, full_name })), { onConflict: "company_id,name_key", ignoreDuplicates: true });
+        .upsert(named.map((full_name) => ({ ...ownerCols(employer), full_name })), { onConflict: `${ownerCol(employer)},name_key`, ignoreDuplicates: true });
     }
-    return { row: clean(data), figures: f };
+    const row = clean(data);
+    if (isPerson(employer)) await syncStaffCostExpense(employer.userId, row);
+    return { row, figures: f };
   },
 
   /** The company's staff as named on the payroll, with their ID and tax numbers. */
-  people: async (companyId: string): Promise<PayrollPerson[]> => {
-    const { data, error } = await supabase
-      .from("payroll_people")
-      .select("id, full_name, id_number, tax_number")
-      .eq("company_id", companyId)
+  people: async (employer: EmployerKey): Promise<PayrollPerson[]> => {
+    const { data, error } = await scope(supabase.from("payroll_people").select("id, full_name, id_number, tax_number"), employer)
       .order("full_name");
     if (error) throw new Error(error.message);
     return (data ?? []) as PayrollPerson[];
   },
 
   /** Saves a person's ID and tax numbers, matched by name. */
-  savePerson: async (companyId: string, p: PayrollPerson): Promise<void> => {
+  savePerson: async (employer: EmployerKey, p: PayrollPerson): Promise<void> => {
     const { error } = await supabase.from("payroll_people").upsert(
       {
-        company_id: companyId,
+        ...ownerCols(employer),
         full_name: p.full_name.trim().replace(/\s+/g, " "),
         id_number: p.id_number?.trim() || null,
         tax_number: p.tax_number?.trim() || null,
       },
-      { onConflict: "company_id,name_key" },
+      { onConflict: `${ownerCol(employer)},name_key` },
     );
     if (error) throw new Error(error.message);
   },
@@ -173,32 +187,51 @@ export const payrollService = {
   },
 
   deleteMonth: async (id: string): Promise<void> => {
+    // A sole proprietor's Staff costs expense for the month goes with it
+    // (foreign key, on delete cascade).
     const { error } = await supabase.from("payroll_months").delete().eq("id", id);
     if (error) throw new Error(error.message);
+    invalidatePrefix("exp:");
   },
 
-  reconciliations: async (companyId: string, endYear: number): Promise<PayrollReconciliation[]> => {
-    const { data, error } = await supabase
-      .from("payroll_reconciliations")
-      .select("end_year, kind, sent_on")
-      .eq("company_id", companyId)
+  /** A sole proprietor's payroll dates for lib/sarsDates.ts: null when they
+   *  have never saved a payroll month, else the EMP201s paid and EMP501s sent
+   *  (the same ids as services/companyDatesService.ts). */
+  personPayrollDates: async (userId: string): Promise<{ done: string[] } | null> => {
+    const key = { userId };
+    const [months, sent] = await Promise.all([
+      payrollService.months(key),
+      scope(supabase.from("payroll_reconciliations").select("end_year, kind"), key).then(
+        ({ data }: { data: { end_year: number; kind: string }[] | null }) => data ?? [],
+      ),
+    ]);
+    if (!months.length) return null;
+    return {
+      done: [
+        ...months.filter((m) => m.paid_on).map((m) => `co-emp201-${Number(m.month.slice(0, 4))}-${Number(m.month.slice(5, 7))}`),
+        ...sent.map((r: { end_year: number; kind: string }) =>
+          r.kind === "interim" ? `co-emp501-interim-${r.end_year - 1}` : `co-emp501-annual-${r.end_year}`,
+        ),
+      ],
+    };
+  },
+
+  reconciliations: async (employer: EmployerKey, endYear: number): Promise<PayrollReconciliation[]> => {
+    const { data, error } = await scope(supabase.from("payroll_reconciliations").select("end_year, kind, sent_on"), employer)
       .eq("end_year", endYear);
     if (error) throw new Error(error.message);
     return (data ?? []) as PayrollReconciliation[];
   },
 
-  markSent: async (companyId: string, endYear: number, kind: Emp501Kind, sentOn: string): Promise<void> => {
+  markSent: async (employer: EmployerKey, endYear: number, kind: Emp501Kind, sentOn: string): Promise<void> => {
     const { error } = await supabase
       .from("payroll_reconciliations")
-      .upsert({ company_id: companyId, end_year: endYear, kind, sent_on: sentOn }, { onConflict: "company_id,end_year,kind" });
+      .upsert({ ...ownerCols(employer), end_year: endYear, kind, sent_on: sentOn }, { onConflict: `${ownerCol(employer)},end_year,kind` });
     if (error) throw new Error(error.message);
   },
 
-  clearSent: async (companyId: string, endYear: number, kind: Emp501Kind): Promise<void> => {
-    const { error } = await supabase
-      .from("payroll_reconciliations")
-      .delete()
-      .eq("company_id", companyId)
+  clearSent: async (employer: EmployerKey, endYear: number, kind: Emp501Kind): Promise<void> => {
+    const { error } = await scope(supabase.from("payroll_reconciliations").delete(), employer)
       .eq("end_year", endYear)
       .eq("kind", kind);
     if (error) throw new Error(error.message);
@@ -215,6 +248,40 @@ export const payrollService = {
     await shareCsvFile(emp501Csv(s, companyName, today()), `MyExpense_EMP501_${s.period.code}.csv`, `EMP501 summary ${s.period.code}`);
   },
 };
+
+/** The sole proprietor's cost for a saved month: gross pay, plus their half
+ *  of the UIF and the SDL. Salaries are paid by month end, so it's dated the
+ *  month's last day. */
+export function staffCostFor(row: { month: string; gross_pay: number; uif: number; sdl: number }) {
+  const y = Number(row.month.slice(0, 4));
+  const m = Number(row.month.slice(5, 7));
+  const last = new Date(Date.UTC(y, m, 0)).toISOString().slice(0, 10);
+  const levies = Math.round((row.uif / 2 + row.sdl) * 100) / 100;
+  const amount = Math.round((row.gross_pay + levies) * 100) / 100;
+  const name = `${MONTH_NAMES[m - 1]} ${y}`;
+  return {
+    expense_date: last,
+    tax_year: taxYearForDate(last),
+    amount,
+    vendor: `Payroll for ${name}`,
+    notes: `Made from your ${name} payroll: gross pay R${row.gross_pay.toFixed(2)}, your UIF share and SDL R${levies.toFixed(2)}. Change it on the payroll screen.`,
+  };
+}
+
+/** Keeps the one Staff costs expense for a sole proprietor's payroll month. */
+async function syncStaffCostExpense(userId: string, row: PayrollMonthRow): Promise<void> {
+  const c = staffCostFor(row);
+  const fields = { ...c, category: STAFF_COSTS_CATEGORY, is_deductible: true, currency: "ZAR", vat_amount: null };
+  const { data: existing, error: readError } = await supabase.from("expenses").select("id").eq("payroll_month_id", row.id).maybeSingle();
+  if (readError) throw new Error(readError.message);
+  const { error } = existing
+    ? await supabase.from("expenses").update(fields).eq("id", existing.id)
+    : await supabase.from("expenses").insert({ ...fields, user_id: userId, company_id: null, payroll_month_id: row.id });
+  if (error) throw new Error(error.message);
+  invalidatePrefix("exp:");
+}
+
+const MONTH_NAMES = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
 
 /** The month before, for ETI brought forward. */
 export const previousMonth = (ym: YearMonth) => ymShift(ym, -1);

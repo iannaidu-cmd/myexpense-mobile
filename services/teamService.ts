@@ -271,12 +271,11 @@ export const teamService = {
     edge<{ url: string | null }>({ action: "slip", claim_id: claimId }).then((r) => r.url ?? null),
 
   // ── Young staff incentive (D7) ─────────────────────────────────────────────
-  etiEmployees: async (companyId: string): Promise<EtiEmployeeRow[]> => {
-    const { data, error } = await supabase
-      .from("eti_employees")
-      .select("*")
-      .eq("company_id", companyId)
-      .order("full_name");
+  /** A company's young staff, or a sole proprietor's ({ userId }). */
+  etiEmployees: async (employer: string | { userId: string }): Promise<EtiEmployeeRow[]> => {
+    const base = supabase.from("eti_employees").select("*");
+    const scoped = typeof employer === "string" ? base.eq("company_id", employer) : base.eq("user_id", employer.userId).is("company_id", null);
+    const { data, error } = await scoped.order("full_name");
     if (error) throw new Error(error.message);
     return (data ?? []).map((r: any) => ({
       ...r,
@@ -286,11 +285,12 @@ export const teamService = {
   },
 
   saveEtiEmployee: async (
-    companyId: string,
+    employer: string | { userId: string },
     fields: EtiEmployee & { id?: string; member_id?: string | null },
   ): Promise<void> => {
     const { id, ...rest } = fields;
-    const row = { ...rest, full_name: rest.full_name.trim(), company_id: companyId };
+    const owner = typeof employer === "string" ? { company_id: employer } : { user_id: employer.userId, company_id: null, member_id: null };
+    const row = { ...rest, full_name: rest.full_name.trim(), ...owner };
     const { error } = id
       ? await supabase.from("eti_employees").update(row).eq("id", id)
       : await supabase.from("eti_employees").insert(row);

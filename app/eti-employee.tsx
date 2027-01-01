@@ -12,7 +12,7 @@ import { displayDateToISO, formatDateInputDDMMYYYY, isValidISODate, isoToDisplay
 import { ETI_CHECKED, ETI_FULL_MONTH_HOURS, ETI_SOURCE, etiForMonth, type EtiEmployee } from "@/lib/eti";
 import { safeBack } from "@/lib/navigation";
 import { teamService, type EtiEmployeeRow } from "@/services/teamService";
-import { useActiveCompany } from "@/stores/companyStore";
+import { usePayrollEmployer } from "@/stores/payrollEmployer";
 import { colour, space } from "@/tokens";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import React, { useEffect, useState } from "react";
@@ -23,7 +23,7 @@ const MONTH_NAMES = ["January", "February", "March", "April", "May", "June", "Ju
 
 export default function EtiEmployeeScreen() {
   const router = useRouter();
-  const company = useActiveCompany();
+  const company = usePayrollEmployer();
   const params = useLocalSearchParams<{ id?: string; member?: string; name?: string; year?: string; month?: string }>();
   const now = new Date();
   const year = Number(params.year) || now.getFullYear();
@@ -58,7 +58,7 @@ export default function EtiEmployeeScreen() {
   useEffect(() => {
     if (!company || (!params.id && !params.member)) return;
     teamService
-      .etiEmployees(company.id)
+      .etiEmployees(company.key)
       .then((list) => {
         const r = list.find((x) => (params.id ? x.id === params.id : x.member_id === params.member)) ?? null;
         setRow(r);
@@ -90,7 +90,7 @@ export default function EtiEmployeeScreen() {
     if (!valid) return;
     setSaving(true);
     try {
-      await teamService.saveEtiEmployee(company.id, {
+      await teamService.saveEtiEmployee(company.key, {
         id: row?.id,
         member_id: row?.member_id ?? params.member ?? null,
         full_name: name,
@@ -104,7 +104,7 @@ export default function EtiEmployeeScreen() {
         paid_minimum_wage: !!minWage,
         works_in_sez: row?.works_in_sez ?? false,
       });
-      const list = await teamService.etiEmployees(company.id);
+      const list = await teamService.etiEmployees(company.key);
       const saved = list.find((x) => (row?.id ? x.id === row.id : x.full_name === name.trim() && x.start_date === startIso)) ?? null;
       setRow(saved);
       setEditing(false);
@@ -170,7 +170,7 @@ export default function EtiEmployeeScreen() {
               error={checks ? errors.born : null}
             />
             <TextField
-              label="Started working for the company"
+              label={company?.kind === "person" ? "Started working for you" : "Started working for the company"}
               value={started}
               onChange={(t) => setStarted(formatDateInputDDMMYYYY(t))}
               placeholder="DD/MM/YYYY"

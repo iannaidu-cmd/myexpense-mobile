@@ -20,6 +20,7 @@ import { sarsDatesFor } from "@/lib/sarsDates";
 import { isEnabled } from "@/lib/featureFlags";
 import { activityService } from "@/services/activityService";
 import { profileService } from "@/services/profileService";
+import { payrollService } from "@/services/payrollService";
 import { useSideRole } from "@/stores/companyStore";
 import { useAuthStore } from "@/stores/authStore";
 import { colour, radius, space } from "@/tokens";
@@ -93,7 +94,10 @@ export default function RecentActivityFeedScreen() {
       const ttRegisteredOn = isEnabled("phase2_breaks")
         ? ((await profileService.getProfile(user.id).catch(() => null))?.turnover_tax_registered_on ?? null)
         : null;
-      const dates = sarsDatesFor({ earningType: side, hasSideIncome, turnoverTaxRegisteredOn: ttRegisteredOn });
+      const payroll = isEnabled("phase2_breaks") && side === "self_employed"
+        ? await payrollService.personPayrollDates(user.id).catch(() => null)
+        : null;
+      const dates = sarsDatesFor({ earningType: side, hasSideIncome, turnoverTaxRegisteredOn: ttRegisteredOn, payroll });
       const [list, read] = await Promise.all([activityService.load(user.id, dates, at), activityService.readAt(user.id)]);
       setNow(at);
       setItems(list);

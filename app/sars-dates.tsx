@@ -36,6 +36,7 @@ import {
 } from "@/services/notificationService";
 import { isEnabled } from "@/lib/featureFlags";
 import { profileService } from "@/services/profileService";
+import { payrollService } from "@/services/payrollService";
 import { useAuthStore } from "@/stores/authStore";
 import { yearEndLabel } from "@/lib/companyYear";
 import { companyDatesInput, companyDatesInputNow } from "@/services/companyDatesService";
@@ -156,6 +157,8 @@ export default function SarsDatesScreen() {
   const [fullName, setFullName] = useState("");
   // F3: a tax year on turnover tax shows the TT02 payments instead of IRP6.
   const [ttRegisteredOn, setTtRegisteredOn] = useState<string | null>(null);
+  // A sole proprietor's own payroll dates (EMP201, EMP501).
+  const [payroll, setPayroll] = useState<{ done: string[] } | null>(null);
   const [remind, setRemind] = useState(true);
 
   const router = useRouter();
@@ -178,11 +181,11 @@ export default function SarsDatesScreen() {
     () =>
       company
         ? companySarsDatesFor(coInput ?? companyDatesInputNow(company))
-        : sarsDatesFor({ earningType: side, hasSideIncome, turnoverTaxRegisteredOn: ttRegisteredOn }),
-    [company, coInput, side, hasSideIncome, ttRegisteredOn],
+        : sarsDatesFor({ earningType: side, hasSideIncome, turnoverTaxRegisteredOn: ttRegisteredOn, payroll }),
+    [company, coInput, side, hasSideIncome, ttRegisteredOn, payroll],
   );
   const open = (d: SarsDate) => {
-    const route = company ? companyRoute(d.id) : d.id.startsWith("tt02-") ? "/turnover-tax-summary" : null;
+    const route = company || d.id.startsWith("co-emp") ? companyRoute(d.id) : d.id.startsWith("tt02-") ? "/turnover-tax-summary" : null;
     return route ? () => router.push(route as any) : undefined;
   };
 
@@ -194,9 +197,11 @@ export default function SarsDatesScreen() {
         .then((p) => {
           setFullName(p?.full_name ?? "");
           setTtRegisteredOn(isEnabled("phase2_breaks") ? (p?.turnover_tax_registered_on ?? null) : null);
+          if (isEnabled("phase2_breaks") && side === "self_employed")
+            payrollService.personPayrollDates(user.id).then(setPayroll).catch(() => setPayroll(null));
         })
         .catch(() => {});
-  }, [user]);
+  }, [user, side]);
 
   const toggleRemind = async (value: boolean) => {
     setRemind(value);

@@ -101,7 +101,7 @@ export function emp201HTML(input: Emp201Input, c: { text: string; textSub: strin
 
   const p = input.payroll;
   const basis = p
-    ? `PAYE ${p.payeFromPayroll ? "as entered from your payroll" : `estimated from the ${p.tablesYear} SARS tax tables`}, for ${p.staff} staff on a payroll of ${money(p.gross)}. UIF is 1% from staff and 1% from the company, on pay up to R 17 712 a month. ${p.sdlApplies ? "SDL is 1% of the payroll, as the company expects to pay more than R 500 000 in salaries over the next 12 months." : "No SDL: the company doesn't expect to pay more than R 500 000 in salaries over the next 12 months."}`
+    ? `PAYE ${p.payeFromPayroll ? "as entered from your payroll" : `estimated from the ${p.tablesYear} SARS tax tables`}, for ${p.staff} staff on a payroll of ${money(p.gross)}. UIF is 1% from staff and 1% from the employer, on pay up to R 17 712 a month. ${p.sdlApplies ? "SDL is 1% of the payroll, as the employer expects to pay more than R 500 000 in salaries over the next 12 months." : "No SDL: the employer doesn't expect to pay more than R 500 000 in salaries over the next 12 months."}`
     : "";
 
   return `<!DOCTYPE html><html><head><meta charset="utf-8"><style>

@@ -151,6 +151,10 @@ export type SarsDatesInput = {
   /** SARS's turnover tax registration date (profiles.turnover_tax_registered_on).
    *  A tax year on turnover tax has the two TT02 payments instead of IRP6. */
   turnoverTaxRegisteredOn?: string | null;
+  /** A sole proprietor who runs payroll (services/payrollService.ts
+   *  personPayrollDates): adds the EMP201s and EMP501s, less those in
+   *  `done` (paid or sent). Self-employed only. */
+  payroll?: { done: string[] } | null;
   today?: Date;
 };
 
@@ -296,7 +300,7 @@ function employeeDates(startYear: number): SarsDate[] {
  * Upcoming SARS dates for one person over the next 12 months, soonest first.
  * Dates still to be confirmed come last.
  */
-export function sarsDatesFor({ earningType, hasSideIncome = false, turnoverTaxRegisteredOn = null, today = new Date() }: SarsDatesInput): SarsDate[] {
+export function sarsDatesFor({ earningType, hasSideIncome = false, turnoverTaxRegisteredOn = null, payroll = null, today = new Date() }: SarsDatesInput): SarsDate[] {
   const from = midnight(today);
   const until = new Date(from.getFullYear() + 1, from.getMonth(), from.getDate());
   // Tax year running now starts 1 March.
@@ -309,8 +313,18 @@ export function sarsDatesFor({ earningType, hasSideIncome = false, turnoverTaxRe
     if (provisional) all.push(...provisionalDates(y, earningType === "self_employed" && onTurnoverTax(turnoverTaxRegisteredOn, y)));
     if (earningType === "employee") all.push(...employeeDates(y));
   }
+  // A sole proprietor's payroll: the same dates as a company's.
+  if (payroll && earningType === "self_employed") {
+    const y = from.getFullYear();
+    const repeatUntil = new Date(from.getFullYear(), from.getMonth(), from.getDate() + COMPANY_REPEAT_DAYS);
+    for (const yr of [y, y + 1]) all.push(...emp501Dates(yr));
+    for (let k = 0; k <= 4; k++) {
+      const d = emp201Date(y, from.getMonth() + k);
+      if (d.date! < repeatUntil) all.push(d);
+    }
+  }
 
-  const seen = new Set<string>();
+  const seen = new Set<string>(payroll?.done ?? []);
   const dated = all
     .filter((d) => d.date && d.date >= from && d.date < until)
     .sort((a, b) => a.date!.getTime() - b.date!.getTime());

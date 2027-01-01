@@ -238,6 +238,9 @@ export default function SettingsTabScreen() {
             return [
               item,
               { icon: "briefcase.fill", label: "Things you own", sub: "Laptops, tools and other work items", route: "/assets" },
+              // SARS coverage: a sole proprietor who employs staff files the
+              // same EMP201 and EMP501 as a company (app/payroll.tsx).
+              { icon: "person.badge.fill", label: "Payroll", sub: "If you employ staff: PAYE, UIF and SDL", route: "/payroll" },
             ];
           if (item.route === "/profile")
             return [

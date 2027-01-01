@@ -15,6 +15,7 @@ import { mileageService } from "@/services/mileageService";
 import { updateWeeklySummary } from "@/services/notificationService";
 import { getNotificationPrefs, scheduleSarsDateReminders } from "@/services/notificationService";
 import { profileService } from "@/services/profileService";
+import { payrollService } from "@/services/payrollService";
 import { taxLiabilityService } from "@/services/taxLiabilityService";
 import { GRACE_PERIOD_DAYS, useAuthStore } from "@/stores/authStore";
 import { useExpenseStore } from "@/stores/expenseStore";
@@ -454,6 +455,9 @@ export default function HomeScreen() {
           earningType: side,
           hasSideIncome,
           turnoverTaxRegisteredOn: isEnabled("phase2_breaks") ? profile?.turnover_tax_registered_on : null,
+          payroll: isEnabled("phase2_breaks") && !isCompany && side === "self_employed"
+            ? await payrollService.personPayrollDates(user.id).catch(() => null)
+            : null,
         }) : [];
         const co = prefs.sarsDeadlines && isCompany
           ? companySarsDatesFor(await companyDatesInput(company!).catch(() => companyDatesInputNow(company!)))

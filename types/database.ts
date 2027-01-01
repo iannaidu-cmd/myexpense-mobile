@@ -92,6 +92,8 @@ export interface Expense {
   bad_debt_income_id?: string | null;
   /** Phase 2 (extra 2): the rental property a "Rental property" cost is for. */
   rental_property_id?: string | null;
+  /** The sole proprietor's payroll month that made this Staff costs expense. */
+  payroll_month_id?: string | null;
   created_at: string;
   updated_at: string;
 }
