@@ -38,7 +38,7 @@ import { profileService } from "@/services/profileService";
 import { useAuthStore } from "@/stores/authStore";
 import { yearEndLabel } from "@/lib/companyYear";
 import { companyDatesInput, companyDatesInputNow } from "@/services/companyDatesService";
-import { useActiveCompany } from "@/stores/companyStore";
+import { useActiveCompany, useSideRole } from "@/stores/companyStore";
 import { colour, radius, space } from "@/tokens";
 import { useFocusEffect, useRouter } from "expo-router";
 import React, { useCallback, useEffect, useMemo, useState } from "react";
@@ -151,6 +151,7 @@ function SectionTitle({ children }: { children: string }) {
 export default function SarsDatesScreen() {
   const { user, earningType, hasSideIncome } = useAuthStore();
   const role = effectiveEarningType(earningType);
+  const side = useSideRole();
   const [fullName, setFullName] = useState("");
   const [remind, setRemind] = useState(true);
 
@@ -174,8 +175,8 @@ export default function SarsDatesScreen() {
     () =>
       company
         ? companySarsDatesFor(coInput ?? companyDatesInputNow(company))
-        : sarsDatesFor({ earningType: role, hasSideIncome }),
-    [company, coInput, role, hasSideIncome],
+        : sarsDatesFor({ earningType: side, hasSideIncome }),
+    [company, coInput, side, hasSideIncome],
   );
   const open = (d: SarsDate) => {
     const route = company ? companyRoute(d.id) : null;

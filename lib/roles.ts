@@ -18,6 +18,7 @@
 // ─────────────────────────────────────────────────────────────────────────────
 
 import { isEnabled } from "@/lib/featureFlags";
+import { getActiveCompanyId } from "@/lib/workspace";
 import { colour } from "@/tokens";
 
 export type EarningType = "self_employed" | "employee" | "employer";
@@ -67,6 +68,32 @@ export function effectiveEarningType(t: EarningType): EarningType {
   if (!isEnabled("phase2_roles")) return t === "employee" ? "employee" : "self_employed";
   if (t === "employer" && !isEnabled("phase2_company")) return "self_employed";
   return t;
+}
+
+/**
+ * How the person's own side works. A company owner can also be a director
+ * and an employee of their company (profiles.paid_by_own_company): with no
+ * company open, their own side ("Me") is then an employee's (IRP5s, PAYE,
+ * travel allowance, employee tax pack and dates). With a company open, and
+ * for everyone else, it is effectiveEarningType. Needs phase2_employee for
+ * the employee screens; without it the owner's own side stays self-employed.
+ */
+export function sideRole(
+  t: EarningType,
+  paidByOwnCompany: boolean,
+  companyOpen: boolean = !!getActiveCompanyId(),
+): EarningType {
+  const e = effectiveEarningType(t);
+  if (e === "employer" && paidByOwnCompany && !companyOpen && isEnabled("phase2_employee")) return "employee";
+  return e;
+}
+
+/** sideRole from a profile row (services, where there is no store). */
+export function sideRoleOf(
+  profile: { earning_type?: string | null; work_type?: string | null; paid_by_own_company?: boolean | null } | null | undefined,
+  companyOpen: boolean = !!getActiveCompanyId(),
+): EarningType {
+  return sideRole(earningTypeOf(profile), profile?.paid_by_own_company === true, companyOpen);
 }
 
 // ── Copy for the three choices ────────────────────────────────────────────────

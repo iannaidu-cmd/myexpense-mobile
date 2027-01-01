@@ -2,10 +2,10 @@ import { useEffect } from "react";
 import { create } from "zustand";
 import { isEnabled } from "@/lib/featureFlags";
 import { canClaimTravel, employeeKeepsLogbook, employeeMayTrackTrips, type TravelAnswers } from "@/lib/travelCheck";
-import { effectiveEarningType } from "@/lib/roles";
 import { useExpenseStore } from "@/stores/expenseStore";
 import { profileService } from "@/services/profileService";
 import { useAuthStore } from "@/stores/authStore";
+import { useSideRole } from "@/stores/companyStore";
 
 // The employee travel check answers (B1/B2), from the profile. Only loaded in
 // builds with phase2_employee; elsewhere it stays null and nothing reads it.
@@ -77,9 +77,9 @@ export function useMayTrackTrips(): boolean {
   const answers = useTravelCheckStore((s) => s.answers);
   const load = useTravelCheckStore((s) => s.load);
   const userId = useAuthStore((s) => s.user?.id);
-  const earningType = useAuthStore((s) => s.earningType);
+  const role = useSideRole();
   const taxYear = useExpenseStore((s) => s.activeTaxYear);
-  const on = isEnabled("phase2_employee") && effectiveEarningType(earningType) === "employee";
+  const on = isEnabled("phase2_employee") && role === "employee";
   useEffect(() => { if (on && userId) load(); }, [on, userId, load]);
   return on ? employeeMayTrackTrips(answers, taxYear) : true;
 }

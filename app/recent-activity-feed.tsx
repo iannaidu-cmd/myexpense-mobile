@@ -16,9 +16,9 @@ import {
   type ActivityItem,
   type ActivityKind,
 } from "@/lib/activityFeed";
-import { effectiveEarningType } from "@/lib/roles";
 import { sarsDatesFor } from "@/lib/sarsDates";
 import { activityService } from "@/services/activityService";
+import { useSideRole } from "@/stores/companyStore";
 import { useAuthStore } from "@/stores/authStore";
 import { colour, radius, space } from "@/tokens";
 import { useFocusEffect, useRouter } from "expo-router";
@@ -75,7 +75,8 @@ function Row({ item, unread, now, onPress, last }: { item: ActivityItem; unread:
 
 export default function RecentActivityFeedScreen() {
   const router = useRouter();
-  const { user, earningType, hasSideIncome } = useAuthStore();
+  const { user, hasSideIncome } = useAuthStore();
+  const side = useSideRole();
   const [items, setItems] = useState<ActivityItem[] | null>(null);
   const [failed, setFailed] = useState(false);
   const [readAt, setReadAt] = useState<Date | null>(null);
@@ -86,7 +87,7 @@ export default function RecentActivityFeedScreen() {
     if (!user) return;
     try {
       const at = new Date();
-      const dates = sarsDatesFor({ earningType: effectiveEarningType(earningType), hasSideIncome });
+      const dates = sarsDatesFor({ earningType: side, hasSideIncome });
       const [list, read] = await Promise.all([activityService.load(user.id, dates, at), activityService.readAt(user.id)]);
       setNow(at);
       setItems(list);
@@ -95,7 +96,7 @@ export default function RecentActivityFeedScreen() {
     } catch {
       setFailed(true);
     }
-  }, [user, earningType, hasSideIncome]);
+  }, [user, side, hasSideIncome]);
   useFocusEffect(useCallback(() => { load(); }, [load]));
 
   const unreadCount = (items ?? []).filter((a) => isUnread(a, readAt)).length;

@@ -11,6 +11,7 @@ import { WORK_TYPES } from "@/lib/workType";
 import { isEnabled } from "@/lib/featureFlags";
 import { useVehicleStore } from "@/stores/vehicleStore";
 import { profileService } from "@/services/profileService";
+import { useSideRole } from "@/stores/companyStore";
 import { useAuthStore } from "@/stores/authStore";
 import { useExpenseStore } from "@/stores/expenseStore";
 import { colour, radius, space, typography } from "@/tokens";
@@ -41,7 +42,9 @@ export default function ProfileScreen() {
   // name or VAT unless they earn on the side; "How do you work?" is for the
   // self-employed only (How you earn on the Me tab sets the role).
   const phase2 = isEnabled("phase2_roles");
-  const showBusiness = !(phase2 && earningType === "employee") || (isEnabled("phase2_employee") && hasSideIncome);
+  // An owner paid a salary by their company is an employee here too.
+  const side = useSideRole();
+  const showBusiness = !(phase2 && (earningType === "employee" || side === "employee")) || (isEnabled("phase2_employee") && hasSideIncome);
   const showWorkType = !phase2 || earningType === "self_employed";
   const workTypeChoices = phase2 ? WORK_TYPES.filter((w) => w.id !== "employed") : WORK_TYPES;
   const { activeTaxYear, expenses, loadExpenses } = useExpenseStore();

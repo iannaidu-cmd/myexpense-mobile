@@ -18,6 +18,7 @@ import { foreignEmploymentExemption } from "@/lib/workingAbroad";
 import { expenseService } from "@/services/expenseService";
 import { profileService } from "@/services/profileService";
 import { taxLiabilityService } from "@/services/taxLiabilityService";
+import { useSideRole } from "@/stores/companyStore";
 import { useAuthStore } from "@/stores/authStore";
 import { useExpenseStore } from "@/stores/expenseStore";
 import { useIRP5Store } from "@/stores/irp5Store";
@@ -56,8 +57,8 @@ function joinNames(names: string[]): string {
 export default function DeductionsScreen() {
   const router = useRouter();
   const user = useAuthStore((s) => s.user);
-  const earningType = useAuthStore((s) => s.earningType);
-  const palette = heroPaletteFor(earningType);
+  const side = useSideRole();
+  const palette = heroPaletteFor(side);
   const { activeTaxYear } = useExpenseStore();
   const { entries, load: loadIRP5 } = useIRP5Store();
   const [estimate, setEstimate] = useState<TaxLiabilityEstimate | null>(null);

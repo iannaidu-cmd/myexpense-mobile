@@ -16,7 +16,6 @@ import { countFreeUses } from "@/services/freeUsageService";
 import { TRIP_PURPOSES, WORK_TRIP_PURPOSES } from "@/constants/tripPurposes";
 import { NewTripSheet } from "@/components/NewTripSheet";
 import { isEnabled } from "@/lib/featureFlags";
-import { effectiveEarningType } from "@/lib/roles";
 import { localISODate } from "@/lib/dateInput";
 import { taxYearForDate } from "@/lib/taxRules";
 import { addressForCoords } from "@/lib/tripAddress";
@@ -25,6 +24,7 @@ import { vehicleClaimNote, waitingForLogbook } from "@/lib/vehicleClaim";
 import { expenseService } from "@/services/expenseService";
 import { mileageService } from "@/services/mileageService";
 import { loadVehicleLogbook } from "@/services/vehicleLogbookService";
+import { useSideRole } from "@/stores/companyStore";
 import { useAuthStore } from "@/stores/authStore";
 import { useExpenseStore } from "@/stores/expenseStore";
 import { useMayTrackTrips, useTravelCheckStore } from "@/stores/travelCheckStore";
@@ -177,10 +177,10 @@ export default function MileageTrackerScreen() {
   const travelLoaded = useTravelCheckStore((s) => s.loadedFor != null);
   const travelAnswered = useTravelCheckStore((s) => answeredFor(s.answers, activeTaxYear));
   const travelAnswers = useTravelCheckStore((s) => s.answers);
-  const earningType = useAuthStore((s) => s.earningType);
+  const side = useSideRole();
   // What the trips count towards, under the reason box on the New trip sheet.
   const claimLine = (() => {
-    const employee = isEnabled("phase2_employee") && effectiveEarningType(earningType) === "employee";
+    const employee = isEnabled("phase2_employee") && side === "employee";
     if (!employee) return "Work trips count towards your car claim";
     if (!answeredFor(travelAnswers, activeTaxYear)) return null;
     switch (travelResult(travelAnswers)) {

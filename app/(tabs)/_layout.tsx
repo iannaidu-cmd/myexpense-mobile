@@ -1,8 +1,7 @@
 import { IconSymbol } from "@/components/ui/icon-symbol";
 import { fabActionsFor, secondTabFor } from "@/lib/roles";
 import { useKeepsLogbook, useMayTrackTrips } from "@/stores/travelCheckStore";
-import { useAuthStore } from "@/stores/authStore";
-import { useActiveCompany } from "@/stores/companyStore";
+import { useActiveCompany, useSideRole } from "@/stores/companyStore";
 import { colour } from "@/tokens";
 import { Tabs, useRouter } from "expo-router";
 import type { BottomTabBarProps } from "expo-router/tabs";
@@ -36,10 +35,10 @@ function CustomTabBar({
 }) {
   const insets = useSafeAreaInsets();
   const router = useRouter();
-  const earningType = useAuthStore((s) => s.earningType);
+  const role = useSideRole();
   const keepsLogbook = useKeepsLogbook();
   const companyOpen = !!useActiveCompany();
-  const secondTab = secondTabFor(earningType, keepsLogbook, companyOpen);
+  const secondTab = secondTabFor(role, keepsLogbook, companyOpen);
   const bp = Platform.OS === "ios" ? insets.bottom : Math.max(insets.bottom, 8);
 
   const fabShadow =
@@ -160,7 +159,7 @@ export default function TabLayout() {
   const insets = useSafeAreaInsets();
   const router = useRouter();
   const [fabOpen, setFabOpen] = useState(false);
-  const fabActions = fabActionsFor(useAuthStore((s) => s.earningType), useMayTrackTrips());
+  const fabActions = fabActionsFor(useSideRole(), useMayTrackTrips());
   const bp = Platform.OS === "ios" ? insets.bottom : Math.max(insets.bottom, 8);
 
   const fabShadow =

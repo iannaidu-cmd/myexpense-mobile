@@ -5,6 +5,7 @@ import { MXButton } from "@/components/MXButton";
 import { MXHeader } from "@/components/MXHeader";
 import { MXTabBar } from "@/components/MXTabBar";
 import { incomeService } from "@/services/incomeService";
+import { useSideRole } from "@/stores/companyStore";
 import { useAuthStore } from "@/stores/authStore";
 import { irp5TotalGross, useIRP5Store } from "@/stores/irp5Store";
 import { colour, radius, space, typography } from "@/tokens";
@@ -25,7 +26,6 @@ import {
 import { SafeAreaView } from "react-native-safe-area-context";
 import { safeBack } from "@/lib/navigation";
 import { isEnabled } from "@/lib/featureFlags";
-import { effectiveEarningType } from "@/lib/roles";
 import { isTaxableAllowanceCode, type TravelAllowanceCode } from "@/lib/travelCheck";
 
 // Phase 2 employee builds: the travel allowance on the IRP5 (B1 reads it).
@@ -105,8 +105,9 @@ function AmountField({
 
 export default function AddIRP5IncomeScreen() {
   const router = useRouter();
-  const { user, earningType } = useAuthStore();
-  const employeeScreens = isEnabled("phase2_employee") && effectiveEarningType(earningType) === "employee";
+  const { user } = useAuthStore();
+  const side = useSideRole();
+  const employeeScreens = isEnabled("phase2_employee") && side === "employee";
   const { entries, load, add } = useIRP5Store();
 
   const [employerName, setEmployerName] = useState("");

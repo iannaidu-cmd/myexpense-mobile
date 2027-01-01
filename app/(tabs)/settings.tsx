@@ -20,7 +20,7 @@ import {
   View,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
-import { useActiveCompany } from "@/stores/companyStore";
+import { useActiveCompany, useSideRole } from "@/stores/companyStore";
 import { ShareTripLogSheet } from "@/components/TeamHome";
 import { showNotice } from "@/components/NoticeHost";
 import { teamService } from "@/services/teamService";
@@ -28,7 +28,7 @@ import { membershipHasClaims, useTeam } from "@/stores/teamStore";
 
 type MeItem = {
   icon: string; label: string; sub: string; route: string; value?: string;
-  toggle?: "side_income" | "share_logbook";
+  toggle?: "side_income" | "share_logbook" | "own_salary";
   /** A row that does something on tap instead of opening a screen. */
   action?: "leave_company";
 };
@@ -84,8 +84,20 @@ const BASE_SECTIONS: {
 
 export default function SettingsTabScreen() {
   const router = useRouter();
-  const { user, signOut, isDevUser, hasPaidSubscription, hasCompanyPro, isPromo, refreshPremiumStatus, earningType, hasSideIncome, setSideIncome } = useAuthStore();
+  const { user, signOut, isDevUser, hasPaidSubscription, hasCompanyPro, isPromo, refreshPremiumStatus, earningType, hasSideIncome, setSideIncome, paidByOwnCompany, setPaidByOwnCompany } = useAuthStore();
   const [savingSideIncome, setSavingSideIncome] = useState(false);
+  // Phase 2: a company owner who is also a director and employee of it.
+  const [savingOwnSalary, setSavingOwnSalary] = useState(false);
+  const toggleOwnSalary = async (on: boolean) => {
+    setSavingOwnSalary(true);
+    try {
+      await setPaidByOwnCompany(on);
+    } catch {
+      // Not saved (offline): the switch stays where it was.
+    } finally {
+      setSavingOwnSalary(false);
+    }
+  };
   const toggleSideIncome = async (on: boolean) => {
     setSavingSideIncome(true);
     try {
@@ -174,7 +186,8 @@ export default function SettingsTabScreen() {
   // Employees don't get the business rows (VAT, bank accounts, statement
   // import, home office setup), as in the prototype's employee Me tab. Their
   // records stay; switching back to Self-employed brings the rows back.
-  const isEmployee = phase2 && effectiveEarningType(earningType) === "employee";
+  const side = useSideRole();
+  const isEmployee = phase2 && side === "employee";
   // C7, C9: an employer with a company open gets its details and plans.
   const company = useActiveCompany();
   const companyRows: MeItem[] = company && effectiveEarningType(earningType) === "employer"
@@ -229,6 +242,16 @@ export default function SettingsTabScreen() {
               },
               ...companyRows,
               ...memberRows,
+              // An owner can also be a director and employee of their company.
+              ...(effectiveEarningType(earningType) === "employer" && isEnabled("phase2_employee")
+                ? [{
+                    icon: "person.badge.fill",
+                    label: "My company pays me a salary",
+                    sub: "As a director or employee. Me then shows your IRP5 and PAYE",
+                    route: "",
+                    toggle: "own_salary" as const,
+                  }]
+                : []),
               // B10: employees can add side income (phase2_employee builds).
               ...(isEmployee && isEnabled("phase2_employee")
                 ? [{
@@ -373,6 +396,8 @@ export default function SettingsTabScreen() {
                   onPress={() =>
                     item.toggle === "side_income"
                       ? !savingSideIncome && toggleSideIncome(!hasSideIncome)
+                      : item.toggle === "own_salary"
+                        ? !savingOwnSalary && toggleOwnSalary(!paidByOwnCompany)
                       : item.toggle === "share_logbook"
                         ? !savingShare && toggleShare(!membership?.shares_logbook)
                         : item.action === "leave_company"
@@ -415,6 +440,16 @@ export default function SettingsTabScreen() {
                       trackColor={{ false: colour.border, true: colour.primary }}
                       thumbColor={colour.white}
                       accessibilityLabel="I also earn on the side"
+                    />
+                  )}
+                  {item.toggle === "own_salary" && (
+                    <Switch
+                      value={paidByOwnCompany}
+                      disabled={savingOwnSalary}
+                      onValueChange={toggleOwnSalary}
+                      trackColor={{ false: colour.border, true: colour.primary }}
+                      thumbColor={colour.white}
+                      accessibilityLabel="My company pays me a salary"
                     />
                   )}
                   {item.toggle === "share_logbook" && (

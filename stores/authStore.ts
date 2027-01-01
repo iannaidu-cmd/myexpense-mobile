@@ -125,6 +125,8 @@ interface AuthState {
   /** How they earn: decides Home, the tab bar and SARS dates (lib/roles.ts). */
   earningType: EarningType;
   hasSideIncome: boolean;
+  /** Phase 2: a company owner also paid a salary by the company. */
+  paidByOwnCompany: boolean;
   pendingEmailVerification: string | null;
 
   initialise: () => Promise<void>;
@@ -137,6 +139,9 @@ interface AuthState {
   /** B10: "I also earn on the side" on the Me tab. Adds the Side income card,
    *  the provisional tax dates and the side income in the estimate. */
   setSideIncome: (on: boolean) => Promise<void>;
+  /** "My company pays me a salary" on the Me tab, for company owners. Their
+   *  own side then works like an employee's (lib/roles.ts sideRole). */
+  setPaidByOwnCompany: (on: boolean) => Promise<void>;
   /** Signs in from a session written outside auth-js (app/auth/callback.tsx).
    *  No onAuthStateChange event fires for those, so the profile is loaded here. */
   finishSignIn: (id: string, email: string) => Promise<void>;
@@ -229,7 +234,7 @@ async function fetchPremiumStatus(userId: string): Promise<Partial<ProfileFlags>
   const { data } = await supabase
     .from("profiles")
     .select(
-      "is_dev_user, subscription, terms_accepted_at, terms_version, promo_expires_at, billing_issue_detected_at, deletion_requested_at, work_type, earning_type, has_side_income"
+      "is_dev_user, subscription, terms_accepted_at, terms_version, promo_expires_at, billing_issue_detected_at, deletion_requested_at, work_type, earning_type, has_side_income, paid_by_own_company"
     )
     .eq("id", userId)
     .single();
@@ -411,6 +416,13 @@ export const useAuthStore = create<AuthState>((set, get) => ({
     if (!user) return;
     await profileService.updateProfile(user.id, { has_side_income: on });
     set({ hasSideIncome: on });
+  },
+
+  setPaidByOwnCompany: async (on) => {
+    const { user } = get();
+    if (!user) return;
+    await profileService.updateProfile(user.id, { paid_by_own_company: on });
+    set({ paidByOwnCompany: on });
   },
 
   // Every sign-in (password, Google, Apple, Facebook, fingerprint, email

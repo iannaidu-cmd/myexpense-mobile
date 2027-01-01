@@ -4,6 +4,7 @@ import { MXTabBar } from "@/components/MXTabBar";
 import { IconSymbol } from "@/components/ui/icon-symbol";
 import { employeeGuide, employerGuide, type RoleGuideEntry } from "@/lib/deductibilityGuide";
 import { isEnabled } from "@/lib/featureFlags";
+import { useSideRole } from "@/stores/companyStore";
 import { useAuthStore } from "@/stores/authStore";
 import { useExpenseStore } from "@/stores/expenseStore";
 import { colour, radius, space, typography } from "@/tokens";
@@ -344,11 +345,11 @@ function GuideCard({
 export default function DeductibilityGuideScreen() {
   // Phase 2: each group sees only what applies to them. Live builds keep the
   // self-employed guide for everyone, as before.
-  const earningType = useAuthStore((s) => s.earningType);
   const hasSideIncome = useAuthStore((s) => s.hasSideIncome);
   const { activeTaxYear } = useExpenseStore();
   const phase2 = isEnabled("phase2_roles");
-  const role = phase2 ? earningType : "self_employed";
+  const side = useSideRole();
+  const role = phase2 ? side : "self_employed";
   const entries: CardEntry[] =
     role === "employee"
       ? withColour(employeeGuide(activeTaxYear, isEnabled("phase2_employee") && hasSideIncome))

@@ -13,6 +13,7 @@ import { taxBreakDetail, type TaxBreakId } from "@/lib/taxBreaks";
 import { taxDataForYear } from "@/lib/taxRules";
 import { homeOfficeService } from "@/services/homeOfficeService";
 import { taxLiabilityService } from "@/services/taxLiabilityService";
+import { useSideRole } from "@/stores/companyStore";
 import { useAuthStore } from "@/stores/authStore";
 import { useExpenseStore } from "@/stores/expenseStore";
 import { useIRP5Store } from "@/stores/irp5Store";
@@ -38,7 +39,7 @@ export default function TaxBreakScreen() {
   const router = useRouter();
   const { id } = useLocalSearchParams<{ id?: string }>();
   const user = useAuthStore((s) => s.user);
-  const earningType = useAuthStore((s) => s.earningType);
+  const side = useSideRole();
   const activeTaxYear = useExpenseStore((s) => s.activeTaxYear);
   const { entries, load: loadIRP5 } = useIRP5Store();
 
@@ -90,7 +91,7 @@ export default function TaxBreakScreen() {
   const action: { label: string; onPress: () => void } | null =
     breakId === "small_company" && isEnabled("phase2_company")
       ? { label: "Run your business through a company?", onPress: () => router.push("/company-setup" as any) }
-      : breakId === "working_abroad" && earningType === "employee" && isEnabled("phase2_employee")
+      : breakId === "working_abroad" && side === "employee" && isEnabled("phase2_employee")
         ? { label: "Add my time abroad", onPress: () => router.push("/working-abroad" as any) }
         : breakId === "retirement"
           ? { label: "Add contributions", onPress: () => router.push("/tax-liability-inputs" as any) }

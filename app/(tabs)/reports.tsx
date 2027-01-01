@@ -46,7 +46,7 @@ import { SBC_LINE } from "@/components/CompanyHome";
 import { rands } from "@/lib/employeeTaxPack";
 import { isInRange, nextVatReturn, vatPeriodLabel } from "@/lib/vatPeriod";
 import type { Company } from "@/services/companyService";
-import { useActiveCompany } from "@/stores/companyStore";
+import { useActiveCompany, useSideRole } from "@/stores/companyStore";
 
 type Period = "1M" | "3M" | "6M" | "YTD" | "FY";
 const PERIODS: Period[] = ["1M", "3M", "6M", "YTD", "FY"];
@@ -149,9 +149,10 @@ function getDaysToDeadline(): number {
 // and every build without phase2_employee, gets the report below unchanged.
 export default function ReportsTab() {
   const earningType = useAuthStore((s) => s.earningType);
+  const side = useSideRole();
   const company = useActiveCompany();
   const employeePack =
-    isEnabled("phase2_employee") && effectiveEarningType(earningType) === "employee";
+    isEnabled("phase2_employee") && side === "employee";
   if (employeePack) return <EmployeeTaxPack />;
   // An employer with a company open sees only the company's reports; their
   // personal profile (switched to on Home) keeps the report below.

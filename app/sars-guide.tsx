@@ -23,6 +23,7 @@ import {
 } from "@/lib/sarsGuides";
 import { incomeService } from "@/services/incomeService";
 import { profileService } from "@/services/profileService";
+import { useSideRole } from "@/stores/companyStore";
 import { useAuthStore } from "@/stores/authStore";
 import { colour, space } from "@/tokens";
 import { useFocusEffect, useLocalSearchParams, useRouter } from "expo-router";
@@ -37,7 +38,7 @@ export default function SarsGuideScreen() {
   const { id } = useLocalSearchParams<{ id?: string }>();
   const guideId = IDS.find((g) => g === id);
   const user = useAuthStore((s) => s.user);
-  const earningType = useAuthStore((s) => s.earningType);
+  const side = useSideRole();
 
   const [vat, setVat] = useState<{ position: VatPosition; turnover: number; number: string | null } | null>(null);
   const [sideIncome, setSideIncome] = useState(false);
@@ -94,7 +95,7 @@ export default function SarsGuideScreen() {
     };
   }
   if (guideId === "provisional") {
-    const applies = earningType === "self_employed" || earningType === "employer" || sideIncome;
+    const applies = side === "self_employed" || side === "employer" || sideIncome;
     const next = nextProvisionalPayment();
     mine = {
       label: applies ? "This applies to you" : "This usually doesn't apply to you",

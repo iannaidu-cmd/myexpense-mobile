@@ -15,7 +15,7 @@ import { salesSummary, turnoverStatusLabel, type PersonalTurnoverAnswers } from 
 import { incomeService } from "@/services/incomeService";
 import { profileService } from "@/services/profileService";
 import { useAuthStore } from "@/stores/authStore";
-import { useActiveCompany } from "@/stores/companyStore";
+import { useActiveCompany, useSideRole } from "@/stores/companyStore";
 import { useExpenseStore } from "@/stores/expenseStore";
 import { colour, radius, space } from "@/tokens";
 import { useFocusEffect, useRouter } from "expo-router";
@@ -316,6 +316,7 @@ function GroupedTaxBreaks({ role }: { role: "employee" | "employer" | "self_empl
 
 export default function GovernmentConcessionsScreen() {
   const earningType = useAuthStore((s) => s.earningType);
+  const side = useSideRole();
   // C6: with a company open, its own tax breaks and their results.
   const company = useActiveCompany();
   if (company) {
@@ -335,7 +336,7 @@ export default function GovernmentConcessionsScreen() {
     );
   }
   if (isEnabled("phase2_breaks")) {
-    const role = earningType === "employee" || earningType === "employer" ? earningType : "self_employed";
+    const role = side === "employee" || side === "employer" ? side : "self_employed";
     return (
       <SafeAreaView edges={["top"]} style={{ flex: 1, backgroundColor: colour.background }}>
         <StatusBar barStyle="dark-content" />

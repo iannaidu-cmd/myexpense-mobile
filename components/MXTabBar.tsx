@@ -4,9 +4,8 @@
 
 import { IconSymbol } from "@/components/ui/icon-symbol";
 import { fabActionsFor, secondTabFor } from "@/lib/roles";
-import { useKeepsLogbook } from "@/stores/travelCheckStore";
-import { useAuthStore } from "@/stores/authStore";
-import { useActiveCompany } from "@/stores/companyStore";
+import { useKeepsLogbook, useMayTrackTrips } from "@/stores/travelCheckStore";
+import { useActiveCompany, useSideRole } from "@/stores/companyStore";
 import { colour } from "@/tokens";
 import { usePathname, useRouter } from "expo-router";
 import React, { useState } from "react";
@@ -29,11 +28,11 @@ export function MXTabBar() {
   const insets = useSafeAreaInsets();
   const bp = Platform.OS === "ios" ? insets.bottom : Math.max(insets.bottom, 8);
   const [fabOpen, setFabOpen] = useState(false);
-  const earningType = useAuthStore((s) => s.earningType);
-  const fabActions = fabActionsFor(earningType);
+  const role = useSideRole();
+  const fabActions = fabActionsFor(role, useMayTrackTrips());
   const keepsLogbook = useKeepsLogbook();
   const companyOpen = !!useActiveCompany();
-  const secondTab = secondTabFor(earningType, keepsLogbook, companyOpen);
+  const secondTab = secondTabFor(role, keepsLogbook, companyOpen);
   const tabs = TABS.map((t) =>
     t.name === "Track" ? { ...t, label: secondTab.label, route: secondTab.route, icon: secondTab.icon } : { ...t, label: t.name },
   );

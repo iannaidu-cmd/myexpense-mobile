@@ -6,7 +6,7 @@
 // ─────────────────────────────────────────────────────────────────────────────
 
 import { isEnabled } from "@/lib/featureFlags";
-import { earningTypeOf } from "@/lib/roles";
+import { sideRoleOf } from "@/lib/roles";
 import { canClaimTravel, travelClaim, type TravelAnswers, type TravelClaim } from "@/lib/travelCheck";
 import { expenseService, type ExpenseTotals } from "@/services/expenseService";
 import { incomeService } from "@/services/incomeService";
@@ -34,7 +34,8 @@ export function answersFromProfile(p: {
 export async function loadTravelClaim(userId: string, taxYear: string): Promise<TravelClaim | null> {
   if (!isEnabled("phase2_employee")) return null;
   const profile = await profileService.getProfile(userId);
-  if (earningTypeOf(profile) !== "employee") return null;
+  // An owner paid a salary by their company counts too (lib/roles.ts).
+  if (sideRoleOf(profile, false) !== "employee") return null;
   const answers = answersFromProfile(profile);
   if (!canClaimTravel(answers, taxYear)) return null;
 
@@ -124,7 +125,7 @@ export async function employeeEstimateAdjustments(
   };
   if (!isEnabled("phase2_employee")) return none;
   const profile = await profileService.getProfile(userId);
-  if (earningTypeOf(profile) !== "employee") return none;
+  if (sideRoleOf(profile, false) !== "employee") return none;
   const [claim, irp5s] = await Promise.all([loadTravelClaim(userId, taxYear), irp5Service.list(userId)]);
   const thisYear = irp5s.filter((r) => r.tax_year === taxYear);
   const paye = thisYear.reduce((t, r) => t + r.paye, 0);

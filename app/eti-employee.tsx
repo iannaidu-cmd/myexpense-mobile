@@ -204,8 +204,8 @@ export default function EtiEmployeeScreen() {
             />
             <YesNoQuestion title="Do they have a valid South African ID or asylum seeker permit?" value={validId} onChange={setValidId} />
             <YesNoQuestion
-              title="Are they a family member of an owner?"
-              sub="For example a spouse, child, parent, brother or sister."
+              title="Are they an owner, or a family member of one?"
+              sub="Including you. A family member is, for example, a spouse, child, parent, brother or sister."
               value={family}
               onChange={setFamily}
             />

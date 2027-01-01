@@ -32,6 +32,7 @@ export type ProfileRow = {
   work_type?: string | null;
   earning_type?: string | null;
   has_side_income?: boolean | null;
+  paid_by_own_company?: boolean | null;
 };
 
 export type ProfileFlags = {
@@ -64,6 +65,9 @@ export type ProfileFlags = {
   earningType: EarningType;
   /** Phase 2 (B10): an employee who also earns on the side. */
   hasSideIncome: boolean;
+  /** Phase 2: a company owner who is also paid a salary by the company
+   *  (lib/roles.ts sideRole). */
+  paidByOwnCompany: boolean;
   /** Pro through a company plan: the Growth or Plus owner, or an active member
    *  of a company on Plus (has_company_pro() in Supabase). */
   hasCompanyPro: boolean;
@@ -86,6 +90,7 @@ export const SIGNED_OUT_FLAGS: ProfileFlags = {
   needsProfileSetup: false,
   earningType: "self_employed",
   hasSideIncome: false,
+  paidByOwnCompany: false,
   hasCompanyPro: false,
 };
 
@@ -139,6 +144,7 @@ export function deriveProfileFlags(
     needsProfileSetup: data ? !data.work_type && !data.earning_type : false,
     earningType: earningTypeOf(data),
     hasSideIncome: data?.has_side_income === true,
+    paidByOwnCompany: data?.paid_by_own_company === true,
     hasCompanyPro,
   };
 }

@@ -137,7 +137,7 @@ export function etiForMonth(e: EtiEmployee, year: number, month: number): EtiRes
     { id: "id", label: "Has a valid ID or asylum permit", ok: e.has_valid_id },
     { id: "pay", label: "Earns R7,500 a month or less", ok: grossed < ETI_PAY_LIMIT && grossed > 0 },
     { id: "minimum_wage", label: "Paid at least the minimum wage", ok: e.paid_minimum_wage },
-    { id: "connected", label: "Not a family member of the owner", ok: !e.is_connected_person },
+    { id: "connected", label: "Not an owner or an owner’s family member", ok: !e.is_connected_person },
     { id: "started", label: "Started on or after 1 October 2013", ok: e.start_date.slice(0, 10) >= ETI_EARLIEST_START },
     { id: "months", label: "In their first 24 months", ok: months >= 1 && months <= ETI_MAX_MONTHS },
   ];
@@ -169,7 +169,7 @@ const REASONS: Record<EtiCheckId, (age: number) => string> = {
   id: () => "No valid ID or asylum permit",
   pay: () => "Earns more than R7,500 a month",
   minimum_wage: () => "Paid less than the minimum wage",
-  connected: () => "Family member of the owner",
+  connected: () => "An owner or an owner’s family member",
   started: () => "Started before October 2013",
   months: () => "Past the first 24 months",
 };

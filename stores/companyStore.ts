@@ -2,7 +2,7 @@ import AsyncStorage from "@react-native-async-storage/async-storage";
 import { useEffect } from "react";
 import { create } from "zustand";
 import { isEnabled } from "@/lib/featureFlags";
-import { effectiveEarningType } from "@/lib/roles";
+import { effectiveEarningType, sideRole, type EarningType } from "@/lib/roles";
 import { setActiveCompanyId } from "@/lib/workspace";
 import { companyService, type Company, type CompanyFields } from "@/services/companyService";
 import { useAuthStore } from "@/stores/authStore";
@@ -107,4 +107,14 @@ export function useActiveCompany(): Company | null {
   }, [on, userId, earningType, load]);
   if (!on) return null;
   return companies.find((c) => c.id === activeId) ?? null;
+}
+
+/** How the side the person is on works (lib/roles.ts sideRole): an owner
+ *  paid a salary by their company is an employee on their own side, and an
+ *  employer with a company open. Everyone else: effectiveEarningType. */
+export function useSideRole(): EarningType {
+  const earningType = useAuthStore((s) => s.earningType);
+  const paid = useAuthStore((s) => s.paidByOwnCompany);
+  const companyOpen = !!useActiveCompany();
+  return sideRole(earningType, paid, companyOpen);
 }

@@ -30,6 +30,8 @@ export interface UpdateProfile {
   has_company_car?: boolean | null;
   travel_check_tax_year?: string | null;
   has_side_income?: boolean | null;
+  /** Phase 2: owner also paid a salary by their company (lib/roles.ts). */
+  paid_by_own_company?: boolean | null;
   turnover_tax_answers?: Record<string, boolean | null> | null;
   turnover_tax_registered_on?: string | null;
   turnover_business_started_on?: string | null;

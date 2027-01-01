@@ -36,7 +36,7 @@ import { INCOME_VAT_CHECK_TAX_YEAR } from "@/lib/vat";
 import { CompanyCards, WorkspaceButton, WorkspaceSwitcher } from "@/components/CompanyHome";
 import { CompanyTeamTiles, MemberHome } from "@/components/TeamHome";
 import { sbcResult } from "@/lib/companyTax";
-import { useActiveCompany, useCompanyStore } from "@/stores/companyStore";
+import { useActiveCompany, useCompanyStore, useSideRole } from "@/stores/companyStore";
 import { colour, radius, space, typography } from "@/tokens";
 import { AppReleaseInfo, Expense, TaxLiabilityEstimate } from "@/types/database";
 import AsyncStorage from "@react-native-async-storage/async-storage";
@@ -303,7 +303,10 @@ export default function HomeScreen() {
   // person earns. With the flag off, Home is exactly the live one.
   const phase2 = isEnabled("phase2_roles");
   const role = effectiveEarningType(earningType);
-  const isEmployee = phase2 && role === "employee";
+  // An owner paid a salary by their company is an employee on their own
+  // side (lib/roles.ts sideRole); with a company open they are the employer.
+  const side = useSideRole();
+  const isEmployee = phase2 && side === "employee";
   // C2: an employer sees their company, or their personal profile (the
   // self-employed Home) after switching to it.
   const isEmployer = phase2 && role === "employer";
@@ -315,7 +318,7 @@ export default function HomeScreen() {
   const workspaceKey = isCompany ? company!.id : "personal";
   const [switcherOpen, setSwitcherOpen] = useState(false);
   const [companyFig, setCompanyFig] = useState<{ deductions: number; vatOwed: number; allowances: number } | null>(null);
-  const palette = heroPaletteFor(isCompany ? "employer" : role === "employer" ? "self_employed" : earningType);
+  const palette = heroPaletteFor(isCompany ? "employer" : side === "employer" ? "self_employed" : side);
   const irp5Entries = useIRP5Store((s) => s.entries);
   const loadIRP5 = useIRP5Store((s) => s.load);
   // Salary: IRP5 income saved for this tax year. Tax paid: the PAYE on those
@@ -447,7 +450,7 @@ export default function HomeScreen() {
       // (C15). Reminders cover both, so switching workspace drops none.
       if (phase2) {
         const prefs = await getNotificationPrefs();
-        const own = prefs.sarsDeadlines ? sarsDatesFor({ earningType: role, hasSideIncome }) : [];
+        const own = prefs.sarsDeadlines ? sarsDatesFor({ earningType: side, hasSideIncome }) : [];
         const co = prefs.sarsDeadlines && isCompany
           ? companySarsDatesFor(await companyDatesInput(company!).catch(() => companyDatesInputNow(company!)))
           : [];
@@ -513,7 +516,7 @@ export default function HomeScreen() {
         loadDataRef.current(true);
       }
     }
-  }, [user?.id, activeTaxYear, phase2, role, isEmployee, loadIRP5, employeeScreens, loadTravelAnswers, sideIncomeOn, hasSideIncome, isCompany, workspaceKey, company]);
+  }, [user?.id, activeTaxYear, phase2, role, side, isEmployee, loadIRP5, employeeScreens, loadTravelAnswers, sideIncomeOn, hasSideIncome, isCompany, workspaceKey, company]);
   useEffect(() => { loadDataRef.current = loadData; }, [loadData]);
 
   // Fire when auth initialises (user changes null → User)
