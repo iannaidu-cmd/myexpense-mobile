@@ -14,7 +14,6 @@ import { showNotice } from "@/components/NoticeHost";
 import { Sheet } from "@/components/TeamUi";
 import { MONTH_NAMES, companyYearForLabel } from "@/lib/companyYear";
 import {
-  FORM_ASSET_NOTE,
   FORM_NAME,
   ITR14_GUIDE_CHECKED,
   ITR14_GUIDE_SOURCE,
@@ -220,6 +219,26 @@ export default function Itr14PackScreen() {
               </>
             )}
 
+            {w.balance && (
+              <>
+                <SectionHead
+                  title="Year-end balances"
+                  action={w.balance.missing.length === w.balance.lines.length ? "Add" : "Change"}
+                  onPress={() => router.push("/balance-sheet" as any)}
+                />
+                <Card style={{ paddingVertical: 2 }}>
+                  <Row label="Total assets" value={rand(w.balance.totalAssets)} />
+                  <Row label="Total equity and liabilities" value={rand(w.balance.totalEquityAndLiabilities)} />
+                  <Row
+                    label={w.balance.complete ? "Ready for the ITR14" : w.balance.missing.length ? `${w.balance.missing.length} fields still empty` : w.balance.needDescription.length ? "Descriptions still needed" : "The totals don't match"}
+                    value={w.balance.complete ? "Done" : "To do"}
+                    tone={w.balance.complete ? colour.statusGood : colour.statusDue}
+                    last
+                  />
+                </Card>
+              </>
+            )}
+
             <SectionHead title="Tax breaks you checked" />
             <CompanyTaxBreaks company={company} />
 
@@ -231,7 +250,7 @@ export default function Itr14PackScreen() {
             </Card>
 
             <Text style={{ fontSize: 13, color: colour.textSub, lineHeight: 19, marginTop: space.md }}>
-              {FORM_NAME[w.form]} form. {FORM_ASSET_NOTE[w.form]}
+              {FORM_NAME[w.form]} form. {w.formNote}
             </Text>
             <Text style={{ fontSize: 13.5, color: colour.text, lineHeight: 20, marginTop: space.sm }}>
               This pack helps you or your accountant fill in the company&apos;s tax return (ITR14). It does not send it to SARS.

@@ -28,6 +28,7 @@ begin
   insert into income(user_id, company_id, amount, source, tax_year) values (o, cid, 333, 'co sale', '2026/2027');
   insert into payroll_months(company_id, month, gross_pay, staff_count, paye, uif, sdl) values (cid, date '2026-12-01', 50000, 2, 5000, 500, 500);
   insert into payroll_people(company_id, full_name, id_number, tax_number) values (cid, 'x', '9001015800085', '0123456789');
+  insert into company_balance_sheets(company_id, year_end, values) values (cid, date '2027-02-28', '{"cash": 1000}');
   insert into dividends(company_id, recipient_name, recipient_type, amount, paid_on, tax_amount, tax_due_on) values (cid, 'x', 'sa_person', 1000, current_date, 200, current_date);
   insert into owner_loans(company_id, person_name, direction) values (cid, 'x', 'company_lent');
   insert into assets(company_id, name, asset_class, method, cost, in_use_on) values (cid, 'x', 'other', 'full', 1000, current_date);
@@ -46,6 +47,7 @@ begin
       'co_income', (select count(*) from income where company_id = cid),
       'payroll', (select count(*) from payroll_months where company_id = cid),
       'payroll_people', (select count(*) from payroll_people where company_id = cid),
+      'balance_sheet', (select count(*) from company_balance_sheets where company_id = cid),
       'dividends', (select count(*) from dividends where company_id = cid),
       'owner_loans', (select count(*) from owner_loans where company_id = cid),
       'assets', (select count(*) from assets where company_id = cid),

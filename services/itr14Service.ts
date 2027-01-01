@@ -15,24 +15,64 @@ import { payrollService } from "@/services/payrollService";
 import { withPayroll } from "@/lib/companyFigures";
 import { isEnabled } from "@/lib/featureFlags";
 import { ownerLoanService } from "@/services/ownerLoanService";
+import type { SavedBalanceSheet } from "@/lib/balanceSheet";
+import { supabase } from "@/lib/supabase";
 import { colour } from "@/tokens";
 import * as Print from "expo-print";
 import * as Sharing from "expo-sharing";
 
 export async function loadItr14(userId: string, company: Company, year: CompanyYear): Promise<Itr14Worksheet> {
   const loansOn = isEnabled("phase2_breaks");
-  const [income, expenses, assets, payroll, loans, entries] = await Promise.all([
+  const [income, expenses, assets, payroll, loans, entries, balance] = await Promise.all([
     incomeService.getIncome(userId),
     expenseService.getAllExpenses(userId),
     assetService.list(company.id),
     payrollService.months(company.id),
     loansOn ? ownerLoanService.loans(company.id) : Promise.resolve([]),
     loansOn ? ownerLoanService.entries(company.id) : Promise.resolve({}),
+    balanceSheetService.get(company.id, year.endIso).catch(() => null),
   ]);
   // Saved payroll months stand in for salary and UIF/SDL expenses (lib/companyFigures.ts).
   // Owners' loans (extra 3) fill the loan fields of the balance sheet.
-  return buildItr14(company, year, income, withPayroll(expenses, payroll), assets, { loans, entries });
+  // The year-end balances the owner typed fill the rest of the balance sheet.
+  return buildItr14(company, year, income, withPayroll(expenses, payroll), assets, { loans, entries }, balance);
 }
+
+// ── Year-end balances (ITR14 balance sheet, lib/balanceSheet.ts) ─────────────
+// Table company_balance_sheets: owner-only, one row per company per year end.
+const wholeValues = (o: unknown): Record<string, number> => {
+  const out: Record<string, number> = {};
+  if (o && typeof o === "object") for (const [k, v] of Object.entries(o)) if (Number.isFinite(Number(v))) out[k] = Math.round(Number(v));
+  return out;
+};
+const textValues = (o: unknown): Record<string, string> => {
+  const out: Record<string, string> = {};
+  if (o && typeof o === "object") for (const [k, v] of Object.entries(o)) if (typeof v === "string" && v.trim()) out[k] = v.trim().slice(0, 150);
+  return out;
+};
+
+export const balanceSheetService = {
+  get: async (companyId: string, yearEndIso: string): Promise<SavedBalanceSheet | null> => {
+    const { data, error } = await supabase
+      .from("company_balance_sheets")
+      .select("values, descriptions")
+      .eq("company_id", companyId)
+      .eq("year_end", yearEndIso)
+      .maybeSingle();
+    if (error) throw new Error(error.message);
+    return data ? { values: wholeValues(data.values), descriptions: textValues(data.descriptions) } : null;
+  },
+
+  save: async (companyId: string, yearEndIso: string, b: SavedBalanceSheet): Promise<void> => {
+    const { error } = await supabase
+      .from("company_balance_sheets")
+      .upsert(
+        { company_id: companyId, year_end: yearEndIso, values: wholeValues(b.values), descriptions: textValues(b.descriptions) },
+        { onConflict: "company_id,year_end" },
+      );
+    if (error) throw new Error(error.message);
+  },
+};
 
 const fileBase = (company: Company, year: CompanyYear) =>
   `ITR14_worksheet_${company.name.replace(/[^A-Za-z0-9]+/g, "_").replace(/^_|_$/g, "")}_${year.endIso}`;

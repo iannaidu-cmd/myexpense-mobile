@@ -8,14 +8,16 @@
 // - Form type (section 3): Micro Business when qualifying turnover is
 //   R1 million or less and total assets R5 million or less; Small Business
 //   when gross income is R20 million or less and total assets R10 million
-//   or less; otherwise Medium to Large. MyExpense has no balance sheet, so
-//   the form is picked from the sales and the asset test is stated.
+//   or less; otherwise Medium to Large. The form is picked from the sales,
+//   then moved up if the year-end balances the owner typed (lib/balanceSheet.ts)
+//   have more assets than the form allows.
 // - Income Statement and Tax Computation labels: Annexure C (13.2.13–14,
 //   Micro) and Annexure D (14.2.21–27, Small), word for word.
 // - Small Business Corporation questions: 14.2.12.
 // - Whole rands, no cents. Fields MyExpense can't know (stock counts,
-//   depreciation in the financial statements, the balance sheet) are left
-//   for the owner's records, never filled with a guess.
+//   depreciation in the financial statements) are left for the owner's
+//   records, never filled with a guess. The balance sheet holds what the
+//   owner typed from the financial statements, plus the owners' loans.
 //
 // The figures are the same sums as company Home and Reports
 // (lib/companyFigures.ts): deductible amounts without claimable VAT, and
@@ -27,6 +29,7 @@ import { companyDeductible, companyTaxFor } from "@/lib/companyFigures";
 import { sbcResult, type SbcAnswers } from "@/lib/companyTax";
 import { inCompanyYear, type CompanyYear } from "@/lib/companyYear";
 import { loanBalanceLines, type LoanBalanceLine, type LoanEntry, type OwnerLoan } from "@/lib/ownerLoans";
+import { MICRO_ASSET_LIMIT, SMALL_ASSET_LIMIT, assetTestForm, balanceSheetFor, type BalanceSheet, type SavedBalanceSheet } from "@/lib/balanceSheet";
 import { incomeExVat } from "@/lib/vat";
 
 export const ITR14_GUIDE_SOURCE = "SARS guide IT-GEN-04-G01, revision 20";
@@ -237,6 +240,12 @@ export interface Itr14Worksheet {
   form: Itr14Form;
   /** Year-end loans between the company and its owners (extra 3). */
   balanceSheet: LoanBalanceLine[];
+  /** The ITR14 balance sheet (Micro and Small forms): typed figures and loans. */
+  balance: BalanceSheet | null;
+  /** The same, as worksheet lines for the PDF and CSV. */
+  balanceSection: Itr14Section | null;
+  /** Why this form: the sales test, and the asset test when balances are typed. */
+  formNote: string;
   yearOfAssessment: number;
   yearEndIso: string;
   particulars: Itr14Line[];
@@ -278,6 +287,7 @@ export function buildItr14(
   expenseRows: Itr14Expense[],
   assetRows: Itr14Asset[],
   ownerLoans?: { loans: OwnerLoan[]; entries: Record<string, LoanEntry[]> },
+  savedBalance?: SavedBalanceSheet | null,
 ): Itr14Worksheet {
   const vat = !!company.vat_number;
   const inc = incomeRows.filter((i) => inCompanyYear(i.date, year));
@@ -296,7 +306,28 @@ export function buildItr14(
     else sales += a;
   }
   const grossIncome = sales + interest + rentals + other;
-  const form = itr14FormFor(sales, grossIncome);
+  const salesForm = itr14FormFor(sales, grossIncome);
+  // The balance sheet: loans from MyExpense, the rest as typed. Its total
+  // assets can move the company up a form (section 3).
+  const loanLinesFor = (f: Itr14Form) => (ownerLoans ? loanBalanceLines(f, ownerLoans.loans, ownerLoans.entries, year.endIso) : []);
+  let assetTaxValue: number | null = null;
+  for (const a of assetRows) {
+    const y = assetYear(a, company.year_end_month, year);
+    if (y.yearOfUse < 1 || y.sold) continue;
+    assetTaxValue = (assetTaxValue ?? 0) + Math.max(y.taxValueAtStart - y.allowance, 0);
+  }
+  const typedAssets =
+    savedBalance && salesForm !== "medium_large"
+      ? balanceSheetFor(salesForm, savedBalance, loanLinesFor(salesForm), assetTaxValue).totalAssets
+      : null;
+  const form = assetTestForm(salesForm, typedAssets);
+  const balance = form === "medium_large" ? null : balanceSheetFor(form, savedBalance ?? null, loanLinesFor(form), assetTaxValue);
+  const formNote =
+    typedAssets == null
+      ? FORM_ASSET_NOTE[form]
+      : form !== salesForm
+        ? `Your year-end balances show total assets of R${rands(typedAssets).toLocaleString("en-ZA")}, over the R${(salesForm === "micro" ? MICRO_ASSET_LIMIT : SMALL_ASSET_LIMIT).toLocaleString("en-ZA")} limit, so SARS uses the ${FORM_NAME[form]} form.${form === "medium_large" ? " It asks for more than this worksheet covers: work with your accountant." : " Type the balances again in its fields."}`
+        : `Your year-end balances show total assets of R${rands(typedAssets).toLocaleString("en-ZA")}, within the R${(form === "micro" ? MICRO_ASSET_LIMIT : SMALL_ASSET_LIMIT).toLocaleString("en-ZA")} limit for this form.`;
   const micro = form === "micro";
 
   // ── Expenses, by ITR14 item ───────────────────────────────────────────────
@@ -485,7 +516,10 @@ export function buildItr14(
 
   return {
     form,
-    balanceSheet: ownerLoans ? loanBalanceLines(form, ownerLoans.loans, ownerLoans.entries, year.endIso) : [],
+    balanceSheet: loanLinesFor(form),
+    balance,
+    balanceSection: balance ? balanceSection(balance) : null,
+    formNote,
     yearOfAssessment: year.endYear,
     yearEndIso: year.endIso,
     particulars,
@@ -515,6 +549,31 @@ export function buildItr14(
   };
 }
 
+/** The balance sheet as worksheet lines: each field under its heading, blanks
+ *  for what's still to type, descriptions, and the two totals SARS works out. */
+function balanceSection(b: BalanceSheet): Itr14Section {
+  const lines: Itr14Line[] = [];
+  let group = "";
+  for (const l of b.lines) {
+    if (l.field.group !== group) {
+      group = l.field.group;
+      lines.push({ label: group, value: B(""), heading: true });
+    }
+    lines.push({ label: l.field.label, value: l.value == null ? B("From your financial statements (0 if none)") : R(l.value) });
+    if (l.field.needsDescription && (l.value ?? 0) > 0)
+      lines.push({ label: "Description", value: l.description ? T(l.description) : B("Describe what this is, up to 150 characters") });
+  }
+  lines.push({ label: "Total assets", value: R(b.totalAssets), total: true });
+  lines.push({ label: "Total equity and liabilities", value: R(b.totalEquityAndLiabilities), total: true });
+  const notes = [
+    "SARS works out both totals; they're here so you can check that they match.",
+    b.difference !== 0 ? `They differ by R${Math.abs(b.difference).toLocaleString("en-ZA")}: check the figures against your financial statements.` : "",
+    b.missing.length ? `${b.missing.length} field${b.missing.length === 1 ? " is" : "s are"} still empty. SARS needs every field, 0 if it doesn't apply.` : "",
+    b.lines.some((l) => l.fromLoans) ? "The long-term loan fields include the loans between the company and its owners from your records." : "",
+  ].filter(Boolean);
+  return { title: "Balance Sheet (R)", note: notes.join(" "), lines };
+}
+
 // ── CSV (same labels and order as the PDF) ──────────────────────────────────
 const csvCell = (s: string) => (/[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s);
 const csvValue = (v: Itr14Value) => (v.kind === "rands" ? String(v.value) : v.kind === "text" ? v.value : "");
@@ -526,8 +585,10 @@ export function itr14Csv(w: Itr14Worksheet, generatedOn: string): string {
   };
   add("Company/Close Corporation Particulars", w.particulars);
   rows.push(["Company/Close Corporation Particulars", "ITR14 form type", FORM_NAME[w.form]]);
+  rows.push(["Company/Close Corporation Particulars", "Why this form", w.formNote]);
   if (w.sbc) add(w.sbc.title, w.sbc.lines);
-  for (const l of w.balanceSheet) rows.push([`Balance Sheet: ${l.side === "asset" ? "assets" : "liabilities"}`, l.label, String(l.rands)]);
+  if (w.balanceSection) add(w.balanceSection.title, w.balanceSection.lines);
+  else for (const l of w.balanceSheet) rows.push([`Balance Sheet: ${l.side === "asset" ? "assets" : "liabilities"}`, l.label, String(l.rands)]);
   for (const s of w.incomeStatement) add(s.title, s.lines);
   add(w.taxComputation.title, w.taxComputation.lines);
   for (const a of w.assets) rows.push(["Schedule: assets behind the allowances", `${a.name} (${a.inUseOn}, ${a.rule}, cost ${rands(a.cost)})`, String(rands(a.thisYear))]);
@@ -596,10 +657,10 @@ ${head(intro)}
 ${tt03Note ? `<p class="note">${esc(tt03Note)}</p>` : ""}
 <h2>Company/Close Corporation Particulars</h2>
 ${table(w.particulars)}
-<p class="sub">${esc(FORM_NAME[w.form])} form. ${esc(FORM_ASSET_NOTE[w.form])}</p>
+<p class="sub">${esc(FORM_NAME[w.form])} form. ${esc(w.formNote)}</p>
 ${w.sbc ? section(w.sbc) : ""}
-<h2>Balance Sheet</h2>
-${w.balanceSheet.length
+${w.balanceSection ? section(w.balanceSection) : `<h2>Balance Sheet</h2>`}
+${w.balanceSection ? "" : w.balanceSheet.length
   ? `<table>${w.balanceSheet.map((l) => `<tr><td>${esc(l.side === "asset" ? "Assets" : "Liabilities")}: ${esc(l.label)}</td><td class="v">${money(l.rands)}</td></tr>`).join("")}</table>
 <p class="sub">Loans between the company and its owners at the year end, from your records. Add them to the other balances if the field already has an amount. Everything else comes from the company's signed annual financial statements.</p>`
   : `<p class="sub">From the company's signed annual financial statements. MyExpense does not prepare a balance sheet.</p>`}
