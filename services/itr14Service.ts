@@ -13,19 +13,25 @@ import { expenseService } from "@/services/expenseService";
 import { incomeService } from "@/services/incomeService";
 import { payrollService } from "@/services/payrollService";
 import { withPayroll } from "@/lib/companyFigures";
+import { isEnabled } from "@/lib/featureFlags";
+import { ownerLoanService } from "@/services/ownerLoanService";
 import { colour } from "@/tokens";
 import * as Print from "expo-print";
 import * as Sharing from "expo-sharing";
 
 export async function loadItr14(userId: string, company: Company, year: CompanyYear): Promise<Itr14Worksheet> {
-  const [income, expenses, assets, payroll] = await Promise.all([
+  const loansOn = isEnabled("phase2_breaks");
+  const [income, expenses, assets, payroll, loans, entries] = await Promise.all([
     incomeService.getIncome(userId),
     expenseService.getAllExpenses(userId),
     assetService.list(company.id),
     payrollService.months(company.id),
+    loansOn ? ownerLoanService.loans(company.id) : Promise.resolve([]),
+    loansOn ? ownerLoanService.entries(company.id) : Promise.resolve({}),
   ]);
   // Saved payroll months stand in for salary and UIF/SDL expenses (lib/companyFigures.ts).
-  return buildItr14(company, year, income, withPayroll(expenses, payroll), assets);
+  // Owners' loans (extra 3) fill the loan fields of the balance sheet.
+  return buildItr14(company, year, income, withPayroll(expenses, payroll), assets, { loans, entries });
 }
 
 const fileBase = (company: Company, year: CompanyYear) =>

@@ -195,6 +195,9 @@ export default function SettingsTabScreen() {
         { icon: "building.2.fill", label: "Company details", sub: company.name, route: "/company-details" },
         { icon: "crown.fill", label: "Business plans", sub: "Starter, Growth and Plus", route: "/company-plans" },
         { icon: "dollarsign.circle.fill", label: "Dividends", sub: "Dividends tax and the DTR01", route: "/dividends" },
+        ...(isEnabled("phase2_breaks")
+          ? [{ icon: "arrow.left.arrow.right", label: "Loans with owners", sub: "Money lent to or by the company", route: "/owner-loans" }]
+          : []),
       ]
     : [];
   const BUSINESS_ROUTES = ["/vat-summary", "/bank-accounts", "/bank-import", "/home-office-setup"];

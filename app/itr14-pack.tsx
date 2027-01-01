@@ -204,6 +204,22 @@ export default function Itr14PackScreen() {
               <Row label="You can claim this year" value={rand(w.totals.allowances)} tone={colour.statusGood} last />
             </Card>
 
+            {w.balanceSheet.length > 0 && (
+              <>
+                <SectionHead title="Loans with owners" action="Open" onPress={() => router.push("/owner-loans" as any)} />
+                <Card style={{ paddingVertical: 2 }}>
+                  {w.balanceSheet.map((l, i) => (
+                    <Row
+                      key={`${l.side}:${l.label}`}
+                      label={l.side === "asset" ? "Owners owe the company" : "The company owes owners"}
+                      value={rand(l.rands)}
+                      last={i === w.balanceSheet.length - 1}
+                    />
+                  ))}
+                </Card>
+              </>
+            )}
+
             <SectionHead title="Tax breaks you checked" />
             <CompanyTaxBreaks company={company} />
 

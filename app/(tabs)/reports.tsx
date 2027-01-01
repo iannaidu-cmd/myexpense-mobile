@@ -282,6 +282,9 @@ function CompanyReports({ company }: { company: Company }) {
       onPress: go("/payroll"),
     },
     { icon: "dollarsign.circle.fill", tone: "gold", title: "Dividends", sub: "Dividends tax and the DTR01", onPress: go("/dividends") },
+    ...(isEnabled("phase2_breaks")
+      ? [{ icon: "arrow.left.arrow.right" as const, tone: "primary" as const, title: "Loans with owners", sub: "Money lent to or by the company", onPress: go("/owner-loans") }]
+      : []),
     { icon: "calendar", tone: "teal", title: "SARS dates", sub: "Only the dates for this company", onPress: go("/sars-dates") },
     { icon: "dollarsign.circle.fill", tone: "gold", title: "Income", sub: "Money the company earned", onPress: go("/income-history") },
     { icon: "list.bullet", tone: "primary", title: "Expenses", sub: "Every expense, with its category", onPress: go("/expense-history") },

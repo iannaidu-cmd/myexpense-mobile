@@ -26,6 +26,7 @@ import { LOW_VALUE_LIMIT, assetYear, methodShort, type AllowanceMethod, type Ass
 import { companyDeductible, companyTaxFor } from "@/lib/companyFigures";
 import { sbcResult, type SbcAnswers } from "@/lib/companyTax";
 import { inCompanyYear, type CompanyYear } from "@/lib/companyYear";
+import { loanBalanceLines, type LoanBalanceLine, type LoanEntry, type OwnerLoan } from "@/lib/ownerLoans";
 import { incomeExVat } from "@/lib/vat";
 
 export const ITR14_GUIDE_SOURCE = "SARS guide IT-GEN-04-G01, revision 20";
@@ -234,6 +235,8 @@ export interface Itr14Missing {
 }
 export interface Itr14Worksheet {
   form: Itr14Form;
+  /** Year-end loans between the company and its owners (extra 3). */
+  balanceSheet: LoanBalanceLine[];
   yearOfAssessment: number;
   yearEndIso: string;
   particulars: Itr14Line[];
@@ -274,6 +277,7 @@ export function buildItr14(
   incomeRows: Itr14Income[],
   expenseRows: Itr14Expense[],
   assetRows: Itr14Asset[],
+  ownerLoans?: { loans: OwnerLoan[]; entries: Record<string, LoanEntry[]> },
 ): Itr14Worksheet {
   const vat = !!company.vat_number;
   const inc = incomeRows.filter((i) => inCompanyYear(i.date, year));
@@ -481,6 +485,7 @@ export function buildItr14(
 
   return {
     form,
+    balanceSheet: ownerLoans ? loanBalanceLines(form, ownerLoans.loans, ownerLoans.entries, year.endIso) : [],
     yearOfAssessment: year.endYear,
     yearEndIso: year.endIso,
     particulars,
@@ -522,6 +527,7 @@ export function itr14Csv(w: Itr14Worksheet, generatedOn: string): string {
   add("Company/Close Corporation Particulars", w.particulars);
   rows.push(["Company/Close Corporation Particulars", "ITR14 form type", FORM_NAME[w.form]]);
   if (w.sbc) add(w.sbc.title, w.sbc.lines);
+  for (const l of w.balanceSheet) rows.push([`Balance Sheet: ${l.side === "asset" ? "assets" : "liabilities"}`, l.label, String(l.rands)]);
   for (const s of w.incomeStatement) add(s.title, s.lines);
   add(w.taxComputation.title, w.taxComputation.lines);
   for (const a of w.assets) rows.push(["Schedule: assets behind the allowances", `${a.name} (${a.inUseOn}, ${a.rule}, cost ${rands(a.cost)})`, String(rands(a.thisYear))]);
@@ -593,7 +599,10 @@ ${table(w.particulars)}
 <p class="sub">${esc(FORM_NAME[w.form])} form. ${esc(FORM_ASSET_NOTE[w.form])}</p>
 ${w.sbc ? section(w.sbc) : ""}
 <h2>Balance Sheet</h2>
-<p class="sub">From the company's signed annual financial statements. MyExpense does not prepare a balance sheet.</p>
+${w.balanceSheet.length
+  ? `<table>${w.balanceSheet.map((l) => `<tr><td>${esc(l.side === "asset" ? "Assets" : "Liabilities")}: ${esc(l.label)}</td><td class="v">${money(l.rands)}</td></tr>`).join("")}</table>
+<p class="sub">Loans between the company and its owners at the year end, from your records. Add them to the other balances if the field already has an amount. Everything else comes from the company's signed annual financial statements.</p>`
+  : `<p class="sub">From the company's signed annual financial statements. MyExpense does not prepare a balance sheet.</p>`}
 ${section(w.incomeStatement[0])}
 ${foot(1)}
 </div>
