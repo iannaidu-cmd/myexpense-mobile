@@ -26,7 +26,10 @@
 // aid (SARS monthly credits), never below zero. The extra credit for people
 // 65 or older is not built: the owner types PAYE from their payroll for them.
 // UIF: remuneration less commission (UIF Act exclusion), to the ceiling.
-// SDL: remuneration.
+// SDL: remuneration less the allowed retirement contributions (employee's
+// and employer's, same 27.5% and yearly cap as PAYE), SARS 2027 employer
+// guide and SDL guide. Donations through payroll would also come off; the
+// payroll screen doesn't take them, so none are.
 // ─────────────────────────────────────────────────────────────────────────────
 
 import { raDeductionCap, taxDataForYear } from "@/lib/taxRules";
@@ -106,8 +109,6 @@ export const remuneration = (gross: number, p: PayLineParts | null | undefined) 
     ),
   );
 
-/** Pay the SDL is worked out on. */
-export const sdlBase = (gross: number, p: PayLineParts | null | undefined) => remuneration(gross, p);
 
 /** Pay UIF is worked out on (before the ceiling): remuneration less commission. */
 export const uifBase = (gross: number, p: PayLineParts | null | undefined) => Math.max(0, round2(remuneration(gross, p) - v(p, "commission")));
@@ -127,6 +128,11 @@ export function payeBase(gross: number, p: PayLineParts | null | undefined, paye
   const cap = raDeductionCap(Math.max(0, before) * 12, payeYear) / 12;
   return Math.max(0, round2(before - Math.min(retirement, cap)));
 }
+
+/** Pay the SDL is worked out on (and the R500 000 test): remuneration less
+ *  the allowed retirement contributions, the same amount PAYE starts from.
+ *  The cap doesn't depend on the year's tables beyond the Rand limit. */
+export const sdlBase = (gross: number, p: PayLineParts | null | undefined, payeYear: string) => payeBase(gross, p, payeYear);
 
 /** The IRP5 amounts one pay line adds, by code. */
 export function partCodes(gross: number, p: PayLineParts | null | undefined) {

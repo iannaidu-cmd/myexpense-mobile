@@ -135,7 +135,7 @@ export function certificateYear(endYear: number, months: CertificateMonth[], peo
     const payeWeights = estimates.some((e) => e > 0) ? estimates : lines.map((l) => l.g);
     const paye = allocate(m.paye, payeWeights);
     const uif = allocate(m.uif, lines.map((l) => uifForPay(uifBase(l.g, l.p))));
-    const sdl = allocate(m.sdl, lines.map((l) => sdlBase(l.g, l.p)));
+    const sdl = allocate(m.sdl, lines.map((l) => sdlBase(l.g, l.p, payeYear)));
 
     lines.forEach((l, i) => {
       if (!l.name) {

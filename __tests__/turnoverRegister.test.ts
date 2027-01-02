@@ -107,3 +107,16 @@ describe("TT01 details", () => {
     expect(decodeURIComponent(link)).toContain("Turnover tax registration (TT01): Thandi Mokoena, tax number 0123456789");
   });
 });
+
+describe("once the 2026 Taxation Laws Amendment Bill is law", () => {
+  it("lets an existing business choose turnover tax for the year running now, before it ends", () => {
+    const d = registrationDeadline(null, new Date(2027, 5, 15), true);
+    expect(d.fromTaxYear).toBe("2027/28");
+    expect(ymd(d.due)).toBe("2028-02-29");
+  });
+
+  it("keeps the current rule while it is off", () => {
+    const d = registrationDeadline(null, new Date(2027, 5, 15));
+    expect(d.fromTaxYear).toBe("2028/29");
+  });
+});

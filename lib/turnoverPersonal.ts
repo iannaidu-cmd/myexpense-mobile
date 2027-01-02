@@ -8,8 +8,8 @@
 //  - not a labour broker without an exemption certificate;
 //  - in a partnership: every partner is a person, and this is the only
 //    partnership the person is in;
-//  - not sold business assets for more than R1.5 million over this year and
-//    the two before it;
+//  - not sold business assets (movable or immovable, not shares or crypto)
+//    for more than R1.5 million over this year and the two before it;
 //  - never registered for turnover tax before (a business that leaves can't
 //    come back).
 // Salary and investment income (interest, rent, dividends) stay under normal
@@ -91,7 +91,7 @@ export function listInWords(items: string[]): string {
 
 const millions = (n: number) => `R${(n / 1_000_000).toString()} million`;
 
-export function personalTurnoverResult(a: PersonalTurnoverAnswers, sales: number): CheckResult {
+export function personalTurnoverResult(a: PersonalTurnoverAnswers, sales: number, recordedAssetSales = 0): CheckResult {
   if (a.sales_under_limit === false || sales > TURNOVER_TAX_LIMIT)
     return {
       status: "does_not_qualify",
@@ -118,7 +118,7 @@ export function personalTurnoverResult(a: PersonalTurnoverAnswers, sales: number
     return { status: "does_not_qualify", reason: "Every partner in the partnership has to be a person." };
   if (a.in_partnership === true && a.only_partnership === false)
     return { status: "does_not_qualify", reason: "Someone in more than one partnership cannot use turnover tax." };
-  if (a.assets_sold_over_limit === true)
+  if (a.assets_sold_over_limit === true || recordedAssetSales > TURNOVER_ASSET_DISPOSAL_LIMIT)
     return {
       status: "does_not_qualify",
       reason: `You sold business assets for more than ${millions(TURNOVER_ASSET_DISPOSAL_LIMIT)} over this year and the two before it.`,

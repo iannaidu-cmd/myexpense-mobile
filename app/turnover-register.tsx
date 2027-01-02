@@ -6,6 +6,7 @@
 // The person then marks it sent, and later registered, from SARS's letter.
 // Reminders go out 14 and 3 days before the last day while it isn't sent.
 import { SourceLine, TextField } from "@/components/CompanyUi";
+import { TAXATION_LAWS_2026_IN_FORCE } from "@/lib/taxRules";
 import { Card, PrimaryButton, Row, SecondaryButton } from "@/components/EmployeeUi";
 import { MXHeader } from "@/components/MXHeader";
 import { showNotice } from "@/components/NoticeHost";
@@ -205,8 +206,8 @@ export default function TurnoverRegisterScreen() {
           {deadline.kind === "new"
             ? p("Your business started this tax year. A new business has two months from the day it started to register.")
             : deadline.missedNewBusinessWindow
-              ? p(`More than two months have passed since your business started, so turnover tax can start from the ${deadline.fromTaxYear} tax year. Apply before it starts on 1 March.`)
-              : p(`Turnover tax would start from the ${deadline.fromTaxYear} tax year. Apply before it starts on 1 March.`)}
+              ? p(`More than two months have passed since your business started, so turnover tax can start from the ${deadline.fromTaxYear} tax year. ${TAXATION_LAWS_2026_IN_FORCE ? "Apply before that tax year ends." : "Apply before it starts on 1 March."}`)
+              : p(`Turnover tax would start from the ${deadline.fromTaxYear} tax year. ${TAXATION_LAWS_2026_IN_FORCE ? "Apply before that tax year ends." : "Apply before it starts on 1 March."}`)}
           {p("If the last day is a weekend or public holiday, send it by the business day before. We'll remind you 2 weeks and 3 days before.", 8)}
         </Card>
       )}

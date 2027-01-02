@@ -36,6 +36,8 @@ import {
   type TurnoverComparison,
 } from "@/lib/turnoverPersonal";
 import { incomeService } from "@/services/incomeService";
+import { capitalGainService } from "@/services/capitalGainService";
+import { turnoverSalesThreeYears } from "@/lib/capitalGains";
 import { profileService } from "@/services/profileService";
 import { taxLiabilityService } from "@/services/taxLiabilityService";
 import { useAuthStore } from "@/stores/authStore";
@@ -65,6 +67,8 @@ export default function TurnoverCheckScreen() {
   const [saved, setSaved] = useState<Partial<PersonalTurnoverAnswers>>({});
   const [registeredOn, setRegisteredOn] = useState<string | null>(null);
   const [summary, setSummary] = useState<SalesSummary | null>(null);
+  // Business assets recorded in Things sold over three years (full price).
+  const [assetSales, setAssetSales] = useState(0);
   // undefined = still loading; null = no tax details saved yet.
   const [cmp, setCmp] = useState<TurnoverComparison | null | undefined>(undefined);
 
@@ -89,6 +93,9 @@ export default function TurnoverCheckScreen() {
           setSaved((profile?.turnover_tax_answers as Partial<PersonalTurnoverAnswers> | null) ?? {});
           setRegisteredOn(profile?.turnover_tax_registered_on ?? null);
           setSummary(s);
+          const sold = await capitalGainService.list(user.id, null).catch(() => []);
+          if (!live) return;
+          setAssetSales(turnoverSalesThreeYears(sold, false, activeTaxYear));
           const est = await taxLiabilityService.refreshEstimate(user.id, activeTaxYear).catch(() => null);
           if (!live) return;
           setCmp(est ? turnoverComparison(est.input, s.sales, est.deductions) : null);
@@ -196,7 +203,7 @@ export default function TurnoverCheckScreen() {
       await profileService.updateProfile(user.id, { turnover_tax_answers: { ...a } });
       setSaved(a);
       setEdits({});
-      setResult(personalTurnoverResult(a, summary.sales));
+      setResult(personalTurnoverResult(a, summary.sales, assetSales));
       setStage("result");
     } catch {
       showNotice({ title: "Couldn't save your answers", message: "Please check your internet connection and try again." });
@@ -374,7 +381,7 @@ export default function TurnoverCheckScreen() {
           )}
           <YesNoQuestion
             title={`Have you sold business assets for more than ${millions(TURNOVER_ASSET_DISPOSAL_LIMIT)} over this year and the two before it?`}
-            sub="Not counting equipment and other movable things you used in the business."
+            sub={`Count property, vehicles, equipment and other things used mainly for the business, at the full price. Not shares, crypto or stock you sell.${assetSales > 0 ? ` Things sold in MyExpense over these years: ${rand(assetSales)}.` : ""}`}
             value={a.assets_sold_over_limit}
             onChange={set("assets_sold_over_limit")}
           />

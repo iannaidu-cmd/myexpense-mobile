@@ -48,8 +48,16 @@ describe("pay details for one person", () => {
 
   it("puts taxable benefits into the SDL base", () => {
     expect(benefits({ car: 4000, employerMedical: 1000 })).toBe(5000);
-    expect(sdlBase(30000, { car: 4000 })).toBe(33200);
-    expect(sdlBase(30000, { travel: 5000 })).toBe(29000);
+    expect(sdlBase(30000, { car: 4000 }, YEAR)).toBe(33200);
+    expect(sdlBase(30000, { travel: 5000 }, YEAR)).toBe(29000);
+  });
+
+  it("takes pension off before SDL, but not before UIF (worked example)", () => {
+    const p = { employerPension: 1000, pension: 1500 };
+    expect(sdlBase(20000, p, YEAR)).toBe(18500);
+    expect(Math.round(sdlBase(20000, p, YEAR) * 0.01 * 100) / 100).toBe(185);
+    expect(uifBase(20000, p)).toBe(21000);
+    expect(uifForPay(uifBase(20000, p))).toBe(354.24);
   });
 
   it("charges UIF on taxable benefits, without commission", () => {
@@ -145,5 +153,15 @@ describe("turnover tax sales limit", () => {
   it("adds business sales over this tax year and the two before", () => {
     const all = [sale("2026-05-01", 600000), sale("2025-06-01", 500000), sale("2024-07-01", 500000), sale("2023-07-01", 900000), sale("2026-05-02", 999999, "shares")];
     expect(turnoverSalesThreeYears(all, false, "2026/27")).toBe(1600000);
+  });
+
+  it("counts only the years since registration when shorter", () => {
+    const all = [sale("2026-05-01", 600000), sale("2025-06-01", 500000), sale("2024-07-01", 500000)];
+    expect(turnoverSalesThreeYears(all, false, "2026/27", undefined, "2025/26")).toBe(1100000);
+  });
+
+  it("counts a company's vehicles and property but not shares or crypto", () => {
+    const all = [sale("2026-05-01", 400000, "property"), sale("2026-05-02", 300000, "business_asset"), sale("2026-05-03", 900000, "crypto")];
+    expect(turnoverSalesThreeYears(all, true, "2026/27")).toBe(700000);
   });
 });

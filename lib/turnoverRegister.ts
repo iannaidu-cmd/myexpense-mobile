@@ -5,7 +5,8 @@
 //  - register online on the SARS Online Query System (SOQS), or fill in a
 //    TT01 form and email it to SARS or take it to an eBooking appointment;
 //  - an existing business registers before the year of assessment starts
-//    (before 1 March);
+//    (before 1 March); once the 2026 Taxation Laws Amendment Bill is law
+//    (TAXATION_LAWS_2026_IN_FORCE), any time before that year ends;
 //  - a new business has two months from the day it started trading;
 //  - a last day on a weekend or public holiday moves to the last business
 //    day before it;
@@ -14,7 +15,7 @@
 
 import { lastBusinessDayOnOrBefore } from "@/lib/publicHolidays";
 import { lastDayOfFeb } from "@/lib/sarsDates";
-import { taxYearForDate } from "@/lib/taxRules";
+import { TAXATION_LAWS_2026_IN_FORCE, taxYearForDate } from "@/lib/taxRules";
 
 export const TURNOVER_REGISTER_CHECKED = "31 Dec 2026";
 export const TURNOVER_HOW_TO_REGISTER_SOURCE = "SARS turnover tax: how to register";
@@ -64,7 +65,11 @@ export interface RegisterDeadline {
   missedNewBusinessWindow: boolean;
 }
 
-export function registrationDeadline(startedOn: string | null | undefined, today: Date = new Date()): RegisterDeadline {
+export function registrationDeadline(
+  startedOn: string | null | undefined,
+  today: Date = new Date(),
+  chooseDuringYear: boolean = TAXATION_LAWS_2026_IN_FORCE,
+): RegisterDeadline {
   const day = new Date(today.getFullYear(), today.getMonth(), today.getDate());
   const thisYear = yearStartFor(day);
   let missed = false;
@@ -77,6 +82,14 @@ export function registrationDeadline(startedOn: string | null | undefined, today
     }
   }
   const nextYearStart = new Date(thisYear.getFullYear() + 1, 2, 1);
+  // New rule: choose turnover tax for the year running now, before it ends.
+  if (chooseDuringYear)
+    return {
+      due: lastBusinessDayOnOrBefore(lastDayOfFeb(nextYearStart.getFullYear())),
+      kind: "existing",
+      fromTaxYear: taxYearForDate(iso(thisYear)),
+      missedNewBusinessWindow: missed,
+    };
   return {
     due: lastBusinessDayOnOrBefore(lastDayOfFeb(nextYearStart.getFullYear())),
     kind: "existing",

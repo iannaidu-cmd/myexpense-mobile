@@ -20,7 +20,7 @@
 // ─────────────────────────────────────────────────────────────────────────────
 
 import { MONTH_NAMES } from "@/lib/companyYear";
-import { TURNOVER_TAX_LIMIT } from "@/lib/taxRules";
+import { TAXATION_LAWS_2026_IN_FORCE, TURNOVER_ASSET_DISPOSAL_LIMIT, TURNOVER_TAX_LIMIT } from "@/lib/taxRules";
 
 export const TURNOVER_CHECK_SOURCE = "SARS turnover tax guide";
 export const TURNOVER_CHECK_CHECKED = "30 Dec 2026";
@@ -65,8 +65,8 @@ export type CheckResult =
 
 /** The turnover tax result. The tax year is read from company details, and
  *  the R2.3 million limit is also tested against the year's income records. */
-export function turnoverResult(a: TurnoverAnswers, yearEndMonth: number, yearIncome: number): CheckResult {
-  if (yearEndMonth !== 2)
+export function turnoverResult(a: TurnoverAnswers, yearEndMonth: number, yearIncome: number, recordedAssetSales = 0): CheckResult {
+  if (!TAXATION_LAWS_2026_IN_FORCE && yearEndMonth !== 2)
     return {
       status: "does_not_qualify",
       reason: `The company's tax year ends in ${MONTH_NAMES[yearEndMonth - 1]}. Turnover tax is only for companies whose tax year ends on the last day of February.`,
@@ -75,6 +75,11 @@ export function turnoverResult(a: TurnoverAnswers, yearEndMonth: number, yearInc
     return {
       status: "does_not_qualify",
       reason: "The company's sales are over R2.3 million a year. Turnover tax is only for sales of R2.3 million or less.",
+    };
+  if (recordedAssetSales > TURNOVER_ASSET_DISPOSAL_LIMIT)
+    return {
+      status: "does_not_qualify",
+      reason: `The company sold business assets for more than R${(TURNOVER_ASSET_DISPOSAL_LIMIT / 1_000_000).toLocaleString("en-ZA")} million over this year and the two before it.`,
     };
   if (a.shareholders_all_people === false)
     return { status: "does_not_qualify", reason: "Every shareholder has to be a person, not a company or trust." };

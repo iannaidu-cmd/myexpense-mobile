@@ -275,6 +275,12 @@ export const TURNOVER_TAX_BRACKETS: TaxBracket[] = [
  *  year and the two before it. SARS turnover tax quick test, checked
  *  30 Dec 2026. */
 export const TURNOVER_ASSET_DISPOSAL_LIMIT = 1_500_000;
+/** Taxation Laws Amendment Bill 2026 (B32-2026): passed by the National
+ *  Assembly on 3 Dec 2026, not yet signed (checked 2 Jan 2027). Once it is
+ *  law, set true: a person or company may choose turnover tax any time
+ *  before the tax year ends (from 1 Jan 2027), and a company no longer needs
+ *  a February year-end. Until then the current rules apply. */
+export const TAXATION_LAWS_2026_IN_FORCE = false;
 /** Share of what a business on turnover tax receives for selling business
  *  property or other business assets (not shares, crypto or other financial
  *  instruments) that is added to taxable turnover. The capital gain itself

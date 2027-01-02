@@ -140,8 +140,8 @@ export function payrollFigures(
   const payeFromPayroll = payeOverride != null && Number.isFinite(payeOverride) && payeOverride >= 0;
   const paye = payeFromPayroll ? round2(payeOverride!) : payeEstimate;
   const uif = round2(kept.reduce((s, l) => s + uifForPay(uifBase(l.n, l.p)), 0));
-  // SDL is on pay plus benefits (company car, medical aid or pension paid for them).
-  const leviable = round2(kept.reduce((s, l) => s + sdlBase(l.n, l.p), 0));
+  // SDL is on pay plus taxable benefits, less allowed retirement contributions.
+  const leviable = round2(kept.reduce((s, l) => s + sdlBase(l.n, l.p, payeYear), 0));
   const sdlApplies = leviable * 12 > SDL_THRESHOLD;
   const sdl = sdlApplies ? round2(leviable * SDL_RATE) : 0;
   return {

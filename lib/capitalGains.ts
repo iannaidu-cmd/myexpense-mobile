@@ -116,17 +116,23 @@ export const shiftYearLabel = (label: string, by: number) => {
   return `${first}/${String(first + 1).slice(-2)}`;
 };
 
-/** What turnover-tax sales (business property and other business assets, not
- *  shares or crypto) brought in over this year and the two before it. Over
- *  TURNOVER_ASSET_DISPOSAL_LIMIT the business can't stay on turnover tax
- *  (Sixth Schedule, SARS turnover tax guide). */
+/** The full selling price of business assets, movable or immovable (property,
+ *  vehicles, equipment, goodwill), sold over this year and the two before it,
+ *  or since `fromYear` when registered for less than three years. Shares and
+ *  crypto (financial instruments), private things and trading stock (income,
+ *  never recorded here) don't count. Used by the registration checks and the
+ *  Things sold warning; over TURNOVER_ASSET_DISPOSAL_LIMIT the business can't
+ *  use turnover tax (Sixth Schedule para 3, SARS turnover tax guide). */
 export function turnoverSalesThreeYears(
   all: Disposal[],
   company: boolean,
   yearLabel: string,
   yearOf: (d: Disposal) => string = disposalTaxYear,
+  fromYear: string | null = null,
 ): number {
-  const years = new Set([yearLabel, shiftYearLabel(yearLabel, -1), shiftYearLabel(yearLabel, -2)]);
+  const years = new Set(
+    [yearLabel, shiftYearLabel(yearLabel, -1), shiftYearLabel(yearLabel, -2)].filter((y) => !fromYear || y >= fromYear),
+  );
   return round2(all.filter((d) => countsForTurnover(d, company) && years.has(yearOf(d))).reduce((s, d) => s + Number(d.proceeds), 0));
 }
 

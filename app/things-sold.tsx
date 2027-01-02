@@ -17,7 +17,7 @@ import { onTurnoverTaxFor } from "@/lib/tt03";
 import { profileService } from "@/services/profileService";
 import { useActiveCompany } from "@/stores/companyStore";
 import { safeBack } from "@/lib/navigation";
-import { CGT_ANNUAL_EXCLUSION, CGT_INCLUSION_RATE_COMPANY, CGT_INCLUSION_RATE_PERSON, TURNOVER_ASSET_DISPOSAL_LIMIT } from "@/lib/taxRules";
+import { CGT_ANNUAL_EXCLUSION, CGT_INCLUSION_RATE_COMPANY, CGT_INCLUSION_RATE_PERSON, TURNOVER_ASSET_DISPOSAL_LIMIT, taxYearForDate } from "@/lib/taxRules";
 import { capitalGainService } from "@/services/capitalGainService";
 import { useAuthStore } from "@/stores/authStore";
 import { useExpenseStore } from "@/stores/expenseStore";
@@ -64,7 +64,10 @@ export default function ThingsSoldScreen() {
   // On turnover tax (the person, or the company): sales over the limit in
   // three years mean the business has to leave turnover tax.
   const ttBusiness = company ? !!company.turnover_tax_registered : onTurnover;
-  const threeYearSales = ttBusiness && all ? turnoverSalesThreeYears(all, !!company, taxYear, yearOf) : 0;
+  const threeYearSales =
+    ttBusiness && all
+      ? turnoverSalesThreeYears(all, !!company, taxYear, yearOf, !company && ttRegisteredOn ? taxYearForDate(ttRegisteredOn) : null)
+      : 0;
   const overSalesLimit = threeYearSales > TURNOVER_ASSET_DISPOSAL_LIMIT;
   const year = all
     ? company

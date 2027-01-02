@@ -77,3 +77,18 @@ describe("companyTaxFor on turnover tax", () => {
     expect(r.taxableIncome).toBe(350_000);
   });
 });
+
+describe("turnover tax: assets sold over three years", () => {
+  const { turnoverResult: tr } = jest.requireActual("@/lib/companyChecks");
+  const ok = {
+    sales_under_limit: true, shareholders_all_people: true, holds_unlisted_shares: false,
+    over_20pct_investment_professional: false, personal_service_provider: false, pbo_or_club: false,
+  };
+  it("stops a company whose recorded sales pass R1.5 million", () => {
+    expect(tr(ok, 2, 0, 1_500_000).status).not.toBe("does_not_qualify");
+    expect(tr(ok, 2, 0, 1_500_001).status).toBe("does_not_qualify");
+  });
+  it("still needs a February year-end until the 2026 bill is law", () => {
+    expect(tr(ok, 6, 0).status).toBe("does_not_qualify");
+  });
+});

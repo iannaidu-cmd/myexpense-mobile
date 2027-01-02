@@ -26,6 +26,9 @@ import { safeBack } from "@/lib/navigation";
 import { SOQS_TURNOVER_URL, TURNOVER_HOW_TO_REGISTER_SOURCE, TURNOVER_REGISTER_CHECKED } from "@/lib/turnoverRegister";
 import { localISODate } from "@/lib/dateInput";
 import { assetService } from "@/services/assetService";
+import { capitalGainService } from "@/services/capitalGainService";
+import { companyDisposalYear, turnoverSalesThreeYears } from "@/lib/capitalGains";
+import { TAXATION_LAWS_2026_IN_FORCE } from "@/lib/taxRules";
 import { companyTaxService } from "@/services/companyTaxService";
 import { useAuthStore } from "@/stores/authStore";
 import { useActiveCompany, useCompanyStore } from "@/stores/companyStore";
@@ -53,6 +56,8 @@ export default function TurnoverTaxCheckScreen() {
   const [result, setResult] = useState<CheckResult | null>(null);
   const [saving, setSaving] = useState(false);
   const [fig, setFig] = useState<{ income: number; normalTax: number; sbc: boolean } | null>(null);
+  // Business assets the company recorded as sold over three years.
+  const [assetSales, setAssetSales] = useState(0);
 
   useEffect(() => {
     if (!userId || !company) return;
@@ -65,6 +70,10 @@ export default function TurnoverTaxCheckScreen() {
         const ct = companyTaxFor(totals, { ...company, turnover_tax_registered: false }, allowances, year.endIso);
         setFig({ income: totals.income, normalTax: ct.tax, sbc: ct.sbc.status === "may_qualify" });
       })
+      .catch(() => {});
+    capitalGainService
+      .list(userId, company.id)
+      .then((all) => setAssetSales(turnoverSalesThreeYears(all, true, taxYear, (d) => companyDisposalYear(company.year_end_month, d))))
       .catch(() => {});
   }, [userId, company, taxYear]);
 
@@ -83,7 +92,7 @@ export default function TurnoverTaxCheckScreen() {
     setSaving(true);
     try {
       await update(company.id, { turnover_tax_answers: a });
-      setResult(turnoverResult(a, company.year_end_month, fig?.income ?? 0));
+      setResult(turnoverResult(a, company.year_end_month, fig?.income ?? 0, assetSales));
       setStage("result");
     } catch {
       showNotice({ title: "Couldn't save your answers", message: "Please check your internet connection and try again." });
@@ -128,7 +137,7 @@ export default function TurnoverTaxCheckScreen() {
     const steps = [
       "Register online on the SARS Online Query System (SOQS), or fill in a TT01 form.",
       "Email a signed TT01 to SARS at contactus@sars.gov.za, or take it to an appointment at a SARS branch.",
-      "Do it before the new tax year starts.",
+      TAXATION_LAWS_2026_IN_FORCE ? "Do it before the tax year ends." : "Do it before the new tax year starts.",
       "A new company has two months from when it started trading.",
     ];
     return shell(
@@ -263,7 +272,7 @@ export default function TurnoverTaxCheckScreen() {
       {steps === 2 && (
         <>
           {heading("Last two questions")}
-          <Card>
+          {!TAXATION_LAWS_2026_IN_FORCE && <Card>
             <Text style={{ fontSize: 15, fontWeight: "700", color: colour.text, lineHeight: 21 }}>
               Does the company&apos;s tax year end on the last day of February?
             </Text>
@@ -271,7 +280,7 @@ export default function TurnoverTaxCheckScreen() {
               {feb ? "Yes, February" : `No, ${MONTH_NAMES[company.year_end_month - 1]}`}
             </Text>
             <Text style={{ fontSize: 12.5, color: colour.textSub, marginTop: 2 }}>From company details</Text>
-          </Card>
+          </Card>}
           <YesNoQuestion
             title="Is the company a public benefit organisation, recreational club or similar body?"
             value={a.pbo_or_club}
