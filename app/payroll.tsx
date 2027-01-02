@@ -34,6 +34,7 @@ import {
   emp501YearFor,
   monthName,
   payrollFigures,
+  payeYearOf,
   ymEqual,
   ymIso,
   ymLabel,
@@ -43,7 +44,8 @@ import {
   type YearMonth,
 } from "@/lib/payroll";
 import { fmtShortDate } from "@/lib/sarsDates";
-import { MAX_MEDICAL_MEMBERS, PART_FIELDS, cleanParts, partsFit, type PartKey, type PayLineParts } from "@/lib/payLineParts";
+import { MAX_MEDICAL_MEMBERS, PART_FIELDS, ageGroupFromId, cleanParts, partsFit, type PartKey, type PayLineParts } from "@/lib/payLineParts";
+import { personKey } from "@/lib/staffCertificates";
 import { shareEmp201WorksheetPDF } from "@/services/emp201Service";
 import { expenseService } from "@/services/expenseService";
 import { broughtForwardFrom, payrollService, staffCostFor, type PayrollMonthRow, type PayrollReconciliation } from "@/services/payrollService";
@@ -55,7 +57,7 @@ import { FREE_USE_LIMIT } from "@/constants/freeTier";
 import { countFreeUses } from "@/services/freeUsageService";
 import { colour, radius, space } from "@/tokens";
 import { useFocusEffect, useLocalSearchParams, useRouter } from "expo-router";
-import React, { useCallback, useMemo, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useState } from "react";
 import { ActivityIndicator, ScrollView, StatusBar, Text, TouchableOpacity, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 
@@ -542,12 +544,13 @@ function EditPayroll({
   // Each person's pay details as typed. Copied months keep only what repeats
   // (travel allowance, benefits, pension, annuity, medical aid), not a bonus,
   // commission or overtime.
-  const [parts, setParts] = useState<Partial<Record<PartKey | "medicalMembers", string>>[]>(() =>
+  const [parts, setParts] = useState<Partial<Record<PartKey | "medicalMembers" | "ageGroup", string>>[]>(() =>
     start?.pay_lines.length
       ? start.pay_lines.map((_, i) => {
           const p = start.pay_line_parts?.[i] ?? {};
-          const out: Partial<Record<PartKey | "medicalMembers", string>> = {};
+          const out: Partial<Record<PartKey | "medicalMembers" | "ageGroup", string>> = {};
           if (p.medicalMembers) out.medicalMembers = String(p.medicalMembers);
+          if (p.ageGroup) out.ageGroup = String(p.ageGroup);
           for (const { key } of PART_FIELDS) {
             if (copiedFrom && (key === "bonus" || key === "commission" || key === "overtime")) continue;
             if (p[key]) out[key] = String(p[key]);
@@ -557,6 +560,19 @@ function EditPayroll({
       : [{}],
   );
   const [detailsOpen, setDetailsOpen] = useState<number | null>(null);
+  // SA ID numbers saved on the staff certificates screen give each person's
+  // age group for the tax year, so it isn't asked for them.
+  const employer = usePayrollEmployer();
+  const [idByName, setIdByName] = useState<Record<string, string>>({});
+  useEffect(() => {
+    if (!employer) return;
+    payrollService
+      .people(employer.key)
+      .then((ps) => setIdByName(Object.fromEntries(ps.filter((x) => x.id_number).map((x) => [personKey(x.full_name), x.id_number!]))))
+      .catch(() => {});
+  }, [employer]);
+  const payeYear = payeYearOf(ym);
+  const idAge = (i: number) => ageGroupFromId(idByName[personKey(names[i] ?? "")], payeYear);
   const [lines, setLines] = useState<string[]>(() => (start?.pay_lines.length ? start.pay_lines.map((n) => String(n)) : [""]));
   const [names, setNames] = useState<string[]>(() => (start?.pay_lines.length ? start.pay_lines.map((_, i) => start.pay_line_names?.[i] ?? "") : [""]));
   const [paye, setPaye] = useState(start?.paye_from_payroll && !copiedFrom ? String(start.paye) : "");
@@ -564,10 +580,16 @@ function EditPayroll({
   const amounts = lines.map((l) => Number(l));
   const keys = names.map((n) => n.trim().toLowerCase().replace(/\s+/g, " "));
   const duplicate = keys.findIndex((k, i) => k !== "" && keys.indexOf(k) !== i);
-  const parsed = parts.map((p) => cleanParts(Object.fromEntries(Object.entries(p).map(([k, x]) => [k, Number(x)]))));
+  const parsed = parts.map((p, i) => {
+    const fromId = idAge(i);
+    const age = fromId === null ? p.ageGroup : fromId ? String(fromId) : "";
+    return cleanParts(Object.fromEntries(Object.entries({ ...p, ageGroup: age }).map(([k, x]) => [k, Number(x)])));
+  });
   const membersBad = (x: string | undefined) => !!x && !(Number.isInteger(Number(x)) && Number(x) >= 1 && Number(x) <= MAX_MEDICAL_MEMBERS);
   const partsBad = parts.map(
-    (p) => Object.entries(p).some(([k, x]) => k !== "medicalMembers" && x !== "" && x != null && !l2ok(Number(x))) || membersBad(p.medicalMembers),
+    (p) =>
+      Object.entries(p).some(([k, x]) => k !== "medicalMembers" && k !== "ageGroup" && x !== "" && x != null && !l2ok(Number(x))) ||
+      membersBad(p.medicalMembers),
   );
   const overGross = amounts.map((n, i) => !partsFit(n, parsed[i]));
   const valid = amounts.every((n) => l2ok(n)) && amounts.some((n) => n > 0) && duplicate < 0 && !partsBad.some(Boolean) && !overGross.some(Boolean);
@@ -650,6 +672,34 @@ function EditPayroll({
                       error={membersBad(parts[i]?.medicalMembers) ? `Enter a number from 1 to ${MAX_MEDICAL_MEMBERS}` : null}
                     />
                   )}
+                  <Text style={{ fontSize: 13, color: colour.textSub, lineHeight: 19, marginBottom: space.sm }}>
+                    {idAge(i) === null ? `Their age by the end of February ${Number(payeYear.slice(0, 4)) + 1}:` : "Their age, from their ID number:"}
+                  </Text>
+                  {idAge(i) === null ? (
+                    <View style={{ flexDirection: "row", gap: 8, marginBottom: space.md }}>
+                      {([["", "Under 65"], ["65", "65 to 74"], ["75", "75 or older"]] as const).map(([val, label]) => {
+                        const on = (parts[i]?.ageGroup ?? "") === val;
+                        return (
+                          <TouchableOpacity
+                            key={label}
+                            onPress={() => setParts((ps) => ps.map((x, j) => (j === i ? { ...x, ageGroup: val } : x)))}
+                            accessibilityRole="button"
+                            accessibilityState={{ selected: on }}
+                            style={{
+                              flex: 1, height: 40, borderRadius: radius.pill, borderWidth: 1.5, alignItems: "center", justifyContent: "center",
+                              borderColor: on ? colour.text : colour.borderLight, backgroundColor: on ? colour.text : colour.white,
+                            }}
+                          >
+                            <Text style={{ fontSize: 13.5, fontWeight: "700", color: on ? colour.white : colour.textSub }}>{label}</Text>
+                          </TouchableOpacity>
+                        );
+                      })}
+                    </View>
+                  ) : (
+                    <Text style={{ fontSize: 14, fontWeight: "700", color: colour.text, marginBottom: space.md }}>
+                      {idAge(i) === 75 ? "75 or older" : idAge(i) === 65 ? "65 to 74" : "Under 65"}
+                    </Text>
+                  )}
                   {overGross[i] && (
                     <Text style={{ fontSize: 13, color: colour.danger, lineHeight: 19 }}>
                       Bonus, commission, overtime and travel allowance are part of the gross pay, so together they can't be more than it.
@@ -691,7 +741,7 @@ function EditPayroll({
 
         <TextField
           label="PAYE from your payroll (optional)"
-          hint="Leave this empty and we'll estimate PAYE from the SARS tax tables. It doesn't include the extra tax credit for people 65 or older, so type your payroll's PAYE if anyone is."
+          hint="Leave this empty and we'll estimate PAYE from the SARS tax tables. It uses each person's pay details, age, medical aid and donations."
           value={paye}
           onChange={(v) => setPaye(v.replace(/[^0-9.]/g, ""))}
           keyboardType="decimal-pad"

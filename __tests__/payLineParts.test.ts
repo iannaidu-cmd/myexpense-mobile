@@ -165,3 +165,48 @@ describe("turnover tax sales limit", () => {
     expect(turnoverSalesThreeYears(all, true, "2026/27")).toBe(700000);
   });
 });
+
+describe("staff aged 65 or older and payroll donations", () => {
+  const {
+    ageGroupFromId, monthlyAdditionalMedicalCredit, payeBase: base, partCodes: codes, sdlBase: sdl, uifBase: uif,
+  } = jest.requireActual("@/lib/payLineParts");
+  const { payeForPay: paye, linePaye: line } = jest.requireActual("@/lib/payroll");
+  const { taxDataForYear } = jest.requireActual("@/lib/taxRules");
+  const { rebates } = taxDataForYear(YEAR);
+
+  it("gives the secondary rebate at 65 and the tertiary at 75", () => {
+    const under = paye(40000, YEAR);
+    expect(paye(40000, YEAR, 65)).toBe(Math.round((under - rebates.secondary / 12) * 100) / 100);
+    expect(paye(40000, YEAR, 75)).toBe(Math.round((under - (rebates.secondary + rebates.tertiary) / 12) * 100) / 100);
+  });
+
+  it("adds 33.3% of medical aid above three times the credit for 65 or older", () => {
+    // Two people: credit R752; 3 x 752 = 2 256; paid 5 000; 33.3% of 2 744.
+    const p = { medical: 5000, medicalMembers: 2, ageGroup: 65 };
+    expect(monthlyAdditionalMedicalCredit(p, YEAR)).toBe(913.75);
+    expect(monthlyAdditionalMedicalCredit({ ...p, ageGroup: undefined }, YEAR)).toBe(0);
+    expect(monthlyAdditionalMedicalCredit({ ...p, medical: 2000 }, YEAR)).toBe(0);
+    const full = paye(40000, YEAR, 65) - 752 - 913.75;
+    expect(line(40000, p, YEAR)).toBe(Math.round(full * 100) / 100);
+  });
+
+  it("works out the age group from an SA ID for the tax year", () => {
+    const today = new Date(2027, 0, 2);
+    expect(ageGroupFromId("6203015800088", "2026/27", today)).toBeUndefined(); // turns 65 on 1 Mar 2027, next tax year
+    expect(ageGroupFromId("6203015800088", "2027/28", today)).toBe(65);
+    expect(ageGroupFromId("6302285800088", "2026/27", today)).toBeUndefined();
+    expect(ageGroupFromId("6202285800088", "2026/27", today)).toBe(65);
+    expect(ageGroupFromId("5101015800088", "2026/27", today)).toBe(75);
+    expect(ageGroupFromId("9001015800088", "2026/27", today)).toBeUndefined();
+    expect(ageGroupFromId("A1234567", "2026/27", today)).toBeNull();
+  });
+
+  it("takes payroll donations off PAYE and SDL up to 5%, not UIF, and shows all of it under 4030", () => {
+    expect(base(20000, { donation: 500 }, YEAR)).toBe(19500);
+    expect(base(20000, { donation: 3000 }, YEAR)).toBe(19000);
+    expect(base(20000, { pension: 2000, donation: 3000 }, YEAR)).toBe(17100);
+    expect(sdl(20000, { donation: 500 }, YEAR)).toBe(19500);
+    expect(uif(20000, { donation: 500 })).toBe(20000);
+    expect(codes(20000, { donation: 3000 })["4030"]).toBe(3000);
+  });
+});

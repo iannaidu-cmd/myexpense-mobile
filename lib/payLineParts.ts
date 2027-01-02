@@ -24,12 +24,17 @@
 // contributions (up to the yearly cap), tax from the tables less the primary
 // rebate, then less the medical aid tax credit for the people on the medical
 // aid (SARS monthly credits), never below zero. The extra credit for people
-// 65 or older is not built: the owner types PAYE from their payroll for them.
+// 65 or older (s6B(3)(a)(i)): a third (33.3%) of the medical aid paid above
+// three times that credit. People who turn 65 (or 75) in the tax year get the
+// secondary (and tertiary) rebate from 1 March of that year. Donations to
+// approved (section 18A) organisations through payroll come off too, up to
+// 5% of remuneration after retirement contributions, and show under 4030 at
+// the full amount. SARS Guide for employers in respect of employees' tax
+// (PAYE-GEN-01-G20), 7.3.2, 7.3.3, 7.4, 7.5, 13.6 and 13.7.
 // UIF: remuneration less commission (UIF Act exclusion), to the ceiling.
 // SDL: remuneration less the allowed retirement contributions (employee's
-// and employer's, same 27.5% and yearly cap as PAYE), SARS 2027 employer
-// guide and SDL guide. Donations through payroll would also come off; the
-// payroll screen doesn't take them, so none are.
+// and employer's, same 27.5% and yearly cap as PAYE) and payroll donations
+// (employer guide 7.5).
 // ─────────────────────────────────────────────────────────────────────────────
 
 import { raDeductionCap, taxDataForYear } from "@/lib/taxRules";
@@ -51,11 +56,20 @@ export interface PayLineParts {
   medical?: number;
   /** People on the medical aid, the employee included (for the tax credit). */
   medicalMembers?: number;
+  /** Donations to approved (section 18A) organisations taken off their pay. */
+  donation?: number;
+  /** 65 = turns 65 to 74 in this tax year; 75 = turns 75 or more. Absent = under 65. */
+  ageGroup?: 65 | 75;
 }
+/** Share of medical aid above 3x the credit given back to people 65 or older (s6B). */
+export const ADDITIONAL_MEDICAL_CREDIT_RATE = 0.333;
+/** Most of the pay (after retirement contributions) that payroll donations may take off PAYE. */
+export const PAYROLL_DONATION_SHARE = 0.05;
+export const PAY_PARTS_SOURCE = "SARS Guide for employers in respect of employees' tax (PAYE-GEN-01-G20)";
 export const MAX_MEDICAL_MEMBERS = 20;
 
 export const PART_KEYS = [
-  "bonus", "commission", "overtime", "travel", "car", "employerMedical", "employerPension", "pension", "annuity", "medical",
+  "bonus", "commission", "overtime", "travel", "car", "employerMedical", "employerPension", "pension", "annuity", "medical", "donation",
 ] as const;
 export type PartKey = (typeof PART_KEYS)[number];
 
@@ -78,6 +92,8 @@ export function cleanParts(p: unknown): PayLineParts | null {
   }
   const members = Math.floor(Number((p as PayLineParts).medicalMembers ?? 0));
   if (members > 0 && (out.medical || out.employerMedical)) out.medicalMembers = Math.min(members, MAX_MEDICAL_MEMBERS);
+  const age = Number((p as PayLineParts).ageGroup);
+  if (age === 65 || age === 75) out.ageGroup = age;
   return Object.keys(out).length ? out : null;
 }
 
@@ -121,16 +137,45 @@ export function monthlyMedicalCredit(p: PayLineParts | null | undefined, payeYea
   return n === 1 ? c.taxpayerOrSoleDependant : c.taxpayerPlusOneDependant + (n - 2) * c.additionalDependant;
 }
 
+/** The extra monthly credit for someone 65 or older: 33.3% of the medical aid
+ *  paid above three times their medical aid credit. */
+export function monthlyAdditionalMedicalCredit(p: PayLineParts | null | undefined, payeYear: string): number {
+  if (!p?.ageGroup) return 0;
+  const over = v(p, "medical") + v(p, "employerMedical") - 3 * monthlyMedicalCredit(p, payeYear);
+  return over > 0 ? round2(over * ADDITIONAL_MEDICAL_CREDIT_RATE) : 0;
+}
+
+/** Age group for a tax year from a South African ID number (YYMMDD...): the
+ *  age they reach by the last day of February that ends the year. Null when
+ *  the number isn't a 13-digit SA ID (a passport number, say). */
+export function ageGroupFromId(idNumber: string | null | undefined, payeYear: string, today: Date = new Date()): 65 | 75 | null | undefined {
+  const id = (idNumber ?? "").trim();
+  if (!/^[0-9]{13}$/.test(id)) return null;
+  const yy = Number(id.slice(0, 2));
+  const mm = Number(id.slice(2, 4));
+  const dd = Number(id.slice(4, 6));
+  if (mm < 1 || mm > 12 || dd < 1 || dd > 31) return null;
+  const century = yy > today.getFullYear() % 100 ? 1900 : 2000;
+  const born = century + yy;
+  const endYear = Number(payeYear.slice(0, 4)) + 1;
+  // Age on the last day of February endYear.
+  const age = endYear - born - (mm > 2 || (mm === 2 && dd > 29) ? 1 : 0);
+  return age >= 75 ? 75 : age >= 65 ? 65 : undefined;
+}
+
 /** The month's pay the PAYE estimate is worked out on. */
 export function payeBase(gross: number, p: PayLineParts | null | undefined, payeYear: string): number {
   const before = remuneration(gross, p);
   const retirement = v(p, "pension") + v(p, "annuity") + v(p, "employerPension");
   const cap = raDeductionCap(Math.max(0, before) * 12, payeYear) / 12;
-  return Math.max(0, round2(before - Math.min(retirement, cap)));
+  const afterRetirement = Math.max(0, before - Math.min(retirement, cap));
+  const donations = Math.min(v(p, "donation"), afterRetirement * PAYROLL_DONATION_SHARE);
+  return Math.max(0, round2(afterRetirement - donations));
 }
 
 /** Pay the SDL is worked out on (and the R500 000 test): remuneration less
- *  the allowed retirement contributions, the same amount PAYE starts from.
+ *  the allowed retirement contributions and payroll donations, the same
+ *  amount PAYE starts from.
  *  The cap doesn't depend on the year's tables beyond the Rand limit. */
 export const sdlBase = (gross: number, p: PayLineParts | null | undefined, payeYear: string) => payeBase(gross, p, payeYear);
 
@@ -150,10 +195,11 @@ export function partCodes(gross: number, p: PayLineParts | null | undefined) {
     "4006": v(p, "annuity"),
     "4472": v(p, "employerPension"),
     "4474": v(p, "employerMedical"),
+    "4030": v(p, "donation"),
   };
 }
 export type PartCode = keyof ReturnType<typeof partCodes>;
-export const PART_CODES: PartCode[] = ["3601", "3605", "3606", "3607", "3701", "3802", "3810", "3817", "4001", "4005", "4006", "4472", "4474"];
+export const PART_CODES: PartCode[] = ["3601", "3605", "3606", "3607", "3701", "3802", "3810", "3817", "4001", "4005", "4006", "4030", "4472", "4474"];
 
 export const CODE_LABEL: Record<PartCode, string> = {
   "3601": "Salary",
@@ -169,6 +215,7 @@ export const CODE_LABEL: Record<PartCode, string> = {
   "4006": "Retirement annuity",
   "4472": "Employer's pension or annuity payments",
   "4474": "Employer's medical aid payments",
+  "4030": "Donations to approved organisations",
 };
 /** Income codes; the rest are deductions and contributions. */
 export const INCOME_CODES: PartCode[] = ["3601", "3605", "3606", "3607", "3701", "3802", "3810", "3817"];
@@ -185,4 +232,5 @@ export const PART_FIELDS: { key: PartKey; label: string; group: "cash" | "benefi
   { key: "pension", label: "Their pension or provident fund", group: "deduction" },
   { key: "annuity", label: "Their retirement annuity", group: "deduction" },
   { key: "medical", label: "Their medical aid", group: "deduction" },
+  { key: "donation", label: "Their donations to approved charities (section 18A)", group: "deduction" },
 ];

@@ -28,7 +28,7 @@
 
 import { lastBusinessDayOnOrBefore } from "@/lib/publicHolidays";
 import { computeGrossTax, TAX_DATA_BY_YEAR, taxDataForYear } from "@/lib/taxRules";
-import { monthlyMedicalCredit, payeBase, sdlBase, uifBase, type PayLineParts } from "@/lib/payLineParts";
+import { monthlyAdditionalMedicalCredit, monthlyMedicalCredit, payeBase, sdlBase, uifBase, type PayLineParts } from "@/lib/payLineParts";
 
 export const UIF_CEILING_MONTH = 17712;
 export const UIF_RATE = 0.01;
@@ -83,17 +83,20 @@ export function emp201MonthFor(today: Date = new Date()): YearMonth {
 }
 
 /** Estimated PAYE for one month's pay, from the tables for `payeYear`. */
-export function payeForPay(monthlyPay: number, payeYear: string): number {
+export function payeForPay(monthlyPay: number, payeYear: string, ageGroup?: 65 | 75 | null): number {
   if (!(monthlyPay > 0)) return 0;
   const { brackets, rebates } = taxDataForYear(payeYear);
-  const yearly = computeGrossTax(monthlyPay * 12, brackets) - rebates.primary;
+  // 65 or older in the tax year: the secondary rebate too; 75 or older: also the tertiary.
+  const rebate = rebates.primary + (ageGroup ? rebates.secondary : 0) + (ageGroup === 75 ? rebates.tertiary : 0);
+  const yearly = computeGrossTax(monthlyPay * 12, brackets) - rebate;
   return yearly > 0 ? round2(yearly / 12) : 0;
 }
 
 /** PAYE estimate for one person's month with their pay details: tax on the
  *  taxed pay, less the medical aid credit, never below zero. */
 export function linePaye(gross: number, p: PayLineParts | null | undefined, payeYear: string): number {
-  return Math.max(0, round2(payeForPay(payeBase(gross, p, payeYear), payeYear) - monthlyMedicalCredit(p, payeYear)));
+  const credits = monthlyMedicalCredit(p, payeYear) + monthlyAdditionalMedicalCredit(p, payeYear);
+  return Math.max(0, round2(payeForPay(payeBase(gross, p, payeYear), payeYear, p?.ageGroup) - credits));
 }
 
 /** UIF for one person, employee and employer together. */
