@@ -91,13 +91,13 @@ export default function RecentActivityFeedScreen() {
     try {
       const at = new Date();
       // F3: a tax year on turnover tax shows the TT02 payments instead of IRP6.
-      const ttRegisteredOn = isEnabled("phase2_breaks")
-        ? ((await profileService.getProfile(user.id).catch(() => null))?.turnover_tax_registered_on ?? null)
-        : null;
+      const prof = isEnabled("phase2_breaks") ? await profileService.getProfile(user.id).catch(() => null) : null;
+      const ttRegisteredOn = prof?.turnover_tax_registered_on ?? null;
+      const vatCategory = prof?.vat_registered ? (prof.vat_category ?? null) : null;
       const payroll = isEnabled("phase2_breaks") && side === "self_employed"
         ? await payrollService.personPayrollDates(user.id).catch(() => null)
         : null;
-      const dates = sarsDatesFor({ earningType: side, hasSideIncome, turnoverTaxRegisteredOn: ttRegisteredOn, payroll });
+      const dates = sarsDatesFor({ earningType: side, hasSideIncome, turnoverTaxRegisteredOn: ttRegisteredOn, payroll, vatCategory });
       const [list, read] = await Promise.all([activityService.load(user.id, dates, at), activityService.readAt(user.id)]);
       setNow(at);
       setItems(list);

@@ -1,5 +1,5 @@
 import { lastBusinessDayOnOrBefore } from "@/lib/publicHolidays";
-import { lastFinishedVatPeriod, shiftVatPeriod, vatPeriodLabel, vatReturnDue } from "@/lib/vatPeriod";
+import { lastFinishedVatPeriod, shiftVatPeriod, vatPeriodLabel, vatReturnDue, type VatCategory } from "@/lib/vatPeriod";
 
 // SARS filing-season dates — the ONE place these live. Screens, popups and
 // notifications all read from here; never write 13 Jul / 23 Oct / 22 Jan
@@ -155,6 +155,9 @@ export type SarsDatesInput = {
    *  personPayrollDates): adds the EMP201s and EMP501s, less those in
    *  `done` (paid or sent). Self-employed only. */
   payroll?: { done: string[] } | null;
+  /** A VAT-registered person's VAT category (profiles.vat_category): adds
+   *  the VAT201 returns, same days as a company's. Null = not registered. */
+  vatCategory?: VatCategory | null;
   today?: Date;
 };
 
@@ -223,7 +226,19 @@ function provisionalDates(startYear: number, turnoverTax = false): SarsDate[] {
   // The return for this tax year is filed in the season that opens in
   // startYear + 1, by the provisional deadline in the January after.
   const season = startYear + 1;
-  if (isSeasonAnnounced(season)) {
+  if (isSeasonAnnounced(season) && turnoverTax) {
+    // SARS turnover tax annual return page: a person's TT03 is filed in line
+    // with the annual tax returns (filing season). The earlier deadline is
+    // shown so it is never late. An ITR12 goes with it only for other income.
+    const due = filingSeason(season).nonProvisionalDeadline;
+    out.push({
+      id: `tt03-${season}`,
+      kind: "return",
+      date: due,
+      title: `Your ${season} turnover tax return (TT03)`,
+      detail: `By ${fmtShortDate(due)}. At a SARS branch by appointment or by email. Add an ITR12 if you also had salary, interest, rent or other income.`,
+    });
+  } else if (isSeasonAnnounced(season)) {
     const due = filingSeason(season).provisionalDeadline;
     out.push({
       id: `itr12-prov-${season}`,
@@ -300,7 +315,9 @@ function employeeDates(startYear: number): SarsDate[] {
  * Upcoming SARS dates for one person over the next 12 months, soonest first.
  * Dates still to be confirmed come last.
  */
-export function sarsDatesFor({ earningType, hasSideIncome = false, turnoverTaxRegisteredOn = null, payroll = null, today = new Date() }: SarsDatesInput): SarsDate[] {
+export function sarsDatesFor({
+  earningType, hasSideIncome = false, turnoverTaxRegisteredOn = null, payroll = null, vatCategory = null, today = new Date(),
+}: SarsDatesInput): SarsDate[] {
   const from = midnight(today);
   const until = new Date(from.getFullYear() + 1, from.getMonth(), from.getDate());
   // Tax year running now starts 1 March.
@@ -321,6 +338,17 @@ export function sarsDatesFor({ earningType, hasSideIncome = false, turnoverTaxRe
     for (let k = 0; k <= 4; k++) {
       const d = emp201Date(y, from.getMonth() + k);
       if (d.date! < repeatUntil) all.push(d);
+    }
+  }
+
+  // A VAT-registered freelancer or sole proprietor: the next VAT201s.
+  if (vatCategory) {
+    const repeatUntil = new Date(from.getFullYear(), from.getMonth(), from.getDate() + COMPANY_REPEAT_DAYS);
+    let p = lastFinishedVatPeriod(vatCategory, from);
+    for (let k = 0; k < 3; k++, p = shiftVatPeriod(p, 1)) {
+      const due = vatReturnDue(p);
+      if (due >= repeatUntil) break;
+      all.push({ id: `vat-${p.end}`, kind: "return", date: due, title: "VAT return (VAT201)", detail: `${vatPeriodLabel(p)}, on eFiling` });
     }
   }
 

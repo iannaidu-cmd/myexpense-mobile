@@ -22,3 +22,34 @@ describe("turnover tax in the personal calendar", () => {
     expect(d.map((x) => x.id)).toContain("irp6-1-2027");
   });
 });
+
+describe("returns a self-employed person must file", () => {
+  const today = new Date(2026, 7, 1); // 1 Aug 2026
+
+  it("shows the TT03, not the ITR12, for a year on turnover tax", () => {
+    const d = sarsDatesFor({ earningType: "self_employed", turnoverTaxRegisteredOn: "2025-03-01", today });
+    const tt03 = d.find((x) => x.id === "tt03-2026");
+    expect(tt03).toBeDefined();
+    expect(tt03!.date!.getMonth()).toBe(9);
+    expect(tt03!.date!.getDate()).toBe(23);
+    expect(d.map((x) => x.id)).not.toContain("itr12-prov-2026");
+  });
+
+  it("keeps the ITR12 for a person not on turnover tax", () => {
+    const d = sarsDatesFor({ earningType: "self_employed", today });
+    expect(d.map((x) => x.id)).toContain("itr12-prov-2026");
+    expect(d.map((x) => x.id)).not.toContain("tt03-2026");
+  });
+
+  it("lists VAT201 returns for a VAT-registered person", () => {
+    const d = sarsDatesFor({ earningType: "self_employed", vatCategory: "B", today });
+    const vat = d.filter((x) => x.id.startsWith("vat-"));
+    expect(vat.length).toBeGreaterThan(0);
+    expect(vat.every((x) => x.title === "VAT return (VAT201)")).toBe(true);
+  });
+
+  it("lists no VAT201 returns without a VAT category", () => {
+    const d = sarsDatesFor({ earningType: "self_employed", today });
+    expect(d.some((x) => x.id.startsWith("vat-"))).toBe(false);
+  });
+});

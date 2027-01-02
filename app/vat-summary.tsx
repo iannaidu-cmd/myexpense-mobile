@@ -124,6 +124,8 @@ export default function VATSummaryScreen() {
   const [trailing12Revenue, setTrailing12Revenue] = useState(0);
   const [vatRegistered, setVatRegistered] = useState(false);
   const [vatNumber, setVatNumber] = useState("");
+  // Name on a VAT-registered person's VAT201 worksheet.
+  const [ownerName, setOwnerName] = useState("");
   const [savingVat, setSavingVat] = useState(false);
 
   // See lib/vat.ts for the source (R2.3 million from 1 April 2026).
@@ -162,7 +164,8 @@ export default function VATSummaryScreen() {
         profileService.getProfile(user.id),
       ]);
       setVatIncome(allIncome.filter((i) => incomeVat(i) > 0));
-      if (company) setAllIncomeRows(allIncome);
+      if (company || isEnabled("phase2_breaks")) setAllIncomeRows(allIncome);
+      setOwnerName(profile?.business_name || profile?.full_name || "");
       if (company) {
         // A company counts as VAT registered when it has a VAT number.
         setVatRegistered(!!company.vat_number);
@@ -387,17 +390,18 @@ export default function VATSummaryScreen() {
   };
 
   // L5: the company's VAT201 worksheet for the VAT period on screen.
-  const canVat201 = !!company && vatRegistered && effectivePeriod === "vatPeriod" && !!vatCategory && !!range && vatPeriodOffset <= 0;
+  // Freelancers and sole proprietors who are VAT vendors get it too (phase2_breaks).
+  const canVat201 = (!!company || isEnabled("phase2_breaks")) && vatRegistered && effectivePeriod === "vatPeriod" && !!vatCategory && !!range && vatPeriodOffset <= 0;
   const handleVat201 = async () => {
-    if (!company || !range || !user) return;
+    if (!range || !user) return;
     setMakingVat201(true);
     try {
       const [assets, vehicles] = await Promise.all([
-        assetService.list(company.id).catch(() => []),
+        (company ? assetService.list(company.id) : assetService.listPersonal(user.id)).catch(() => []),
         vehicleService.getVehicles(user.id),
       ]);
       await shareVat201PDF({
-        companyName: company.name,
+        companyName: company ? company.name : ownerName,
         vatNumber,
         period: range,
         periodLabel: vatPeriodLabel(range),

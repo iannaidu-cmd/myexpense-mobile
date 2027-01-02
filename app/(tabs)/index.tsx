@@ -458,6 +458,7 @@ export default function HomeScreen() {
           payroll: isEnabled("phase2_breaks") && !isCompany && side === "self_employed"
             ? await payrollService.personPayrollDates(user.id).catch(() => null)
             : null,
+          vatCategory: isEnabled("phase2_breaks") && profile?.vat_registered ? (profile.vat_category ?? null) : null,
         }) : [];
         const co = prefs.sarsDeadlines && isCompany
           ? companySarsDatesFor(await companyDatesInput(company!).catch(() => companyDatesInputNow(company!)))

@@ -159,6 +159,8 @@ export default function SarsDatesScreen() {
   const [ttRegisteredOn, setTtRegisteredOn] = useState<string | null>(null);
   // A sole proprietor's own payroll dates (EMP201, EMP501).
   const [payroll, setPayroll] = useState<{ done: string[] } | null>(null);
+  // A VAT-registered person's VAT201 dates.
+  const [vatCategory, setVatCategory] = useState<"A" | "B" | null>(null);
   const [remind, setRemind] = useState(true);
 
   const router = useRouter();
@@ -181,11 +183,11 @@ export default function SarsDatesScreen() {
     () =>
       company
         ? companySarsDatesFor(coInput ?? companyDatesInputNow(company))
-        : sarsDatesFor({ earningType: side, hasSideIncome, turnoverTaxRegisteredOn: ttRegisteredOn, payroll }),
-    [company, coInput, side, hasSideIncome, ttRegisteredOn, payroll],
+        : sarsDatesFor({ earningType: side, hasSideIncome, turnoverTaxRegisteredOn: ttRegisteredOn, payroll, vatCategory }),
+    [company, coInput, side, hasSideIncome, ttRegisteredOn, payroll, vatCategory],
   );
   const open = (d: SarsDate) => {
-    const route = company || d.id.startsWith("co-emp") ? companyRoute(d.id) : d.id.startsWith("tt02-") ? "/turnover-tax-summary" : null;
+    const route = company || d.id.startsWith("co-emp") ? companyRoute(d.id) : d.id.startsWith("tt02-") || d.id.startsWith("tt03-") ? "/turnover-tax-summary" : d.id.startsWith("vat-") ? "/vat-summary" : null;
     return route ? () => router.push(route as any) : undefined;
   };
 
@@ -197,6 +199,7 @@ export default function SarsDatesScreen() {
         .then((p) => {
           setFullName(p?.full_name ?? "");
           setTtRegisteredOn(isEnabled("phase2_breaks") ? (p?.turnover_tax_registered_on ?? null) : null);
+          setVatCategory(isEnabled("phase2_breaks") && p?.vat_registered ? (p.vat_category ?? null) : null);
           if (isEnabled("phase2_breaks") && side === "self_employed")
             payrollService.personPayrollDates(user.id).then(setPayroll).catch(() => setPayroll(null));
         })
