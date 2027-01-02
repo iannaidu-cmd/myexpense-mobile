@@ -17,14 +17,19 @@
 //   4001 pension or provident fund contributions (employee's plus employer's)
 //   4005 medical aid contributions (employee's plus employer's)
 //   4006 retirement annuity contributions
-// PAYE estimate: 80% of the travel allowance and of the car benefit is taxed
-// through payroll; employer medical and pension contributions are taxed as
-// benefits; pension, provident and annuity contributions are deducted up to
-// the yearly cap. Medical aid tax credits depend on the person's dependants
-// and are left to the owner's own payroll figure.
+// Remuneration (Fourth Schedule): gross pay, less the 20% of a travel
+// allowance not taxed through payroll, plus 80% of the car benefit and the
+// medical aid and pension the employer pays.
+// PAYE estimate: remuneration less pension, provident and annuity
+// contributions (up to the yearly cap), tax from the tables less the primary
+// rebate, then less the medical aid tax credit for the people on the medical
+// aid (SARS monthly credits), never below zero. The extra credit for people
+// 65 or older is not built: the owner types PAYE from their payroll for them.
+// UIF: remuneration less commission (UIF Act exclusion), to the ceiling.
+// SDL: remuneration.
 // ─────────────────────────────────────────────────────────────────────────────
 
-import { raDeductionCap } from "@/lib/taxRules";
+import { raDeductionCap, taxDataForYear } from "@/lib/taxRules";
 
 export const PAY_PARTS_CHECKED = "2 Jan 2027";
 /** Share of a travel allowance or company car benefit taxed through payroll. */
@@ -41,7 +46,10 @@ export interface PayLineParts {
   pension?: number;
   annuity?: number;
   medical?: number;
+  /** People on the medical aid, the employee included (for the tax credit). */
+  medicalMembers?: number;
 }
+export const MAX_MEDICAL_MEMBERS = 20;
 
 export const PART_KEYS = [
   "bonus", "commission", "overtime", "travel", "car", "employerMedical", "employerPension", "pension", "annuity", "medical",
@@ -65,6 +73,8 @@ export function cleanParts(p: unknown): PayLineParts | null {
     const n = v(p as PayLineParts, k);
     if (n > 0) out[k] = round2(n);
   }
+  const members = Math.floor(Number((p as PayLineParts).medicalMembers ?? 0));
+  if (members > 0 && (out.medical || out.employerMedical)) out.medicalMembers = Math.min(members, MAX_MEDICAL_MEMBERS);
   return Object.keys(out).length ? out : null;
 }
 
@@ -83,17 +93,36 @@ export const benefits = (p: PayLineParts | null | undefined) => round2(v(p, "car
 /** What the employer pays in cash on top of gross pay (medical aid and pension). */
 export const employerContributions = (p: PayLineParts | null | undefined) => round2(v(p, "employerMedical") + v(p, "employerPension"));
 
-/** Pay the SDL is worked out on: cash pay plus benefits. */
-export const sdlBase = (gross: number, p: PayLineParts | null | undefined) => round2(gross + benefits(p));
+/** The month's remuneration: taxable cash pay plus taxable benefits. */
+export const remuneration = (gross: number, p: PayLineParts | null | undefined) =>
+  Math.max(
+    0,
+    round2(
+      gross -
+        (1 - PAYE_ALLOWANCE_SHARE) * v(p, "travel") +
+        PAYE_ALLOWANCE_SHARE * v(p, "car") +
+        v(p, "employerMedical") +
+        v(p, "employerPension"),
+    ),
+  );
+
+/** Pay the SDL is worked out on. */
+export const sdlBase = (gross: number, p: PayLineParts | null | undefined) => remuneration(gross, p);
+
+/** Pay UIF is worked out on (before the ceiling): remuneration less commission. */
+export const uifBase = (gross: number, p: PayLineParts | null | undefined) => Math.max(0, round2(remuneration(gross, p) - v(p, "commission")));
+
+/** The month's medical aid tax credit for the people on the medical aid. */
+export function monthlyMedicalCredit(p: PayLineParts | null | undefined, payeYear: string): number {
+  const n = Math.floor(Number(p?.medicalMembers ?? 0));
+  if (!(n > 0) || !(v(p, "medical") + v(p, "employerMedical") > 0)) return 0;
+  const c = taxDataForYear(payeYear).medicalCredit;
+  return n === 1 ? c.taxpayerOrSoleDependant : c.taxpayerPlusOneDependant + (n - 2) * c.additionalDependant;
+}
 
 /** The month's pay the PAYE estimate is worked out on. */
 export function payeBase(gross: number, p: PayLineParts | null | undefined, payeYear: string): number {
-  const before =
-    gross -
-    (1 - PAYE_ALLOWANCE_SHARE) * v(p, "travel") +
-    PAYE_ALLOWANCE_SHARE * v(p, "car") +
-    v(p, "employerMedical") +
-    v(p, "employerPension");
+  const before = remuneration(gross, p);
   const retirement = v(p, "pension") + v(p, "annuity") + v(p, "employerPension");
   const cap = raDeductionCap(Math.max(0, before) * 12, payeYear) / 12;
   return Math.max(0, round2(before - Math.min(retirement, cap)));

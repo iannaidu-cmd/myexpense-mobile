@@ -10,13 +10,14 @@ import { MXHeader } from "@/components/MXHeader";
 import { SourceLine } from "@/components/CompanyUi";
 import {
   capitalGainYear, companyCapitalGainYear, companyDisposalYear, countsForTurnover, disposalGain, disposalTaxYear, DISPOSAL_KINDS,
+  turnoverSalesThreeYears,
   type Disposal,
 } from "@/lib/capitalGains";
 import { onTurnoverTaxFor } from "@/lib/tt03";
 import { profileService } from "@/services/profileService";
 import { useActiveCompany } from "@/stores/companyStore";
 import { safeBack } from "@/lib/navigation";
-import { CGT_ANNUAL_EXCLUSION, CGT_INCLUSION_RATE_COMPANY, CGT_INCLUSION_RATE_PERSON } from "@/lib/taxRules";
+import { CGT_ANNUAL_EXCLUSION, CGT_INCLUSION_RATE_COMPANY, CGT_INCLUSION_RATE_PERSON, TURNOVER_ASSET_DISPOSAL_LIMIT } from "@/lib/taxRules";
 import { capitalGainService } from "@/services/capitalGainService";
 import { useAuthStore } from "@/stores/authStore";
 import { useExpenseStore } from "@/stores/expenseStore";
@@ -60,6 +61,11 @@ export default function ThingsSoldScreen() {
   const thisYear = (all ?? []).filter((d) => yearOf(d) === taxYear);
   const onTurnover = !company && onTurnoverTaxFor(ttRegisteredOn, taxYear);
   const toTurnover = onTurnover ? thisYear.filter((d) => countsForTurnover(d, false)) : [];
+  // On turnover tax (the person, or the company): sales over the limit in
+  // three years mean the business has to leave turnover tax.
+  const ttBusiness = company ? !!company.turnover_tax_registered : onTurnover;
+  const threeYearSales = ttBusiness && all ? turnoverSalesThreeYears(all, !!company, taxYear, yearOf) : 0;
+  const overSalesLimit = threeYearSales > TURNOVER_ASSET_DISPOSAL_LIMIT;
   const year = all
     ? company
       ? companyCapitalGainYear(all, company.year_end_month, taxYear)
@@ -108,6 +114,17 @@ export default function ThingsSoldScreen() {
           <Text style={{ fontSize: 13.5, color: colour.textSub, lineHeight: 19, marginTop: space.sm }}>
             {`You're on turnover tax this year, so business items you sold are not taxed here. Half of what they sold for (${rand(toTurnover.reduce((s, d) => s + Number(d.proceeds), 0) / 2)}) is added to your turnover instead.`}
           </Text>
+        )}
+
+        {overSalesLimit && (
+          <Card>
+            <Text style={{ fontSize: 14, fontWeight: "700", color: colour.danger, marginBottom: 4 }}>
+              {company ? "The company can't stay on turnover tax" : "You can't stay on turnover tax"}
+            </Text>
+            <Text style={{ fontSize: 13.5, color: colour.text, lineHeight: 19 }}>
+              {`Business property and equipment sold over this year and the two before it came to ${rand(threeYearSales)}. That is more than ${rand(TURNOVER_ASSET_DISPOSAL_LIMIT)}, so SARS takes ${company ? "the company" : "you"} off turnover tax. Speak to SARS or a tax practitioner about switching back to normal tax.`}
+            </Text>
+          </Card>
         )}
 
         {thisYear.length > 0 && (

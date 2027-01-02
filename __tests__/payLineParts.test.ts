@@ -1,5 +1,6 @@
-import { benefits, cleanParts, partCodes, partsFit, payeBase, salaryPart, sdlBase } from "@/lib/payLineParts";
-import { payeForPay, payrollFigures } from "@/lib/payroll";
+import { benefits, cleanParts, monthlyMedicalCredit, partCodes, partsFit, payeBase, salaryPart, sdlBase, uifBase } from "@/lib/payLineParts";
+import { linePaye, payeForPay, payrollFigures, uifForPay } from "@/lib/payroll";
+import { turnoverSalesThreeYears, type Disposal } from "@/lib/capitalGains";
 import { certificateYear, certificatesCsv } from "@/lib/staffCertificates";
 import { staffCostFor } from "@/services/payrollService";
 import { withPayroll } from "@/lib/companyFigures";
@@ -45,9 +46,34 @@ describe("pay details for one person", () => {
     expect(c["3601"]).toBe(25000);
   });
 
-  it("puts benefits into the SDL base", () => {
+  it("puts taxable benefits into the SDL base", () => {
     expect(benefits({ car: 4000, employerMedical: 1000 })).toBe(5000);
-    expect(sdlBase(30000, { car: 4000 })).toBe(34000);
+    expect(sdlBase(30000, { car: 4000 })).toBe(33200);
+    expect(sdlBase(30000, { travel: 5000 })).toBe(29000);
+  });
+
+  it("charges UIF on taxable benefits, without commission", () => {
+    expect(uifBase(10000, { employerMedical: 2000 })).toBe(12000);
+    expect(uifForPay(uifBase(10000, { employerMedical: 2000 }))).toBe(240);
+    expect(uifBase(20000, { commission: 5000, travel: 5000 })).toBe(14000);
+  });
+
+  it("gives the medical aid credit for the people on it", () => {
+    expect(monthlyMedicalCredit({ medical: 3000, medicalMembers: 1 }, YEAR)).toBe(376);
+    expect(monthlyMedicalCredit({ medical: 3000, medicalMembers: 2 }, YEAR)).toBe(752);
+    expect(monthlyMedicalCredit({ employerMedical: 3000, medicalMembers: 4 }, YEAR)).toBe(1260);
+    expect(monthlyMedicalCredit({ medicalMembers: 2 }, YEAR)).toBe(0);
+  });
+
+  it("takes the credit off PAYE, never below zero", () => {
+    const p = { medical: 3000, medicalMembers: 2 };
+    expect(linePaye(30000, p, YEAR)).toBe(Math.round((payeForPay(30000, YEAR) - 752) * 100) / 100);
+    expect(linePaye(8000, { medical: 1000, medicalMembers: 3 }, YEAR)).toBe(0);
+  });
+
+  it("keeps the member count only with a medical aid amount", () => {
+    expect(cleanParts({ medicalMembers: 3 })).toBeNull();
+    expect(cleanParts({ medical: 500, medicalMembers: 3 })).toEqual({ medical: 500, medicalMembers: 3 });
   });
 });
 
@@ -69,7 +95,8 @@ describe("payroll figures with pay details", () => {
 
   it("charges SDL on benefits once the year's pay passes the threshold", () => {
     expect(payrollFigures(YM, [40000]).sdl).toBe(0);
-    expect(payrollFigures(YM, [40000], null, [{ car: 2000 }]).sdl).toBe(420);
+    expect(payrollFigures(YM, [40000], null, [{ car: 2000 }]).sdl).toBe(0);
+    expect(payrollFigures(YM, [40000], null, [{ car: 5000 }]).sdl).toBe(440);
   });
 });
 
@@ -108,5 +135,15 @@ describe("staff costs with pay details", () => {
   it("adds them to the company's salaries", () => {
     const rows = withPayroll([], [{ month: "2027-02-01", gross_pay: 20000, uif: 400, sdl: 0, pay_line_parts: [{ employerPension: 1000 }] }]);
     expect(rows.find((r) => r.id === "payroll-2027-02-salaries")!.amount).toBe(21000);
+  });
+});
+
+describe("turnover tax sales limit", () => {
+  const sale = (sold_on: string, proceeds: number, kind: Disposal["kind"] = "business_asset") =>
+    ({ id: sold_on + kind, kind, sold_on, proceeds, base_cost: 0, selling_costs: 0 }) as unknown as Disposal;
+
+  it("adds business sales over this tax year and the two before", () => {
+    const all = [sale("2026-05-01", 600000), sale("2025-06-01", 500000), sale("2024-07-01", 500000), sale("2023-07-01", 900000), sale("2026-05-02", 999999, "shares")];
+    expect(turnoverSalesThreeYears(all, false, "2026/27")).toBe(1600000);
   });
 });

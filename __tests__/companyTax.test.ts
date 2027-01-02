@@ -155,7 +155,7 @@ describe("small business table by year-end", () => {
   });
   it("says when 27% is used because the year is outside the table", () => {
     expect(companyTaxBasis(may, "2027-02-28")).toBe("Estimate on the small business rates, from your income and expenses");
-    expect(companyTaxBasis(may, "2027-06-30")).toMatch(/^Estimate at 27%\. The small business rates in MyExpense are for company years ending 1 April 2026 to 31 March 2027$/);
+    expect(companyTaxBasis(may, "2027-06-30")).toMatch(/^Estimate at 27%\. The small business rates in MyExpense are for company years ending 1 April 2026 to 31 March 2027\. SARS hasn't announced the rates for later years yet$/);
     expect(companyTaxBasis({ status: "not_answered" }, "2027-02-28")).toBe("Estimate at 27%, from your income and expenses");
   });
   it("companyTaxFor follows the year-end too", () => {

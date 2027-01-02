@@ -43,7 +43,7 @@ import {
   type YearMonth,
 } from "@/lib/payroll";
 import { fmtShortDate } from "@/lib/sarsDates";
-import { PART_FIELDS, cleanParts, partsFit, type PartKey, type PayLineParts } from "@/lib/payLineParts";
+import { MAX_MEDICAL_MEMBERS, PART_FIELDS, cleanParts, partsFit, type PartKey, type PayLineParts } from "@/lib/payLineParts";
 import { shareEmp201WorksheetPDF } from "@/services/emp201Service";
 import { expenseService } from "@/services/expenseService";
 import { broughtForwardFrom, payrollService, staffCostFor, type PayrollMonthRow, type PayrollReconciliation } from "@/services/payrollService";
@@ -542,11 +542,12 @@ function EditPayroll({
   // Each person's pay details as typed. Copied months keep only what repeats
   // (travel allowance, benefits, pension, annuity, medical aid), not a bonus,
   // commission or overtime.
-  const [parts, setParts] = useState<Partial<Record<PartKey, string>>[]>(() =>
+  const [parts, setParts] = useState<Partial<Record<PartKey | "medicalMembers", string>>[]>(() =>
     start?.pay_lines.length
       ? start.pay_lines.map((_, i) => {
           const p = start.pay_line_parts?.[i] ?? {};
-          const out: Partial<Record<PartKey, string>> = {};
+          const out: Partial<Record<PartKey | "medicalMembers", string>> = {};
+          if (p.medicalMembers) out.medicalMembers = String(p.medicalMembers);
           for (const { key } of PART_FIELDS) {
             if (copiedFrom && (key === "bonus" || key === "commission" || key === "overtime")) continue;
             if (p[key]) out[key] = String(p[key]);
@@ -564,7 +565,10 @@ function EditPayroll({
   const keys = names.map((n) => n.trim().toLowerCase().replace(/\s+/g, " "));
   const duplicate = keys.findIndex((k, i) => k !== "" && keys.indexOf(k) !== i);
   const parsed = parts.map((p) => cleanParts(Object.fromEntries(Object.entries(p).map(([k, x]) => [k, Number(x)]))));
-  const partsBad = parts.map((p) => Object.values(p).some((x) => x !== "" && x != null && !l2ok(Number(x))));
+  const membersBad = (x: string | undefined) => !!x && !(Number.isInteger(Number(x)) && Number(x) >= 1 && Number(x) <= MAX_MEDICAL_MEMBERS);
+  const partsBad = parts.map(
+    (p) => Object.entries(p).some(([k, x]) => k !== "medicalMembers" && x !== "" && x != null && !l2ok(Number(x))) || membersBad(p.medicalMembers),
+  );
   const overGross = amounts.map((n, i) => !partsFit(n, parsed[i]));
   const valid = amounts.every((n) => l2ok(n)) && amounts.some((n) => n > 0) && duplicate < 0 && !partsBad.some(Boolean) && !overGross.some(Boolean);
   const payeValue = paye.trim() === "" ? null : Number(paye);
@@ -635,6 +639,17 @@ function EditPayroll({
                       />
                     </View>
                   ))}
+                  {(Number(parts[i]?.medical) > 0 || Number(parts[i]?.employerMedical) > 0) && (
+                    <TextField
+                      label="People on their medical aid, them included"
+                      hint="For the medical aid tax credit that lowers their PAYE."
+                      value={parts[i]?.medicalMembers ?? ""}
+                      onChange={(v) => setParts((ps) => ps.map((x, j) => (j === i ? { ...x, medicalMembers: v.replace(/[^0-9]/g, "").slice(0, 2) } : x)))}
+                      keyboardType="number-pad"
+                      placeholder="1"
+                      error={membersBad(parts[i]?.medicalMembers) ? `Enter a number from 1 to ${MAX_MEDICAL_MEMBERS}` : null}
+                    />
+                  )}
                   {overGross[i] && (
                     <Text style={{ fontSize: 13, color: colour.danger, lineHeight: 19 }}>
                       Bonus, commission, overtime and travel allowance are part of the gross pay, so together they can't be more than it.
@@ -676,7 +691,7 @@ function EditPayroll({
 
         <TextField
           label="PAYE from your payroll (optional)"
-          hint="Leave this empty and we'll estimate PAYE from the SARS tax tables. The estimate leaves out medical aid tax credits, so type your payroll's PAYE if anyone has medical aid."
+          hint="Leave this empty and we'll estimate PAYE from the SARS tax tables. It doesn't include the extra tax credit for people 65 or older, so type your payroll's PAYE if anyone is."
           value={paye}
           onChange={(v) => setPaye(v.replace(/[^0-9.]/g, ""))}
           keyboardType="decimal-pad"

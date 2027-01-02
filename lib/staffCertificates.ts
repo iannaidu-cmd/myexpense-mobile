@@ -24,8 +24,8 @@
 // travel allowance, benefits and pension, annuity and medical aid codes.
 // ─────────────────────────────────────────────────────────────────────────────
 
-import { payeForPay, payeYearOf, uifForPay, ymFromIso, ymLabel, type YearMonth } from "@/lib/payroll";
-import { CODE_LABEL, INCOME_CODES, PART_CODES, partCodes, payeBase, sdlBase, type PartCode, type PayLineParts } from "@/lib/payLineParts";
+import { linePaye, payeYearOf, uifForPay, ymFromIso, ymLabel, type YearMonth } from "@/lib/payroll";
+import { CODE_LABEL, INCOME_CODES, PART_CODES, partCodes, sdlBase, uifBase, type PartCode, type PayLineParts } from "@/lib/payLineParts";
 
 export const CERTIFICATE_SOURCE = "SARS IRP5 source codes and EMP501 guide";
 export const CERTIFICATE_CHECKED = "1 Jan 2027";
@@ -131,10 +131,10 @@ export function certificateYear(endYear: number, months: CertificateMonth[], peo
     const lines = m.pay_lines.map((g, i) => ({ g: Number(g), name: (names[i] ?? "").trim(), p: parts[i] ?? null })).filter((l) => l.g > 0);
     if (!lines.length) continue;
     const payeYear = payeYearOf(ym);
-    const estimates = lines.map((l) => payeForPay(payeBase(l.g, l.p, payeYear), payeYear));
+    const estimates = lines.map((l) => linePaye(l.g, l.p, payeYear));
     const payeWeights = estimates.some((e) => e > 0) ? estimates : lines.map((l) => l.g);
     const paye = allocate(m.paye, payeWeights);
-    const uif = allocate(m.uif, lines.map((l) => uifForPay(l.g)));
+    const uif = allocate(m.uif, lines.map((l) => uifForPay(uifBase(l.g, l.p))));
     const sdl = allocate(m.sdl, lines.map((l) => sdlBase(l.g, l.p)));
 
     lines.forEach((l, i) => {

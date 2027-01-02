@@ -28,7 +28,7 @@
 
 import { lastBusinessDayOnOrBefore } from "@/lib/publicHolidays";
 import { computeGrossTax, TAX_DATA_BY_YEAR, taxDataForYear } from "@/lib/taxRules";
-import { payeBase, sdlBase, type PayLineParts } from "@/lib/payLineParts";
+import { monthlyMedicalCredit, payeBase, sdlBase, uifBase, type PayLineParts } from "@/lib/payLineParts";
 
 export const UIF_CEILING_MONTH = 17712;
 export const UIF_RATE = 0.01;
@@ -90,6 +90,12 @@ export function payeForPay(monthlyPay: number, payeYear: string): number {
   return yearly > 0 ? round2(yearly / 12) : 0;
 }
 
+/** PAYE estimate for one person's month with their pay details: tax on the
+ *  taxed pay, less the medical aid credit, never below zero. */
+export function linePaye(gross: number, p: PayLineParts | null | undefined, payeYear: string): number {
+  return Math.max(0, round2(payeForPay(payeBase(gross, p, payeYear), payeYear) - monthlyMedicalCredit(p, payeYear)));
+}
+
 /** UIF for one person, employee and employer together. */
 export function uifForPay(monthlyPay: number): number {
   if (!(monthlyPay > 0)) return 0;
@@ -130,10 +136,10 @@ export function payrollFigures(
     ? payeYear
     : Object.keys(TAX_DATA_BY_YEAR).sort().reverse()[0];
   const gross = round2(pay.reduce((s, n) => s + n, 0));
-  const payeEstimate = round2(kept.reduce((s, l) => s + payeForPay(payeBase(l.n, l.p, payeYear), payeYear), 0));
+  const payeEstimate = round2(kept.reduce((s, l) => s + linePaye(l.n, l.p, payeYear), 0));
   const payeFromPayroll = payeOverride != null && Number.isFinite(payeOverride) && payeOverride >= 0;
   const paye = payeFromPayroll ? round2(payeOverride!) : payeEstimate;
-  const uif = round2(pay.reduce((s, n) => s + uifForPay(n), 0));
+  const uif = round2(kept.reduce((s, l) => s + uifForPay(uifBase(l.n, l.p)), 0));
   // SDL is on pay plus benefits (company car, medical aid or pension paid for them).
   const leviable = round2(kept.reduce((s, l) => s + sdlBase(l.n, l.p), 0));
   const sdlApplies = leviable * 12 > SDL_THRESHOLD;

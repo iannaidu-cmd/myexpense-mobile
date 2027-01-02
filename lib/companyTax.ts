@@ -93,7 +93,7 @@ const longDay = (iso: string) => {
 export function companyTaxBasis(sbc: SbcResult, yearEndIso: string): string {
   if (usesSbcTable(sbc, yearEndIso)) return "Estimate on the small business rates, from your income and expenses";
   if (sbc.status === "may_qualify")
-    return `Estimate at 27%. The small business rates in MyExpense are for company years ending ${longDay(SBC_BRACKETS_YEAR_ENDS.from)} to ${longDay(SBC_BRACKETS_YEAR_ENDS.to)}`;
+    return `Estimate at 27%. The small business rates in MyExpense are for company years ending ${longDay(SBC_BRACKETS_YEAR_ENDS.from)} to ${longDay(SBC_BRACKETS_YEAR_ENDS.to)}. SARS hasn't announced the rates for later years yet`;
   return "Estimate at 27%, from your income and expenses";
 }
 

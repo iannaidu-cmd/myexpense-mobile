@@ -110,6 +110,26 @@ export function turnoverCapitalReceipts(sold: Disposal[], company: boolean): num
 
 export const disposalTaxYear = (d: Pick<Disposal, "sold_on">) => taxYearForDate(d.sold_on);
 
+/** "2026/27" moved by `by` years ("2025/26" for -1). */
+export const shiftYearLabel = (label: string, by: number) => {
+  const first = Number(label.slice(0, 4)) + by;
+  return `${first}/${String(first + 1).slice(-2)}`;
+};
+
+/** What turnover-tax sales (business property and other business assets, not
+ *  shares or crypto) brought in over this year and the two before it. Over
+ *  TURNOVER_ASSET_DISPOSAL_LIMIT the business can't stay on turnover tax
+ *  (Sixth Schedule, SARS turnover tax guide). */
+export function turnoverSalesThreeYears(
+  all: Disposal[],
+  company: boolean,
+  yearLabel: string,
+  yearOf: (d: Disposal) => string = disposalTaxYear,
+): number {
+  const years = new Set([yearLabel, shiftYearLabel(yearLabel, -1), shiftYearLabel(yearLabel, -2)]);
+  return round2(all.filter((d) => countsForTurnover(d, company) && years.has(yearOf(d))).reduce((s, d) => s + Number(d.proceeds), 0));
+}
+
 export function disposalGain(d: Disposal): number {
   return round2(Number(d.proceeds) - Number(d.base_cost) - Number(d.selling_costs ?? 0));
 }
