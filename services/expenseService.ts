@@ -10,7 +10,7 @@ import { withLogbookShare } from "@/lib/vehicleClaim";
 import { loadVehicleLogbook } from "@/services/vehicleLogbookService";
 import { homeOfficeService, type HomeOfficeSetting } from "@/services/homeOfficeService";
 import type { Expense, NewExpense, UpdateExpense } from "@/types/database";
-import { workspaceCompanyId, workspaceOp, workspaceValue } from "@/lib/workspace";
+import { workspaceCompanyId, workspaceOp, workspaceValue, workspaceCacheTag } from "@/lib/workspace";
 import { PERSONAL_ASSETS_CATEGORY } from "@/constants/categories";
 import { assetService, type PersonalAssetFigures } from "@/services/assetService";
 
@@ -69,7 +69,7 @@ export interface ExpenseTotals {
 export const expenseService = {
   // ── Get all expenses for a user + tax year ────────────────────────────────
   getExpenses: async (userId: string, taxYear: string): Promise<Expense[]> => {
-    const key = `exp:all:${userId}:${taxYear}`;
+    const key = `exp:all:${userId}:${taxYear}:${workspaceCacheTag()}`;
     const cached = getCached<Expense[]>(key);
     if (cached) return cached;
 
@@ -88,7 +88,7 @@ export const expenseService = {
 
   // ── Get ALL expenses for a user (no tax year filter) ─────────────────────
   getAllExpenses: async (userId: string): Promise<Expense[]> => {
-    const key = `exp:all-years:${userId}`;
+    const key = `exp:all-years:${userId}:${workspaceCacheTag()}`;
     const cached = getCached<Expense[]>(key);
     if (cached) return cached;
 
@@ -106,7 +106,7 @@ export const expenseService = {
 
   // ── Get recent expenses (for Home screen) ─────────────────────────────────
   getRecentExpenses: async (userId: string, limit = 10): Promise<Expense[]> => {
-    const key = `exp:recent:${userId}:${limit}`;
+    const key = `exp:recent:${userId}:${limit}:${workspaceCacheTag()}`;
     const cached = getCached<Expense[]>(key);
     if (cached) return cached;
 
@@ -188,7 +188,7 @@ export const expenseService = {
     taxYear: string,
     vatRegistered = false,
   ): Promise<ExpenseTotals> => {
-    const key = `exp:totals:${userId}:${taxYear}:${vatRegistered ? 1 : 0}`;
+    const key = `exp:totals:${userId}:${taxYear}:${vatRegistered ? 1 : 0}:${workspaceCacheTag()}`;
     const cached = getCached<ExpenseTotals>(key);
     if (cached) return cached;
 
@@ -346,7 +346,7 @@ export const expenseService = {
     taxYear: string,
     vatRegistered = false,
   ): Promise<Record<string, number>> => {
-    const key = `exp:bycat:${userId}:${taxYear}:${vatRegistered ? 1 : 0}`;
+    const key = `exp:bycat:${userId}:${taxYear}:${vatRegistered ? 1 : 0}:${workspaceCacheTag()}`;
     const cached = getCached<Record<string, number>>(key);
     if (cached) return cached;
 

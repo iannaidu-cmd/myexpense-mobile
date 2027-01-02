@@ -43,6 +43,7 @@ import { AppReleaseInfo, Expense, TaxLiabilityEstimate } from "@/types/database"
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import * as Application from "expo-application";
 import { useFocusEffect, useRouter } from "expo-router";
+import { getActiveCompanyId } from "@/lib/workspace";
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   ActivityIndicator,
@@ -407,6 +408,12 @@ export default function HomeScreen() {
     const timeout = new Promise<never>((_, reject) => {
       timer = setTimeout(() => reject(new Error("timeout")), 25_000);
     });
+    // The workspace this load reads. If the owner switches (or the company
+    // store finishes loading) while it runs, its figures belong to the other
+    // workspace: drop them and load again, so personal figures never show
+    // under the company's name.
+    const readsFor = getActiveCompanyId();
+    const switched = () => getActiveCompanyId() !== readsFor;
     try {
       const [profile, totals, incomeTotals, recent, recentInc, liabilityEstimate, trips] = await Promise.race([
         Promise.all([
@@ -430,6 +437,7 @@ export default function HomeScreen() {
         ]),
         timeout,
       ]);
+      if (switched()) { reloadAfter.current = true; return; }
       if (trips) {
         updateWeeklySummary({
           expenseCount: totals.receiptCount,
@@ -497,6 +505,7 @@ export default function HomeScreen() {
           companyTaxService.yearTotals(user.id, company!, year),
           assetService.allowancesForYear(company!, year).catch(() => 0),
         ]);
+        if (switched()) { reloadAfter.current = true; return; }
         setTotalIncome(t.income);
         setTotalExpenses(t.expenses);
         setCompanyFig({ deductions: t.deductions, vatOwed: t.outputVat - t.inputVat, allowances, capitalGain: t.capitalGain, turnoverCapital: t.turnoverCapital, financialGain: t.financialGain });

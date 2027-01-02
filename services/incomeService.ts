@@ -2,7 +2,7 @@ import { getCached, invalidatePrefix, setCached } from '@/lib/queryCache';
 import { supabase } from '@/lib/supabase';
 import { allRows } from '@/lib/allRows';
 import { incomeExVat, incomeVat } from '@/lib/vat';
-import { workspaceCompanyId, workspaceOp, workspaceValue } from "@/lib/workspace";
+import { workspaceCompanyId, workspaceOp, workspaceValue, workspaceCacheTag } from "@/lib/workspace";
 
 // ─── Income Service ───────────────────────────────────────────────────────────
 // All Supabase database operations for income.
@@ -61,7 +61,7 @@ export const incomeService = {
   // ── Get income for a user, optionally scoped to one tax year ─────────────
   // Omit taxYear for an all-time view (e.g. income-history, cross-year charts).
   getIncome: async (userId: string, taxYear?: string): Promise<IncomeEntry[]> => {
-    const key = `inc:all:${userId}:${taxYear ?? 'all'}`;
+    const key = `inc:all:${userId}:${taxYear ?? 'all'}:${workspaceCacheTag()}`;
     const cached = getCached<IncomeEntry[]>(key);
     if (cached) return cached;
 
@@ -77,7 +77,7 @@ export const incomeService = {
 
   // ── Get recent income entries, optionally scoped to one tax year ─────────
   getRecentIncome: async (userId: string, limit = 5, taxYear?: string): Promise<IncomeEntry[]> => {
-    const key = `inc:recent:${userId}:${limit}:${taxYear ?? 'all'}`;
+    const key = `inc:recent:${userId}:${limit}:${taxYear ?? 'all'}:${workspaceCacheTag()}`;
     const cached = getCached<IncomeEntry[]>(key);
     if (cached) return cached;
 
@@ -93,7 +93,7 @@ export const incomeService = {
 
   // ── Get income totals, optionally scoped to one tax year ─────────────────
   getTotals: async (userId: string, taxYear?: string): Promise<IncomeTotals> => {
-    const key = `inc:totals:${userId}:${taxYear ?? 'all'}`;
+    const key = `inc:totals:${userId}:${taxYear ?? 'all'}:${workspaceCacheTag()}`;
     const cached = getCached<IncomeTotals>(key);
     if (cached) return cached;
 
@@ -185,7 +185,7 @@ export const incomeService = {
 
   // ── Get income grouped by source, optionally scoped to one tax year ──────
   getBySource: async (userId: string, taxYear?: string): Promise<Record<string, number>> => {
-    const key = `inc:bysrc:${userId}:${taxYear ?? 'all'}`;
+    const key = `inc:bysrc:${userId}:${taxYear ?? 'all'}:${workspaceCacheTag()}`;
     const cached = getCached<Record<string, number>>(key);
     if (cached) return cached;
 

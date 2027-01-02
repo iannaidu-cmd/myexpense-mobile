@@ -39,6 +39,13 @@ export function workspaceValue(): string | null {
   return getActiveCompanyId();
 }
 
+/** Tag for cache keys of records read through the workspace, so a figure
+ *  saved for the personal profile is never read back for a company, or the
+ *  other way round (a load still running at a switch saves under its own). */
+export function workspaceCacheTag(): string {
+  return `ws=${getActiveCompanyId() ?? "personal"}`;
+}
+
 /** company_id to write on a new record. */
 export function workspaceCompanyId(): string | null {
   return getActiveCompanyId();
