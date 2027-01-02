@@ -30,7 +30,8 @@
 // approved (section 18A) organisations through payroll come off too, up to
 // 5% of remuneration after retirement contributions, and show under 4030 at
 // the full amount. SARS Guide for employers in respect of employees' tax
-// (PAYE-GEN-01-G20), 7.3.2, 7.3.3, 7.4, 7.5, 13.6 and 13.7.
+// (PAYE-GEN-01-G21, 2027 tax year, revision 1), 7.3.2, 7.3.3, 7.4,
+// 7.5, 13.6 and 13.7; checked against it 2 Jan 2027.
 // UIF: remuneration less commission (UIF Act exclusion), to the ceiling.
 // SDL: remuneration less the allowed retirement contributions (employee's
 // and employer's, same 27.5% and yearly cap as PAYE) and payroll donations
@@ -65,7 +66,7 @@ export interface PayLineParts {
 export const ADDITIONAL_MEDICAL_CREDIT_RATE = 0.333;
 /** Most of the pay (after retirement contributions) that payroll donations may take off PAYE. */
 export const PAYROLL_DONATION_SHARE = 0.05;
-export const PAY_PARTS_SOURCE = "SARS Guide for employers in respect of employees' tax (PAYE-GEN-01-G20)";
+export const PAY_PARTS_SOURCE = "SARS Guide for employers in respect of employees' tax 2027 (PAYE-GEN-01-G21)";
 export const MAX_MEDICAL_MEMBERS = 20;
 
 export const PART_KEYS = [
