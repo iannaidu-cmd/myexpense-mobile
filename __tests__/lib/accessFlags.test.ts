@@ -95,4 +95,44 @@ describe("deriveProfileFlags", () => {
       expect(f.termsAccepted).toBe(false);
     });
   });
+
+  describe("Pro through a company plan (Growth owner, anyone on Plus)", () => {
+    it("unlocks everything without counting as paying personally", () => {
+      const f = deriveProfileFlags({ subscription: "free" }, NOW, true);
+      expect(f.hasCompanyPro).toBe(true);
+      expect(f.isPremium).toBe(true);
+      expect(f.hasPaidSubscription).toBe(false);
+    });
+
+    it("is off by default", () => {
+      const f = deriveProfileFlags({ subscription: "free" }, NOW);
+      expect(f.hasCompanyPro).toBe(false);
+      expect(f.isPremium).toBe(false);
+    });
+
+    it("needs a loaded profile", () => {
+      const f = deriveProfileFlags(null, NOW, true);
+      expect(f.hasCompanyPro).toBe(false);
+      expect(f.isPremium).toBe(false);
+    });
+
+    it("keeps access when personal Pro's grace period has run out", () => {
+      const f = deriveProfileFlags(
+        { subscription: "pro", billing_issue_detected_at: iso(NOW - (GRACE_PERIOD_DAYS + 1) * DAY) },
+        NOW,
+        true,
+      );
+      expect(f.isAccessBlocked).toBe(false);
+      expect(f.isPremium).toBe(true);
+    });
+
+    it("is not shown as a promo", () => {
+      const f = deriveProfileFlags({ promo_expires_at: iso(NOW + DAY) }, NOW, true);
+      expect(f.isPromo).toBe(false);
+    });
+
+    it("signed out has none", () => {
+      expect(SIGNED_OUT_FLAGS.hasCompanyPro).toBe(false);
+    });
+  });
 });

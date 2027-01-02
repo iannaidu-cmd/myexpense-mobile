@@ -3,6 +3,7 @@
 //   iOS  → expo-symbols (SF Symbols, native)
 //   Android/Web → @expo/vector-icons MaterialIcons (fallback)
 
+import { BrandIcon } from "@/components/ui/BrandIcon";
 import MaterialIcons from "@expo/vector-icons/MaterialIcons";
 import { SymbolWeight } from "expo-symbols";
 import { OpaqueColorValue, Platform, StyleProp, ViewStyle } from "react-native";
@@ -99,6 +100,11 @@ export function IconSymbol({
   style,
   weight = "regular",
 }: IconSymbolProps) {
+  // Our own drawn icons ("custom.<name>", components/ui/BrandIcon.tsx).
+  if (name.startsWith("custom.")) {
+    return <BrandIcon name={name.slice(7) + ".tab"} size={size} color={color as string} />;
+  }
+
   // iOS — use native SF Symbols
   if (Platform.OS === "ios") {
     const { SymbolView } = require("expo-symbols");

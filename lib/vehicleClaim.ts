@@ -36,6 +36,9 @@ export interface VehicleLogbook {
   estimateFrom: string | null;
   /** Last day of the tax year (YYYY-MM-DD), when known. */
   yearEnd: string | null;
+  /** Logged km and odometer km, for vehicles with both readings. */
+  workKm?: number;
+  totalKm?: number;
 }
 
 /** Last day of the tax year, e.g. "2026/27" → "2027-02-28" (29th in a leap year). */
@@ -74,7 +77,15 @@ export function vehicleLogbook(
     totalKm += km;
     businessKm += vKm;
   }
-  return { byVehicle, overall: totalKm > 0 ? Math.min(businessKm / totalKm, 1) : null, claimsVehicleCosts, estimateFrom, yearEnd };
+  return {
+    byVehicle,
+    overall: totalKm > 0 ? Math.min(businessKm / totalKm, 1) : null,
+    claimsVehicleCosts,
+    estimateFrom,
+    yearEnd,
+    workKm: Math.round(businessKm * 10) / 10,
+    totalKm,
+  };
 }
 
 interface RowLike {

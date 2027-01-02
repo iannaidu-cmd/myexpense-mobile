@@ -159,7 +159,7 @@ export default function PrivacyScreen() {
             <Bullet>Identity information: full name and email address when you register</Bullet>
             <Bullet>Financial data: expense amounts, categories, vendor names, and receipt images you upload</Bullet>
             <Bullet>Device information: device type, operating system, and app version for support purposes</Bullet>
-            <Bullet>Usage data: features used, session duration, and error logs to improve the app — these are collected on an anonymised basis and are not linked back to your identity</Bullet>
+            <Bullet>Usage data: features used, session duration, and error logs to improve the app. These are collected on an anonymised basis and are not linked back to your identity</Bullet>
             <Bullet>Location data: only when you use the mileage tracker, and only with your explicit permission</Bullet>
           </View>
         </Section>
@@ -199,12 +199,12 @@ export default function PrivacyScreen() {
             <BasisRow
               category="Financial data"
               examples="Receipts, expense amounts, income, mileage, category selections"
-              basis="Necessary for performance of the contract — this is the core service"
+              basis="Necessary for performance of the contract: this is the core service"
             />
             <BasisRow
               category="Tax profile information"
               examples="Taxpayer type, tax year"
-              basis="Necessary for performance of the contract. MyExpense itself has no direct legal duty to SARS — it is you, the user, who does — so we do not rely on legal obligation as the basis here"
+              basis="Necessary for performance of the contract. MyExpense itself has no direct legal duty to SARS. It is you, the user, who does, so we do not rely on legal obligation as the basis here"
             />
             <BasisRow
               category="Device & usage data"
@@ -214,7 +214,7 @@ export default function PrivacyScreen() {
             <BasisRow
               category="Service notifications"
               examples="Filing reminders, push notifications"
-              basis="Consent — opt-in, and withdrawable at any time in Settings"
+              basis="Consent: opt-in, and withdrawable at any time in Settings"
               last
             />
           </View>

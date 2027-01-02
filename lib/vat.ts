@@ -36,7 +36,7 @@ export const APPORTIONED_CATEGORIES = [
 // VAT on entertainment is never claimable (VAT 404 §8.5.1).
 export const NO_INPUT_VAT_CATEGORIES = ["Meals & Entertainment"];
 
-interface VatExpense {
+export interface VatExpense {
   amount: number | string;
   vat_amount?: number | string | null;
   business_use_pct?: number | string | null;
@@ -76,7 +76,7 @@ export function vatInInclusive(amount: number): number {
   return Math.round(((amount * VAT_RATE) / (1 + VAT_RATE)) * 100) / 100;
 }
 
-interface VatIncome {
+export interface VatIncome {
   amount: number | string;
   vat_amount?: number | string | null;
 }

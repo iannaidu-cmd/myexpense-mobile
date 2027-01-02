@@ -18,6 +18,7 @@ import * as ImageManipulator from "expo-image-manipulator";
 import * as ImagePicker from "expo-image-picker";
 import { useIsFocused } from "expo-router/react-navigation";
 import { useLocalSearchParams, useRouter } from "expo-router";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import React, { useEffect, useRef, useState } from "react";
 import {
   ActivityIndicator,
@@ -98,6 +99,8 @@ export default function ScanReceiptCameraScreen() {
   const { user, isPremium, isInitialised, refreshPremiumStatus } = useAuthStore();
   const isFocused = useIsFocused();
   const { width: screenWidth } = useWindowDimensions();
+  // Android draws edge to edge: keep the controls above the navigation bar.
+  const insets = useSafeAreaInsets();
   const frameWidth = screenWidth - 48;
   const frameHeight = frameWidth * 1.4;
   const cameraRef = useRef<CameraView>(null);
@@ -626,7 +629,7 @@ export default function ScanReceiptCameraScreen() {
         {/* Bottom controls */}
         <View
           style={{
-            paddingBottom: 40,
+            paddingBottom: Math.max(insets.bottom + 20, 40),
             paddingHorizontal: 40,
             paddingTop: 20,
             backgroundColor: "rgba(0,0,0,0.6)",

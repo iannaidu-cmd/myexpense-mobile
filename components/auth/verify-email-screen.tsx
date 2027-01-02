@@ -232,7 +232,7 @@ export function VerifyEmailScreen({
             }}
           >
             <Text style={{ ...typography.bodyS, color: colour.primary, fontWeight: "600" }}>
-              Confirmation email resent — check your inbox.
+              Confirmation email resent. Check your inbox.
             </Text>
           </View>
         ) : (

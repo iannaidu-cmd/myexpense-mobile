@@ -34,7 +34,7 @@ export function UpdateAvailableBanner({
             Update available
           </Text>
           <Text style={{ fontSize: 11, color: "rgba(255,255,255,0.75)", marginTop: 1 }}>
-            Version {version} is ready — tap to update
+            Version {version} is ready. Tap to update
           </Text>
         </View>
       </TouchableOpacity>

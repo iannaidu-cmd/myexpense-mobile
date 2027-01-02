@@ -17,7 +17,7 @@ import { expenseService } from "@/services/expenseService";
 import { incomeService } from "@/services/incomeService";
 import { generateITR12PDF } from "@/services/pdfExportService";
 import { profileService } from "@/services/profileService";
-import { taxLiabilityService } from "@/services/taxLiabilityService";
+import { phase2Business, taxLiabilityService } from "@/services/taxLiabilityService";
 import { loadVehicleLogbook } from "@/services/vehicleLogbookService";
 import { vehicleClaimNote } from "@/lib/vehicleClaim";
 import { useAuthStore } from "@/stores/authStore";
@@ -38,6 +38,15 @@ import {
 import { SafeAreaView } from "react-native-safe-area-context";
 import { safeBack } from "@/lib/navigation";
 import { workTypeLabel } from "@/lib/workType";
+import { isEnabled } from "@/lib/featureFlags";
+import { getActiveCompanyId } from "@/lib/workspace";
+import { buildRental, RENTAL_SECTION_TITLE, type RentalSection } from "@/lib/rental";
+import { rentalService } from "@/services/rentalService";
+import { capitalGainService } from "@/services/capitalGainService";
+import { capitalGainsNote, disposalKindShort, type CapitalGainYear } from "@/lib/capitalGains";
+import { fieldLabel, investmentFields, investmentFigures, investmentNote, type InvestmentFigures } from "@/lib/investmentIncome";
+import { assetService } from "@/services/assetService";
+import { withoutLinked } from "@/lib/personalAssets";
 
 // Whole rands, as eFiling takes them.
 const fmt = (n: number) =>
@@ -69,6 +78,12 @@ export default function ITR12ExportPreviewScreen() {
   const [homeOfficeSetupLabel, setHomeOfficeSetupLabel] = useState<string | null>(null);
   // Caveat when the vehicle claim is an estimate or waiting for a reading.
   const [vehicleNote, setVehicleNote] = useState<string | null>(null);
+  // Phase 2 (extra 2): Local Rental Income, one block per property.
+  const [rental, setRental] = useState<RentalSection[]>([]);
+  // SARS coverage: things sold this year (capital gains).
+  const [gains, setGains] = useState<CapitalGainYear | null>(null);
+  // SARS coverage: dividends and income from overseas (phase2_breaks, people).
+  const [investment, setInvestment] = useState<InvestmentFigures | null>(null);
 
   const loadData = useCallback(async () => {
     if (!user) {
@@ -79,14 +94,18 @@ export default function ITR12ExportPreviewScreen() {
     try {
       const prof = await profileService.getProfile(user.id);
       const vatRegistered = prof?.vat_registered ?? false;
-      const [expenses, incomeEntries, liabilityEstimate, setupClaim, logbook] = await Promise.all([
+      const [allExpenses, incomeEntries, liabilityEstimate, setupClaim, logbook, assets] = await Promise.all([
         expenseService.getExpenses(user.id, taxYear),
         incomeService.getIncome(user.id, taxYear),
         taxLiabilityService.getEstimate(user.id, taxYear).catch(() => null),
         expenseService.getHomeOfficeSetupClaim(user.id, taxYear).catch(() => null),
         loadVehicleLogbook(user.id, taxYear),
+        // Phase 2 (extra 4): things you own; null without the flag.
+        assetService.personalFigures(user.id, taxYear).catch(() => null),
       ]);
-      const exp = buildExpenditure(expenses, vatRegistered, setupClaim?.amount ?? 0, logbook);
+      // An expense claimed through an asset comes in as its allowance.
+      const expenses = assets ? withoutLinked(allExpenses, assets.linkedIds) : allExpenses;
+      const exp = buildExpenditure(expenses, vatRegistered, setupClaim?.amount ?? 0, logbook, assets?.allowances ?? 0);
       setVehicleNote(vehicleClaimNote(expenses, logbook, taxYear));
       setProfile(prof);
       setExpenditure(exp);
@@ -98,8 +117,19 @@ export default function ITR12ExportPreviewScreen() {
           { code: "4034", label: "Not claimed from medical aid", amount: med.notClaimed },
         ].filter((m) => m.amount > 0),
       );
-      setResult(businessResult(buildIncome(incomeEntries), exp));
+      // Phase 2 (F12): stock on hand; zero without the flag.
+      const p2 = await phase2Business(user.id, taxYear, undefined).catch(() => null);
+      const inc = buildIncome(incomeEntries);
+      if (assets) inc.recoupment += assets.recoupments;
+      setResult(businessResult(inc, exp, p2 ? { opening: p2.opening, closing: p2.closing } : undefined));
       setHomeOfficeSetupLabel(setupClaim?.description ?? null);
+      const properties = isEnabled("phase2_breaks") && !getActiveCompanyId()
+        ? await rentalService.list(user.id).catch(() => null)
+        : null;
+      setRental(properties ? buildRental(properties, incomeEntries, expenses) : []);
+      const cg = await capitalGainService.yearFigures(user.id, taxYear).catch(() => null);
+      setGains(cg && cg.rows.length ? cg : null);
+      setInvestment(isEnabled("phase2_breaks") && !getActiveCompanyId() ? investmentFigures(incomeEntries) : null);
       setTaxLiability(liabilityEstimate);
     } catch (e) {
       console.error("ITR12Preview load error:", e);
@@ -134,16 +164,17 @@ export default function ITR12ExportPreviewScreen() {
         "MyExpense ITR12 preparation summary",
         `Year of Assessment ${yoa} (${assessmentPeriod(taxYear)})`,
         "",
-        `Taxpayer:      ${profile?.full_name || "—"}`,
-        `Taxpayer Ref:  ${profile?.tax_number || "—"}`,
-        `Work type:     ${workTypeLabel(profile?.work_type)}`,
+        `Taxpayer:      ${profile?.full_name || "–"}`,
+        `Taxpayer Ref:  ${profile?.tax_number || "–"}`,
+        `Work type:     ${workTypeLabel(profile?.work_type, profile?.earning_type)}`,
         `VAT:           ${profile?.vat_registered ? `Registered${profile?.vat_number ? ` (${profile.vat_number})` : ""}` : "Not registered"}`,
         "",
         "Local Business, Trade and Professional Income",
         "Whole rands, as eFiling asks",
         "",
         `Turnover / Sales               ${fmt(result?.turnoverRands ?? 0)}`,
-        `Gross Profit                   ${fmt(result?.grossProfitRands ?? 0)}`,
+        ...((result?.costOfSalesRands ?? 0) > 0 ? [`Cost of Sales                  ${fmt(result!.costOfSalesRands)}`] : []),
+        `${((result?.grossProfitRands ?? 0) >= 0 ? "Gross Profit" : "Gross Loss").padEnd(30)} ${fmt(Math.abs(result?.grossProfitRands ?? 0))}`,
         "",
         profile?.vat_registered ? "Expenditure (excluding VAT you claim back)" : "Expenditure",
         ...fieldRows.map((r) => `${r.field.padEnd(30)} ${fmt(r.rands)}`),
@@ -155,6 +186,31 @@ export default function ITR12ExportPreviewScreen() {
         `${((result?.accountingRands ?? 0) >= 0 ? "Accounting Profit" : "Accounting Loss").padEnd(30)} ${fmt(Math.abs(result?.accountingRands ?? 0))}`,
         ...((result?.recoupmentRands ?? 0) > 0 ? [`${"Add Back – Recoupment".padEnd(30)} ${fmt(result!.recoupmentRands)}`] : []),
         `${((result?.taxableRands ?? 0) >= 0 ? "Taxable Profit" : "Taxable Loss").padEnd(30)} ${fmt(Math.abs(result?.taxableRands ?? 0))}`,
+        ...rental.flatMap((s) => [
+          "",
+          `${RENTAL_SECTION_TITLE}: ${s.name}`,
+          `${"Rental Income".padEnd(30)} ${fmt(s.incomeRands)}`,
+          ...s.rows.map((r) => `${r.field.padEnd(30)} ${fmt(r.rands)}`),
+          ...(s.otherDescription ? [`Description relating to other: ${s.otherDescription}`] : []),
+          `${"Total expenditure".padEnd(30)} ${fmt(s.totalRands)}`,
+          `${(s.resultRands < 0 ? "Taxable Loss (4211)" : "Taxable Profit (4210)").padEnd(30)} ${fmt(Math.abs(s.resultRands))}`,
+        ]),
+        ...(gains
+          ? [
+              "",
+              "Capital gains: things you sold",
+              ...gains.rows.map((r) => `${`${r.disposal.description} (${disposalKindShort(r.disposal.kind)})`.padEnd(30)} ${r.gain < 0 ? "-" : ""}${fmt(Math.abs(r.gain))}`),
+              `${"Taxed part".padEnd(30)} ${fmt(gains.taxableCapitalGain)}`,
+            ]
+          : []),
+        ...(investment && investmentNote(investment, fmt)
+          ? [
+              "",
+              "Dividends and income from overseas",
+              ...investmentFields(investment, Number(yoa)).map((x) => `${fieldLabel(x)} [${x.section}]: ${fmt(x.amount)}`),
+              investmentNote(investment, fmt) as string,
+            ]
+          : []),
         ...(medical.length
           ? ["", "Medical section", ...medical.map((m) => `${`${m.label} (${m.code})`.padEnd(30)} ${fmt(m.amount)}`)]
           : []),
@@ -212,7 +268,7 @@ export default function ITR12ExportPreviewScreen() {
           <View
             style={{
               flexDirection: "row",
-              backgroundColor: colour.surface2,
+              backgroundColor: colour.white, borderWidth: 1, borderColor: colour.borderLight,
               borderRadius: 10,
               padding: 3,
             }}
@@ -298,7 +354,7 @@ export default function ITR12ExportPreviewScreen() {
                       color: colour.text,
                     }}
                   >
-                    {profile?.full_name ?? "—"}
+                    {profile?.full_name ?? "–"}
                   </Text>
                   <Text style={{ fontSize: 12, color: colour.textSub }}>
                     Taxpayer Ref: {profile?.tax_number || "Not added yet"}
@@ -315,7 +371,7 @@ export default function ITR12ExportPreviewScreen() {
                 },
                 {
                   label: "Work type",
-                  value: workTypeLabel(profile?.work_type),
+                  value: workTypeLabel(profile?.work_type, profile?.earning_type),
                 },
                 {
                   label: "VAT",
@@ -524,6 +580,90 @@ export default function ITR12ExportPreviewScreen() {
                 </>
               )}
             </View>
+            {rental.map((s) => (
+              <View
+                key={s.propertyId ?? "loose"}
+                style={{
+                  marginHorizontal: space.md,
+                  backgroundColor: colour.white,
+                  borderRadius: radius.md,
+                  borderWidth: 1,
+                  borderColor: colour.borderLight,
+                  padding: space.md,
+                  marginBottom: space.md,
+                }}
+              >
+                <Text style={{ fontSize: 13, fontWeight: "700", color: colour.text, marginBottom: 2 }}>{RENTAL_SECTION_TITLE}: {s.name}</Text>
+                <Text style={{ ...typography.bodyXS, color: colour.textSub, marginBottom: space.sm }}>
+                  Its own section of your ITR12, one for each property.
+                </Text>
+                {[
+                  { label: "Rental Income", value: s.incomeRands },
+                  ...s.rows.map((r) => ({ label: r.field, value: r.rands })),
+                  { label: "Total expenditure", value: s.totalRands },
+                  { label: s.resultRands < 0 ? "Taxable Loss (4211)" : "Taxable Profit (4210)", value: Math.abs(s.resultRands) },
+                ].map((r) => (
+                  <View key={r.label} style={{ flexDirection: "row", justifyContent: "space-between", paddingVertical: 6 }}>
+                    <Text style={{ fontSize: 12, color: colour.text, flex: 1 }}>{r.label}</Text>
+                    <Text style={{ fontSize: 12, fontWeight: "700", color: colour.primary }}>{fmt(r.value)}</Text>
+                  </View>
+                ))}
+                {s.otherDescription && (
+                  <Text style={{ ...typography.bodyXS, color: colour.textSub, marginTop: 4 }}>Description relating to other: {s.otherDescription}</Text>
+                )}
+              </View>
+            ))}
+            {gains && (
+              <View
+                style={{
+                  marginHorizontal: space.md,
+                  backgroundColor: colour.white,
+                  borderRadius: radius.md,
+                  borderWidth: 1,
+                  borderColor: colour.borderLight,
+                  padding: space.md,
+                  marginBottom: space.md,
+                }}
+              >
+                <Text style={{ fontSize: 13, fontWeight: "700", color: colour.text, marginBottom: 2 }}>Capital gains: things you sold</Text>
+                {gains.rows.map((r) => (
+                  <View key={r.disposal.id} style={{ flexDirection: "row", justifyContent: "space-between", paddingVertical: 6 }}>
+                    <Text style={{ fontSize: 12, color: colour.text, flex: 1 }}>{r.disposal.description} ({disposalKindShort(r.disposal.kind)})</Text>
+                    <Text style={{ fontSize: 12, fontWeight: "700", color: colour.primary }}>{r.gain < 0 ? "-" : ""}{fmt(Math.abs(r.gain))}</Text>
+                  </View>
+                ))}
+                <View style={{ flexDirection: "row", justifyContent: "space-between", paddingVertical: 6 }}>
+                  <Text style={{ fontSize: 12, fontWeight: "700", color: colour.text, flex: 1 }}>Taxed part added to taxable income</Text>
+                  <Text style={{ fontSize: 12, fontWeight: "700", color: colour.primary }}>{fmt(gains.taxableCapitalGain)}</Text>
+                </View>
+                <Text style={{ ...typography.bodyXS, color: colour.textSub, marginTop: 4 }}>{capitalGainsNote(gains, fmt)}</Text>
+              </View>
+            )}
+            {investment && investmentNote(investment, fmt) && (
+              <View
+                style={{
+                  marginHorizontal: space.md,
+                  backgroundColor: colour.white,
+                  borderRadius: radius.md,
+                  borderWidth: 1,
+                  borderColor: colour.borderLight,
+                  padding: space.md,
+                  marginBottom: space.md,
+                }}
+              >
+                <Text style={{ fontSize: 13, fontWeight: "700", color: colour.text, marginBottom: 2 }}>Dividends and income from overseas</Text>
+                {investmentFields(investment, Number(yoa)).map((x) => (
+                  <View key={x.field} style={{ flexDirection: "row", justifyContent: "space-between", paddingVertical: 6 }}>
+                    <View style={{ flex: 1, marginRight: space.sm }}>
+                      <Text style={{ fontSize: 12, color: colour.text }}>{fieldLabel(x)}</Text>
+                      <Text style={{ fontSize: 11, color: colour.textSub }}>{x.section}</Text>
+                    </View>
+                    <Text style={{ fontSize: 12, fontWeight: "700", color: colour.primary }}>{fmt(x.amount)}</Text>
+                  </View>
+                ))}
+                <Text style={{ ...typography.bodyXS, color: colour.textSub, marginTop: 4 }}>{investmentNote(investment, fmt)}</Text>
+              </View>
+            )}
             {medical.length > 0 && (
               <View
                 style={{
@@ -595,7 +735,7 @@ export default function ITR12ExportPreviewScreen() {
                   {r.categories.map((c) => (
                     <View key={`${c.category}${c.fromSetup ? "-setup" : ""}`} style={{ flexDirection: "row", justifyContent: "space-between", marginBottom: 2 }}>
                       <Text style={{ fontSize: 11, color: colour.textSub, flex: 1 }}>
-                        {c.category} · {c.fromSetup ? "from setup" : `${c.count} ${c.count === 1 ? "item" : "items"}`}
+                        {c.category} · {c.fromSetup ? "from setup" : c.category === "Things you own" ? "from your list" : `${c.count} ${c.count === 1 ? "item" : "items"}`}
                       </Text>
                       <Text style={{ fontSize: 11, color: colour.textSub }}>{fmt(c.amount)}</Text>
                     </View>

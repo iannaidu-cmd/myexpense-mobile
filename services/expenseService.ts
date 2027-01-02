@@ -10,6 +10,15 @@ import { withLogbookShare } from "@/lib/vehicleClaim";
 import { loadVehicleLogbook } from "@/services/vehicleLogbookService";
 import { homeOfficeService, type HomeOfficeSetting } from "@/services/homeOfficeService";
 import type { Expense, NewExpense, UpdateExpense } from "@/types/database";
+import { workspaceCompanyId, workspaceOp, workspaceValue, workspaceCacheTag } from "@/lib/workspace";
+import { PERSONAL_ASSETS_CATEGORY } from "@/constants/categories";
+import { assetService, type PersonalAssetFigures } from "@/services/assetService";
+
+// Phase 2 (extra 4): a person's own assets. Null (no change) without
+// phase2_breaks or with a company open, and never fails the totals.
+function loadPersonalAssets(userId: string, taxYear: string): Promise<PersonalAssetFigures | null> {
+  return assetService.personalFigures(userId, taxYear).catch(() => null);
+}
 
 // Income-tax-deductible base of one expense row. A registered VAT vendor
 // claims input VAT back separately (VAT201), so only the VAT they can
@@ -51,19 +60,23 @@ export interface ExpenseTotals {
   totalExpenses: number;
   totalDeductions: number;
   receiptCount: number;
+  /** The home office part of totalDeductions (logged home office costs plus
+   *  the setup claim). Phase 2 employees without side income may claim only
+   *  this, as SARS allows employees few other deductions. */
+  homeOfficeDeductions?: number;
 }
 
 export const expenseService = {
   // ── Get all expenses for a user + tax year ────────────────────────────────
   getExpenses: async (userId: string, taxYear: string): Promise<Expense[]> => {
-    const key = `exp:all:${userId}:${taxYear}`;
+    const key = `exp:all:${userId}:${taxYear}:${workspaceCacheTag()}`;
     const cached = getCached<Expense[]>(key);
     if (cached) return cached;
 
     const { data, error } = await allRows(supabase
       .from("expenses")
       .select("*")
-      .eq("user_id", userId)
+      .eq("user_id", userId).filter("company_id", workspaceOp(), workspaceValue())
       .eq("tax_year", taxYear)
       .order("expense_date", { ascending: false }));
 
@@ -75,14 +88,14 @@ export const expenseService = {
 
   // ── Get ALL expenses for a user (no tax year filter) ─────────────────────
   getAllExpenses: async (userId: string): Promise<Expense[]> => {
-    const key = `exp:all-years:${userId}`;
+    const key = `exp:all-years:${userId}:${workspaceCacheTag()}`;
     const cached = getCached<Expense[]>(key);
     if (cached) return cached;
 
     const { data, error } = await allRows(supabase
       .from("expenses")
       .select("*")
-      .eq("user_id", userId)
+      .eq("user_id", userId).filter("company_id", workspaceOp(), workspaceValue())
       .order("expense_date", { ascending: false }));
 
     if (error) throw new Error(error.message);
@@ -93,14 +106,14 @@ export const expenseService = {
 
   // ── Get recent expenses (for Home screen) ─────────────────────────────────
   getRecentExpenses: async (userId: string, limit = 10): Promise<Expense[]> => {
-    const key = `exp:recent:${userId}:${limit}`;
+    const key = `exp:recent:${userId}:${limit}:${workspaceCacheTag()}`;
     const cached = getCached<Expense[]>(key);
     if (cached) return cached;
 
     const { data, error } = await supabase
       .from("expenses")
       .select("*")
-      .eq("user_id", userId)
+      .eq("user_id", userId).filter("company_id", workspaceOp(), workspaceValue())
       .order("created_at", { ascending: false })
       .limit(limit);
 
@@ -121,7 +134,7 @@ export const expenseService = {
     const { data, error } = await allRows(supabase
       .from("expenses")
       .select("*")
-      .eq("user_id", userId)
+      .eq("user_id", userId).filter("company_id", workspaceOp(), workspaceValue())
       .gte("expense_date", startDate)
       .lte("expense_date", endDate)
       .order("expense_date", { ascending: false }));
@@ -141,7 +154,7 @@ export const expenseService = {
     const { data, error } = await allRows(supabase
       .from("expenses")
       .select("*")
-      .eq("user_id", userId)
+      .eq("user_id", userId).filter("company_id", workspaceOp(), workspaceValue())
       .not("storage_path", "is", null)
       .gte("expense_date", startDate)
       .lte("expense_date", endDate)
@@ -175,23 +188,26 @@ export const expenseService = {
     taxYear: string,
     vatRegistered = false,
   ): Promise<ExpenseTotals> => {
-    const key = `exp:totals:${userId}:${taxYear}:${vatRegistered ? 1 : 0}`;
+    const key = `exp:totals:${userId}:${taxYear}:${vatRegistered ? 1 : 0}:${workspaceCacheTag()}`;
     const cached = getCached<ExpenseTotals>(key);
     if (cached) return cached;
 
-    const [{ data, error }, homeOffice, logbook] = await Promise.all([
+    const [{ data, error }, homeOffice, logbook, assets] = await Promise.all([
       allRows(supabase
         .from("expenses")
-        .select("amount, is_deductible, category, vat_amount, business_use_pct, gross_amount, vehicle_id, wear_and_tear_vehicle_id")
-        .eq("user_id", userId)
+        .select("id, amount, is_deductible, category, vat_amount, business_use_pct, gross_amount, vehicle_id, wear_and_tear_vehicle_id")
+        .eq("user_id", userId).filter("company_id", workspaceOp(), workspaceValue())
         .eq("tax_year", taxYear)),
       loadHomeOfficeSetting(userId),
       loadVehicleLogbook(userId, taxYear),
+      loadPersonalAssets(userId, taxYear),
     ]);
 
     if (error) throw new Error(error.message);
 
     const expenses = data ?? [];
+    // Extra 4: an expense claimed through an asset comes off as its allowance.
+    const claimedAsAsset = (e: { id?: string }) => !!assets && !!e.id && assets.linkedIds.has(e.id);
     // Annual rent entered on the Home office setup screen. Counts as
     // a deduction only (it isn't a logged expense or receipt) and carries no
     // claimable VAT. See lib/homeOffice.ts for the no-double-count rule.
@@ -201,13 +217,17 @@ export const expenseService = {
       totalDeductions:
         expenses
           // Medical is a tax credit, never a business deduction.
-          .filter((e) => e.is_deductible && !isMedicalCategory(e.category))
+          .filter((e) => e.is_deductible && !isMedicalCategory(e.category) && !claimedAsAsset(e))
           .reduce((sum, e) => {
             const cap = CATEGORY_PARTIAL_CAPS[e.category] ?? 1;
             // Vehicle running costs: logbook share only (lib/vehicleClaim.ts).
             return sum + deductibleBase(withLogbookShare(e, logbook), vatRegistered) * cap;
-          }, 0) + setupClaim,
+          }, 0) + setupClaim + (assets?.allowances ?? 0),
       receiptCount: expenses.length,
+      homeOfficeDeductions:
+        expenses
+          .filter(isLoggedHomeOffice)
+          .reduce((sum, e) => sum + deductibleBase(e, vatRegistered) * (CATEGORY_PARTIAL_CAPS[e.category] ?? 1), 0) + setupClaim,
     };
     setCached(key, result);
     return result;
@@ -236,6 +256,10 @@ export const expenseService = {
         business_use_pct: expense.business_use_pct ?? null,
         vehicle_id: expense.vehicle_id ?? null,
         sars_field: expense.sars_field ?? null,
+        // Sent only for a bad debt, so other inserts are unchanged.
+        ...(expense.bad_debt_income_id ? { bad_debt_income_id: expense.bad_debt_income_id } : {}),
+        ...(expense.rental_property_id ? { rental_property_id: expense.rental_property_id } : {}),
+        company_id: workspaceCompanyId(),
       })
       .select()
       .single();
@@ -280,7 +304,7 @@ export const expenseService = {
     const { data, error } = await allRows(supabase
       .from("expenses")
       .select("id, vendor, amount, gross_amount, expense_date, created_at")
-      .eq("user_id", userId)
+      .eq("user_id", userId).filter("company_id", workspaceOp(), workspaceValue())
       .eq("tax_year", taxYear)
       .order("created_at", { ascending: true }));
 
@@ -322,25 +346,27 @@ export const expenseService = {
     taxYear: string,
     vatRegistered = false,
   ): Promise<Record<string, number>> => {
-    const key = `exp:bycat:${userId}:${taxYear}:${vatRegistered ? 1 : 0}`;
+    const key = `exp:bycat:${userId}:${taxYear}:${vatRegistered ? 1 : 0}:${workspaceCacheTag()}`;
     const cached = getCached<Record<string, number>>(key);
     if (cached) return cached;
 
-    const [{ data, error }, homeOffice, logbook] = await Promise.all([
+    const [{ data, error }, homeOffice, logbook, assets] = await Promise.all([
       allRows(supabase
         .from("expenses")
-        .select("category, amount, vat_amount, business_use_pct, is_deductible, gross_amount, vehicle_id, wear_and_tear_vehicle_id")
-        .eq("user_id", userId)
+        .select("id, category, amount, vat_amount, business_use_pct, is_deductible, gross_amount, vehicle_id, wear_and_tear_vehicle_id")
+        .eq("user_id", userId).filter("company_id", workspaceOp(), workspaceValue())
         .eq("tax_year", taxYear)
         .eq("is_deductible", true)),
       loadHomeOfficeSetting(userId),
       loadVehicleLogbook(userId, taxYear),
+      loadPersonalAssets(userId, taxYear),
     ]);
 
     if (error) throw new Error(error.message);
 
     // Medical is a tax credit, never a business deduction.
-    const rows = (data ?? []).filter((e) => !isMedicalCategory(e.category));
+    // Extra 4: expenses claimed through an asset are in its allowance instead.
+    const rows = (data ?? []).filter((e) => !isMedicalCategory(e.category) && !(assets && e.id && assets.linkedIds.has(e.id)));
     const result = rows.reduce<Record<string, number>>((acc, e) => {
       const cap = CATEGORY_PARTIAL_CAPS[e.category] ?? 1;
       acc[e.category] = (acc[e.category] ?? 0) + deductibleBase(withLogbookShare(e, logbook), vatRegistered) * cap;
@@ -351,6 +377,7 @@ export const expenseService = {
     if (setupClaim > 0) {
       result[HOME_OFFICE_CATEGORY] = (result[HOME_OFFICE_CATEGORY] ?? 0) + setupClaim;
     }
+    if (assets && assets.allowances > 0) result[PERSONAL_ASSETS_CATEGORY] = assets.allowances;
     setCached(key, result);
     return result;
   },
@@ -362,7 +389,7 @@ export const expenseService = {
       supabase
         .from("expenses")
         .select("id", { count: "exact", head: true })
-        .eq("user_id", userId)
+        .eq("user_id", userId).filter("company_id", workspaceOp(), workspaceValue())
         .eq("tax_year", taxYear)
         .eq("is_deductible", true)
         .eq("category", HOME_OFFICE_CATEGORY),

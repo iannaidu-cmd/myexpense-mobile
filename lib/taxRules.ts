@@ -33,6 +33,10 @@ export interface YearTaxData {
   thresholds: { under65: number; from65: number; from75: number };
   medicalCredit: MedicalCreditRates;
   raDeductionAnnualCap: number; // absolute S11F cap, Rand
+  /** Employee travel allowance, actual costs: the most of a vehicle's cost
+   *  wear and tear may be worked out on (s8(1)(b)(iiiA)(bb)). It is the top
+   *  value band of that year's SARS Fixed Cost Table in the SARS logbook. */
+  travelVehicleCostCap: number;
 }
 
 // Full SARS constants by tax year — brackets, rebates, thresholds, medical
@@ -61,6 +65,8 @@ export const TAX_DATA_BY_YEAR: Record<string, YearTaxData> = {
     thresholds: { under65: 99000, from65: 153250, from75: 171300 },
     medicalCredit: { taxpayerOrSoleDependant: 376, taxpayerPlusOneDependant: 752, additionalDependant: 254 },
     raDeductionAnnualCap: 430000,
+    // SARS eLogbook 2026/27: top band "exceeding 920 000" (verified 10 Dec 2026).
+    travelVehicleCostCap: 920000,
   },
   "2025/26": {
     brackets: [
@@ -76,6 +82,8 @@ export const TAX_DATA_BY_YEAR: Record<string, YearTaxData> = {
     thresholds: { under65: 95750, from65: 148217, from75: 165689 },
     medicalCredit: { taxpayerOrSoleDependant: 364, taxpayerPlusOneDependant: 728, additionalDependant: 246 },
     raDeductionAnnualCap: 350000,
+    // SARS eLogbook 2025/26: top band "exceeding 800 000" (verified 10 Dec 2026).
+    travelVehicleCostCap: 800000,
   },
 };
 
@@ -155,7 +163,7 @@ export function medicalTaxCreditForYear(numDependants: number, taxYear: string):
 // max(remuneration, pre-RA taxable income) per SARS's own rule.
 export function raDeductionCap(incomeForCapPurposes: number, taxYear: string): number {
   const { raDeductionAnnualCap } = taxDataForYear(taxYear);
-  return Math.min(Math.round(incomeForCapPurposes * 0.275), raDeductionAnnualCap);
+  return Math.min(Math.round(incomeForCapPurposes * RETIREMENT_DEDUCTION_SHARE), raDeductionAnnualCap);
 }
 
 // Retirement fund lump sum benefit / severance benefit table (Second
@@ -237,9 +245,137 @@ export const SBC_BRACKETS = [
   { limit: 550_000,  rate: 0.21, base: 18_620 },
   { limit: Infinity, rate: 0.27, base: 57_470 },
 ];
+/** The SBC_BRACKETS above are confirmed only for these year-ends (SARS,
+ *  confirmed again 30 Dec 2026). A company year ending outside this range
+ *  never uses them. */
+export const SBC_BRACKETS_YEAR_ENDS = { from: "2026-04-01", to: "2027-03-31" } as const;
+
+/** The SBC table for a company year ending on `yearEndIso` ("YYYY-MM-DD"),
+ *  or null when the app has no confirmed table for that year. */
+export function sbcBracketsFor(yearEndIso: string): TaxBracket[] | null {
+  const d = yearEndIso.slice(0, 10);
+  return d >= SBC_BRACKETS_YEAR_ENDS.from && d <= SBC_BRACKETS_YEAR_ENDS.to ? SBC_BRACKETS : null;
+}
+
+// Turnover tax (micro businesses) — 2027 year of assessment (1 Mar 2026 to
+// 28 Feb 2027), per the 2026 Budget: tax-free amount raised from R335,000 to
+// R600,000 and the qualifying turnover from R1 million to R2.3 million,
+// effective 1 April 2026 for companies. Verified against
+// sars.gov.za/tax-rates/turnover-tax and sars.gov.za/types-of-tax/turnover-tax
+// on 23 Dec 2026. Re-verify after each Budget Speech.
+export const TURNOVER_TAX_LIMIT = 2_300_000; // qualifying turnover up to R2.3M
+export const TURNOVER_TAX_BRACKETS: TaxBracket[] = [
+  { limit: 600_000,   rate: 0,    base: 0      },
+  { limit: 950_000,   rate: 0.01, base: 0      },
+  { limit: 1_400_000, rate: 0.02, base: 3_500  },
+  { limit: Infinity,  rate: 0.03, base: 12_500 },
+];
+/** A person on turnover tax may not have sold business assets (other than
+ *  movable assets used in the business) for more than this over the current
+ *  year and the two before it. SARS turnover tax quick test, checked
+ *  30 Dec 2026. */
+export const TURNOVER_ASSET_DISPOSAL_LIMIT = 1_500_000;
+/** Taxation Laws Amendment Bill 2026 (B32-2026): passed by the National
+ *  Assembly on 3 Dec 2026, not yet signed (checked 2 Jan 2027). Once it is
+ *  law, set true: a person or company may choose turnover tax any time
+ *  before the tax year ends (from 1 Jan 2027), and a company no longer needs
+ *  a February year-end. Until then the current rules apply. */
+export const TAXATION_LAWS_2026_IN_FORCE = false;
+/** Share of what a business on turnover tax receives for selling business
+ *  property or other business assets (not shares, crypto or other financial
+ *  instruments) that is added to taxable turnover. The capital gain itself
+ *  is then left out of capital gains tax. Income Tax Act Sixth Schedule
+ *  para 6(a) and Eighth Schedule para 57A; TT03 "Add: 50% of sale of
+ *  business assets". Checked 1 Jan 2027. */
+export const TURNOVER_CAPITAL_SHARE = 0.5;
+/** Most of a person's business receipts that may come from professional
+ *  services. SARS turnover tax quick test, checked 30 Dec 2026. */
+export const TURNOVER_PROFESSIONAL_SHARE = 0.2;
+/** The individual tax year the TURNOVER_TAX_BRACKETS above are for. Other
+ *  years get no turnover tax figure rather than a wrong one. */
+export const TURNOVER_TAX_RATES_YEAR = "2026/27";
+// ─── Interest exemption (Phase 2 extra) ──────────────────────────────────────
+// Interest earned in South Africa is tax-free up to a yearly amount, which
+// depends on age on the last day of the tax year (s10(1)(i)). Foreign
+// interest doesn't get it. Unchanged in Budget 2026.
+// Amounts: INTEREST_EXEMPTION_UNDER_65 and INTEREST_EXEMPTION_FROM_65 below.
+export const INTEREST_EXEMPTION_SOURCE = "SARS, Interest and dividends (tax rates)";
+export const INTEREST_EXEMPTION_CHECKED = "31 Dec 2026";
+
+/** The tax-free part of South African interest for the year. */
+export function interestExemption(interest: number, age: number | null): number {
+  const cap = age !== null && age >= 65 ? INTEREST_EXEMPTION_FROM_65 : INTEREST_EXEMPTION_UNDER_65;
+  return Math.min(Math.max(0, interest), cap);
+}
+
+export const TURNOVER_TAX_SOURCE = "SARS turnover tax rates, 2027 tax year";
+export const TURNOVER_TAX_CHECKED = "23 Dec 2026";
 
 // S10(1)(o) foreign income exemption — verified unchanged for 2026/27
 // against multiple sources 24 Aug 2026.
 export const FOREIGN_INCOME_EXEMPTION = 1_250_000; // first R1.25M exempt for qualifying employees
 export const FOREIGN_DAYS_REQUIRED = 183;           // days outside SA in aggregate
 export const FOREIGN_CONTINUOUS_DAYS = 60;          // consecutive days required
+
+// ─── Foreign employment income exemption (s10(1)(o)(ii)) ─────────────────────
+// Employment income earned outside South Africa is exempt, up to this much a
+// year, when the employee was outside SA for more than 183 full days in total
+// and more than 60 full days in a row, in any 12-month period. Years of
+// assessment from 1 March 2020. Source: SARS "Foreign Employment Income
+// Exemption" page and FAQ (IT-G29), Interpretation Note 16 (Issue 4) —
+// verified 10 Dec 2026.
+export const FOREIGN_EMPLOYMENT_EXEMPTION_CAP = 1250000;
+export const FOREIGN_EMPLOYMENT_MIN_DAYS = 183; // more than this many full days
+export const FOREIGN_EMPLOYMENT_MIN_STRETCH = 60; // more than this many in a row
+
+// ─── Section 18A donations ───────────────────────────────────────────────────
+// Donations with a section 18A receipt are deductible up to 10% of taxable
+// income worked out before them (after retirement contributions). The rest
+// carries over to next year. Source: SARS "Donations tax deduction" (s18A).
+export const DONATIONS_DEDUCTION_SHARE = 0.1;
+
+// ─── Tax breaks for individuals (Phase 2, brief phase 6: F4 to F11) ───────────
+// Reference figures the Tax breaks cards show, for the 2027 year of
+// assessment (1 March 2026 to 28 February 2027). Checked against SARS on
+// 30 Dec 2026: Budget 2026 FAQ, capital gains tax, donations tax, estate
+// duty, interest and dividends, and retirement pages. Re-verify after each
+// Budget Speech.
+export const TAX_BREAKS_CHECKED = "30 Dec 2026";
+
+/** Capital gain on selling your main home that is not taxed (R3 million from
+ *  the 2027 year of assessment; R2 million before). */
+export const CGT_PRIMARY_RESIDENCE_EXCLUSION = 3_000_000;
+/** Capital gains and losses a person disregards each year (2027: R50 000). */
+export const CGT_ANNUAL_EXCLUSION = 50_000;
+/** Share of a person's net capital gain added to taxable income (40%;
+ *  companies 80%). SARS capital gains tax page, checked 1 Jan 2027. */
+export const CGT_INCLUSION_RATE_PERSON = 0.4;
+/** Share of a company's net capital gain added to its taxable income (80%).
+ *  No annual exclusion for a company. SARS capital gains tax page, checked
+ *  1 Jan 2027. */
+export const CGT_INCLUSION_RATE_COMPANY = 0.8;
+
+/** Donations tax: what a person may give away each year without it, and the
+ *  rates above that (20%, and 25% on the part above R30 million). */
+export const DONATIONS_TAX_PERSON_EXEMPTION = 150_000;
+export const DONATIONS_TAX_RATE = 0.2;
+export const DONATIONS_TAX_HIGH_RATE = 0.25;
+export const DONATIONS_TAX_HIGH_FROM = 30_000_000;
+
+/** Estate duty: the first part of an estate not taxed, and the rates on the
+ *  rest (20%, and 25% on the part above R30 million). */
+export const ESTATE_DUTY_ABATEMENT = 3_500_000;
+export const ESTATE_DUTY_RATE = 0.2;
+export const ESTATE_DUTY_HIGH_RATE = 0.25;
+export const ESTATE_DUTY_HIGH_FROM = 30_000_000;
+
+/** Interest from South Africa a person earns tax-free each year. */
+export const INTEREST_EXEMPTION_UNDER_65 = 23_800;
+export const INTEREST_EXEMPTION_FROM_65 = 34_500;
+
+/** Retirement fund contributions: the share of income that can be deducted
+ *  (the yearly rand cap is raDeductionAnnualCap in TAX_DATA_BY_YEAR). */
+export const RETIREMENT_DEDUCTION_SHARE = 0.275;
+/** Cash taken at retirement that is not taxed, over a lifetime: the 0% band
+ *  of the lump sum table above. */
+export const RETIREMENT_LUMP_SUM_TAX_FREE = RETIREMENT_SEVERANCE_LUMP_SUM_TABLE[0].limit;

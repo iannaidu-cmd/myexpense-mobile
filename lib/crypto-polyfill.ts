@@ -90,7 +90,7 @@ const _dv = new DataView(_t.buffer);
 const _ok = _dv.getUint32(0, false) === 0xba7816bf && _dv.getUint32(4, false) === 0x8f01cfea;
 console.warn(
   '[crypto-polyfill] SHA-256 self-test:',
-  _ok ? 'PASS ✓' : `FAIL ✗ — got ${_dv.getUint32(0,false).toString(16)} ${_dv.getUint32(4,false).toString(16)}, expected ba7816bf 8f01cfea`,
+  _ok ? 'PASS ✓' : `FAIL ✗, got ${_dv.getUint32(0,false).toString(16)} ${_dv.getUint32(4,false).toString(16)}, expected ba7816bf 8f01cfea`,
 );
 
 // ─── Replace globalThis.crypto ────────────────────────────────────────────────

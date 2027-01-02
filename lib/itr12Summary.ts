@@ -15,7 +15,7 @@
 //     in the year it is bought; dearer items are spread over several years.
 // ─────────────────────────────────────────────────────────────────────────────
 
-import { CATEGORY_PARTIAL_CAPS, NON_DEDUCTIBLE_LABEL } from "@/constants/categories";
+import { CATEGORY_PARTIAL_CAPS, NON_DEDUCTIBLE_LABEL, PERSONAL_ASSETS_CATEGORY, RENTAL_CATEGORY, STOCK_CATEGORY } from "@/constants/categories";
 import { medicalTaxCreditForYear } from "@/lib/taxRules";
 import { claimableInputVat, countsTowardVatTurnover, incomeExVat, incomeVat } from "@/lib/vat";
 import { ITR12_CATEGORIES } from "@/types/database";
@@ -51,6 +51,14 @@ export const SARS_EXPENDITURE_FIELDS = [
 export type SarsExpenditureField = (typeof SARS_EXPENDITURE_FIELDS)[number];
 
 export const RETIREMENT_ANNUITY_CATEGORY = "Retirement Annuity";
+
+/**
+ * ITR12 business section, income part: "Turnover / Sales", "Cost of Sales",
+ * "Gross Profit" or "Gross Loss" (SARS Comprehensive Guide to the ITR12,
+ * IT-AE-36-G05, checked 31 Dec 2026). Stock and materials (F12) go here,
+ * not in an expenditure field.
+ */
+export const COST_OF_SALES_FIELD = "Cost of Sales";
 
 /** SARS "small item" limit for writing equipment off in one year. */
 export const SMALL_ITEM_LIMIT = 7000;
@@ -210,6 +218,15 @@ export function claimableAmount(e: ExpenseLike, vatRegistered: boolean): number 
 /** Whole rands, as eFiling wants them. */
 export const toRands = (n: number) => Math.round(n);
 
+/** The ITR12 field an expense goes in: Cost of Sales for stock, otherwise
+ *  its expenditure field (sarsFieldFor). Null when it isn't business. */
+export function itr12FieldFor(e: Pick<ExpenseLike, "category" | "wear_and_tear_vehicle_id" | "sars_field">): string | null {
+  if (!e.wear_and_tear_vehicle_id && canonicalCategory(e.category) === STOCK_CATEGORY) return COST_OF_SALES_FIELD;
+  // Rental costs go in the rental section (lib/rental.ts), under their own field.
+  if (e.category === RENTAL_CATEGORY) return `Rental: ${e.sars_field || "Other"}`;
+  return sarsFieldFor(e);
+}
+
 // ─── Expenditure ─────────────────────────────────────────────────────────────
 
 export interface FieldCategoryDetail {
@@ -238,6 +255,8 @@ export interface ExpenditureSummary {
   otherDescription: string | null;
   retirementAnnuity: { amount: number; count: number };
   notClaimable: { amount: number; count: number };
+  /** Stock and materials, for "Cost of Sales" (not in rows or total). */
+  costOfSales: { amount: number; count: number };
 }
 
 const OTHER_DESCRIPTIONS: Record<string, string> = {
@@ -254,10 +273,13 @@ export function buildExpenditure(
   homeOfficeSetupAmount = 0,
   /** Vehicle running costs claim this logbook share (lib/vehicleClaim.ts). */
   logbook?: VehicleLogbook,
+  /** Phase 2 (extra 4): allowances on things you own, 0 if none. */
+  capitalAllowances = 0,
 ): ExpenditureSummary {
   const byField = new Map<SarsExpenditureField, Map<string, FieldCategoryDetail>>();
   const retirementAnnuity = { amount: 0, count: 0 };
   const notClaimable = { amount: 0, count: 0 };
+  const costOfSales = { amount: 0, count: 0 };
 
   const add = (field: SarsExpenditureField, category: string, amount: number, count: number, fromSetup?: boolean) => {
     const cats = byField.get(field) ?? new Map<string, FieldCategoryDetail>();
@@ -285,12 +307,20 @@ export function buildExpenditure(
       retirementAnnuity.count += 1;
       continue;
     }
+    // Declared per property in the rental section (lib/rental.ts).
+    if (e.category === RENTAL_CATEGORY) continue;
+    if (cat === STOCK_CATEGORY && !e.wear_and_tear_vehicle_id) {
+      costOfSales.amount += amount;
+      costOfSales.count += 1;
+      continue;
+    }
     const field = sarsFieldFor(e);
     if (!field) continue;
     add(field, e.wear_and_tear_vehicle_id ? "Vehicle wear and tear" : cat, amount, 1);
   }
 
   if (homeOfficeSetupAmount > 0) add("Rental Paid", "Home Office", homeOfficeSetupAmount, 0, true);
+  if (capitalAllowances > 0) add("Capital Allowances", PERSONAL_ASSETS_CATEGORY, capitalAllowances, 0);
 
   const rows: FieldRow[] = SARS_EXPENDITURE_FIELDS.flatMap((field) => {
     const cats = byField.get(field);
@@ -313,6 +343,7 @@ export function buildExpenditure(
     otherDescription,
     retirementAnnuity,
     notClaimable,
+    costOfSales,
   };
 }
 
@@ -386,7 +417,7 @@ interface IncomeLike {
 // Declared in their own ITR12 sections, not as business turnover.
 // Dividends (local and foreign) have their own ITR12 sections too; bank
 // imports name them like "OMDIVIDEND 439723", so match the word anywhere.
-const OTHER_SECTION_SOURCES = /Rental Income|Interest Received|Investment Income|Dividend|Beneficiary of a Trust|Annuities|Royalties/i;
+const OTHER_SECTION_SOURCES = /Rental Income|Interest Received|Interest from overseas|Investment Income|Dividend|Beneficiary of a Trust|Annuities|Royalties/i;
 
 export function classifyIncome(i: Omit<IncomeLike, "amount"> & { amount?: number | string }): IncomeKind {
   if (i.recoupment_vehicle_id) return "recoupment";
@@ -421,6 +452,9 @@ export function buildIncome(entries: IncomeLike[]): IncomeSummary {
 
 export interface BusinessResult {
   turnoverRands: number;
+  /** Stock and materials, whole rands. 0 when none. */
+  costOfSalesRands: number;
+  /** Positive = Gross Profit, negative = Gross Loss. */
   grossProfitRands: number;
   expenditureRands: number;
   /** Positive = Accounting Profit, negative = Accounting Loss. */
@@ -430,16 +464,27 @@ export interface BusinessResult {
   taxableRands: number;
 }
 
+/** Stock on hand at the start and end of the tax year (F12, s22). */
+export interface StockOnHand {
+  opening: number;
+  closing: number;
+}
+
 /** The ITR12 business section worked down the page, in whole rands. */
-export function businessResult(income: IncomeSummary, expenditure: ExpenditureSummary): BusinessResult {
+export function businessResult(income: IncomeSummary, expenditure: ExpenditureSummary, stock?: StockOnHand): BusinessResult {
   const turnoverRands = toRands(income.turnover);
-  // No Cost of Sales in the app, so Gross Profit is the turnover.
-  const grossProfitRands = turnoverRands;
+  // Cost of Sales (F12): stock at the start of the year, plus stock and
+  // materials bought, less stock still on hand at the end. 0 for everyone else.
+  const costOfSalesRands = toRands(
+    (stock?.opening ?? 0) + (expenditure.costOfSales?.amount ?? 0) - (stock?.closing ?? 0),
+  );
+  const grossProfitRands = turnoverRands - costOfSalesRands;
   const accountingRands = grossProfitRands - expenditure.totalRands;
   // A vehicle sale recoupment isn't in turnover, so it is added back.
   const recoupmentRands = toRands(income.recoupment);
   return {
     turnoverRands,
+    costOfSalesRands,
     grossProfitRands,
     expenditureRands: expenditure.totalRands,
     accountingRands,

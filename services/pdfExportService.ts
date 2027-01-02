@@ -19,20 +19,32 @@ import {
   buildExpenditure,
   buildIncome,
   businessResult,
+  type StockOnHand,
   canonicalCategory,
+  classifyIncome,
   filingChecks,
+  RETIREMENT_ANNUITY_CATEGORY,
   maskCardNumbers,
-  sarsFieldFor,
+  itr12FieldFor,
   yearOfAssessment,
   type FilingCheck,
 } from "@/lib/itr12Summary";
 import { workTypeLabel } from "@/lib/workType";
+import { buildRental, isRentalCost, RENTAL_SECTION_TITLE, type RentalProperty } from "@/lib/rental";
+import { isEnabled } from "@/lib/featureFlags";
+import { getActiveCompanyId } from "@/lib/workspace";
+import { rentalService } from "@/services/rentalService";
+import { capitalGainService } from "@/services/capitalGainService";
+import { capitalGainsNote, disposalKindShort, type CapitalGainYear } from "@/lib/capitalGains";
+import { fieldLabel, investmentFields, investmentFigures, investmentNote, type InvestmentFigures } from "@/lib/investmentIncome";
+import { assetService, type PersonalAssetFigures } from "@/services/assetService";
+import { withoutLinked } from "@/lib/personalAssets";
 import { expenseService, type HomeOfficeSetupClaim } from "@/services/expenseService";
 import { loadVehicleLogbook } from "@/services/vehicleLogbookService";
 import type { VehicleLogbook } from "@/lib/vehicleClaim";
 import { incomeService } from "@/services/incomeService";
 import { profileService } from "@/services/profileService";
-import { taxLiabilityService } from "@/services/taxLiabilityService";
+import { phase2Business, taxLiabilityService } from "@/services/taxLiabilityService";
 import { colour } from "@/tokens";
 import type { Expense, TaxLiabilityEstimate } from "@/types/database";
 import * as Print from "expo-print";
@@ -86,7 +98,7 @@ function checkText(c: FilingCheck): string {
     case "duplicate":
       return `<strong>Possible duplicate:</strong> ${what} is logged ${c.count} times. Delete the extra ${c.count === 2 ? "entry" : "entries"} if it was one purchase.`;
     case "largeEquipment":
-      return `<strong>Equipment of R7&nbsp;000 or more:</strong> ${what}. SARS lets you claim items under R7&nbsp;000 in full in the year you buy them. Dearer items are claimed over several years, so this year's amount should be smaller.`;
+      return `<strong>Equipment of R7&nbsp;000 or more:</strong> ${what}. SARS lets you claim items under R7&nbsp;000 in full in the year you buy them. Dearer items are claimed over several years, so this year's amount should be smaller.${isEnabled("phase2_breaks") && !getActiveCompanyId() ? " Open the expense in MyExpense and add it to Things you own to claim it the right way." : ""}`;
     case "supermarketEntertainment":
       return `<strong>Supermarket under Entertainment:</strong> ${what}. Only claim it if it was for business entertaining, not personal groceries.`;
     case "bondInterest":
@@ -105,6 +117,7 @@ interface BuildOpts {
     full_name: string | null;
     tax_number: string | null;
     work_type: string | null;
+    earning_type?: string | null;
     vat_registered: boolean;
     vat_number: string | null;
     medical_aid_monthly?: number | null;
@@ -120,16 +133,63 @@ interface BuildOpts {
   taxLiabilityEstimate: TaxLiabilityEstimate | null;
   /** Vehicle running costs claim this logbook share (lib/vehicleClaim.ts). */
   logbook?: VehicleLogbook;
+  /** Phase 2 (F12): stock on hand at the start and end of the year. */
+  stock?: StockOnHand;
+  /** Registered for turnover tax this year (Phase 2, F3): business income
+   *  and expenses go on the TT03, so the pack keeps only what stays on the
+   *  ITR12 (other income, retirement annuity and medical). */
+  turnoverTax?: boolean;
+  /** Phase 2 (extra 2): the person's rental properties. Given only with
+   *  phase2_breaks on; adds the Local Rental Income section per property. */
+  rentalProperties?: RentalProperty[];
+  /** Phase 2 (extra 4): the person's own asset list. Given only with
+   *  phase2_breaks on and no company open. */
+  personalAssets?: PersonalAssetFigures | null;
+  /** SARS coverage: things the person sold this year (capital gains). Given
+   *  only with phase2_breaks on and no company open. */
+  capitalGains?: CapitalGainYear | null;
+  /** SARS coverage: dividends and income from overseas; null without phase2_breaks. */
+  investment?: InvestmentFigures | null;
+}
+
+/** How Cost of Sales was worked out, under the field in the pack. */
+function costOfSalesNote(bought: { amount: number; count: number }, stock?: StockOnHand): string {
+  const parts: string[] = [];
+  if (stock && stock.opening > 0) parts.push(`stock at the start of the year ${fmtZAR(stock.opening)}`);
+  if (bought.amount > 0) parts.push(`plus stock and materials you logged ${fmtZAR(bought.amount)} (${bought.count} ${bought.count === 1 ? "item" : "items"})`);
+  if (stock && stock.closing > 0) parts.push(`less stock still on hand at the end of the year ${fmtZAR(stock.closing)}`);
+  const how = parts.join(", ").replace(/^plus /, "");
+  const tail = stock && stock.closing > 0
+    ? ""
+    : " If you still had stock on the last day of the tax year, add it under Stock you still have in Tax refund or bill.";
+  return how.charAt(0).toUpperCase() + how.slice(1) + "." + tail;
 }
 
 export function buildITR12HTML(opts: BuildOpts): string {
-  const { profile, taxYear, expenses, homeOfficeSetup, includeVAT, includePersonal, summaryOnly, taxLiabilityEstimate } = opts;
+  const { profile, taxYear, includeVAT, includePersonal, summaryOnly } = opts;
   const vatRegistered = profile.vat_registered;
+  // On turnover tax the business section belongs on the TT03, not here.
+  const turnoverTax = !!opts.turnoverTax;
+  // Extra 4: expenses claimed through an asset come in as its allowance.
+  const assets = turnoverTax ? null : opts.personalAssets ?? null;
+  const allExpenses = assets ? withoutLinked(opts.expenses, assets.linkedIds) : opts.expenses;
+  const expenses = turnoverTax
+    ? allExpenses.filter((e) => canonicalCategory(e.category) === RETIREMENT_ANNUITY_CATEGORY || isMedicalCategory(e.category) || isRentalCost(e))
+    : allExpenses;
+  const homeOfficeSetup = turnoverTax ? null : opts.homeOfficeSetup;
+  const logbook = turnoverTax ? undefined : opts.logbook;
+  // The saved estimate is normal income tax on the business too, so it is
+  // left out on turnover tax.
+  const taxLiabilityEstimate = turnoverTax ? null : opts.taxLiabilityEstimate;
 
-  const expenditure = buildExpenditure(expenses, vatRegistered, homeOfficeSetup?.amount ?? 0, opts.logbook);
-  const income = buildIncome(opts.income);
-  const result = businessResult(income, expenditure);
-  const checks = filingChecks(expenses, opts.logbook);
+  const expenditure = buildExpenditure(expenses, vatRegistered, homeOfficeSetup?.amount ?? 0, logbook, assets?.allowances ?? 0);
+  const income = buildIncome(turnoverTax ? opts.income.filter((i) => classifyIncome(i) !== "turnover") : opts.income);
+  if (assets) income.recoupment += assets.recoupments;
+  const result = businessResult(income, expenditure, turnoverTax ? undefined : opts.stock);
+  const stock = turnoverTax ? undefined : opts.stock;
+  const checks = filingChecks(expenses, logbook);
+  // Phase 2 (extra 2): rent and its costs, per property. Only with the flag.
+  const rental = opts.rentalProperties ? buildRental(opts.rentalProperties, opts.income, expenses) : [];
   const yoa = yearOfAssessment(taxYear);
   const period = assessmentPeriod(taxYear);
 
@@ -145,8 +205,11 @@ export function buildITR12HTML(opts: BuildOpts): string {
     elsewhere.push(`Employment income of ${fmtZAR(income.employment)} goes on your IRP5/IT3(a) certificates, which SARS fills in for you.`);
   }
   if (income.otherSection > 0) {
-    const parts = Object.entries(income.otherSectionBySource).map(([src, amt]) => `${esc(src)} ${fmtZAR(amt)}`);
-    elsewhere.push(`Other income (${parts.join(", ")}) is declared in its own section of the ITR12, not here.`);
+    const parts = Object.entries(income.otherSectionBySource)
+      .filter(([src]) => !(rental.length && /Rental Income/i.test(src)))
+      .map(([src, amt]) => `${esc(src)} ${fmtZAR(amt)}`);
+    if (parts.length) elsewhere.push(`Other income (${parts.join(", ")}) is declared in its own section of the ITR12, not here.`);
+    if (rental.length) elsewhere.push(`Rent is declared in the ${RENTAL_SECTION_TITLE} section, set out below.`);
   }
   const incomeHTML = `
     <div class="section-title">Income</div>
@@ -154,9 +217,13 @@ export function buildITR12HTML(opts: BuildOpts): string {
       <thead><tr><th>ITR12 field</th><th class="num">Enter in eFiling</th></tr></thead>
       <tbody>
         ${row("Turnover / Sales", result.turnoverRands > 0 ? fmtRands(result.turnoverRands) : blank, vatRegistered ? "Business income you logged in MyExpense, without the VAT you charged" : "Business income you logged in MyExpense")}
-        ${row("Cost of Sales", blank, "Only if you buy stock to resell")}
-        ${row("Gross Profit", result.grossProfitRands > 0 ? fmtRands(result.grossProfitRands) : blank)}
-        <tr class="total-row"><td>Total</td><td class="num">${fmtRands(result.grossProfitRands)}</td></tr>
+        ${result.costOfSalesRands !== 0
+          ? row("Cost of Sales", (result.costOfSalesRands < 0 ? "-" : "") + fmtRands(Math.abs(result.costOfSalesRands)), costOfSalesNote(expenditure.costOfSales, stock))
+          : row("Cost of Sales", blank, "Only if you buy stock to resell")}
+        ${result.grossProfitRands < 0
+          ? row("Gross Loss", fmtRands(Math.abs(result.grossProfitRands)))
+          : row("Gross Profit", result.grossProfitRands > 0 ? fmtRands(result.grossProfitRands) : blank)}
+        <tr class="total-row"><td>Total</td><td class="num">${fmtRands(Math.abs(result.grossProfitRands))}</td></tr>
       </tbody>
     </table>
     ${elsewhere.length ? `<div class="aside">${elsewhere.join(" ")}</div>` : ""}`;
@@ -166,7 +233,11 @@ export function buildITR12HTML(opts: BuildOpts): string {
     .map((r) => {
       const detail = r.categories
         .map((c) => {
-          const n = c.fromSetup ? "from your home office setup" : `${c.count} ${c.count === 1 ? "item" : "items"}`;
+          const n = c.fromSetup
+            ? "from your home office setup"
+            : c.category === "Things you own"
+              ? "this year's part of their cost, from your asset list"
+              : `${c.count} ${c.count === 1 ? "item" : "items"}`;
           return `${esc(c.category)} (${n}) ${fmtZAR(c.amount)}`;
         })
         .join("<br>");
@@ -214,6 +285,65 @@ export function buildITR12HTML(opts: BuildOpts): string {
       </tbody>
     </table>`;
 
+  // ── Local Rental Income (its own ITR12 section, one block per property) ──
+  const rentalHTML = rental
+    .map((s) => {
+      const costRows = s.rows
+        .map((r) => {
+          const other = r.field === "Other" && s.otherDescription
+            ? `<div class="desc-other">Description relating to other: <strong>${esc(s.otherDescription)}</strong></div>`
+            : "";
+          return `<tr><td>${esc(r.field)}${other}</td><td class="num">${fmtRands(r.rands)}</td></tr>`;
+        })
+        .join("");
+      return `
+    <div class="section-title">${RENTAL_SECTION_TITLE}: ${esc(s.name)}</div>
+    <table>
+      <thead><tr><th>ITR12 field</th><th class="num">Enter in eFiling</th></tr></thead>
+      <tbody>
+        ${row("Rental Income", s.incomeRands > 0 ? fmtRands(s.incomeRands) : blank, s.propertyId ? "" : "Rent you added on Add income without a property. Split it per property on eFiling if you let more than one.")}
+        ${costRows}
+        <tr class="total-row"><td>Total expenditure</td><td class="num">${fmtRands(s.totalRands)}</td></tr>
+        <tr class="total-row"><td>${s.resultRands < 0 ? "Taxable Loss (4211)" : "Taxable Profit (4210)"}</td><td class="num">${fmtRands(Math.abs(s.resultRands))}</td></tr>
+      </tbody>
+    </table>`;
+    })
+    .join("") + (rental.length
+    ? `<div class="aside">Add one rental section on eFiling for each property. Leave any expenditure field not listed here blank. If SARS ring-fenced your rental losses in an earlier year, say so in the ring-fencing question.</div>`
+    : "");
+
+  // ── Capital gains (its own ITR12 section) ──
+  const cg = opts.capitalGains && opts.capitalGains.rows.length ? opts.capitalGains : null;
+  const cgtHTML = cg
+    ? `
+    <div class="section-title">Capital gains: things you sold</div>
+    <table>
+      <thead><tr><th>Sold</th><th class="num">Proceeds</th><th class="num">Base cost</th><th class="num">Profit or loss</th></tr></thead>
+      <tbody>
+        ${cg.rows
+          .map((r) => `<tr><td>${esc(r.disposal.description)} (${disposalKindShort(r.disposal.kind)}, ${esc(r.disposal.sold_on)})</td><td class="num">${fmtRands(r.disposal.proceeds)}</td><td class="num">${fmtRands(r.disposal.base_cost + r.disposal.selling_costs)}</td><td class="num">${r.gain < 0 ? "-" : ""}${fmtRands(Math.abs(r.gain))}</td></tr>`)
+          .join("")}
+        <tr class="total-row"><td>Taxed part added to taxable income</td><td></td><td></td><td class="num">${fmtRands(cg.taxableCapitalGain)}</td></tr>
+      </tbody>
+    </table>
+    <div class="aside">${esc(capitalGainsNote(cg, (n) => "R " + Math.round(n).toLocaleString("en-ZA")))}</div>`
+    : "";
+
+  // ── Dividends and income from overseas (their own ITR12 sections) ──
+  const inv = opts.investment;
+  const invNote = inv ? investmentNote(inv, (n) => "R " + Math.round(n).toLocaleString("en-ZA")) : null;
+  const invHTML = inv && invNote
+    ? `
+    <div class="section-title">Dividends and income from overseas</div>
+    <table>
+      <thead><tr><th>ITR12 field</th><th class="num">Enter in eFiling</th></tr></thead>
+      <tbody>
+        ${investmentFields(inv, Number(yoa)).map((x) => row(esc(fieldLabel(x)), fmtRands(x.amount), esc(`Section: ${x.section}`))).join("")}
+      </tbody>
+    </table>
+    <div class="aside">${esc(invNote)}</div>`
+    : "";
+
   // ── Retirement annuity (its own ITR12 section) ──
   const raHTML =
     expenditure.retirementAnnuity.amount > 0
@@ -260,6 +390,7 @@ export function buildITR12HTML(opts: BuildOpts): string {
         const label = liability > 0 ? "Estimated amount owing to SARS" : liability < 0 ? "Estimated refund" : "Nothing owing and no refund";
         const extras: string[] = [];
         if (Number(taxLiabilityEstimate.other_taxable_income) > 0) extras.push(`adds other income of ${fmtZAR(taxLiabilityEstimate.other_taxable_income)}`);
+        if (Number(taxLiabilityEstimate.assessed_loss_brought_forward ?? 0) > 0) extras.push(`takes off the loss from last year of ${fmtZAR(Number(taxLiabilityEstimate.assessed_loss_brought_forward))} on your SARS assessment (you don't type this in: SARS takes it off from its own records)`);
         if (Number(taxLiabilityEstimate.retirement_annuity_contributions) > 0) extras.push(`takes off retirement annuity contributions of up to ${fmtZAR(taxLiabilityEstimate.retirement_annuity_contributions)}`);
         const how = extras.length ? `It ${extras.join(" and ")}, so it won't match the Taxable Profit above. ` : "";
         return `
@@ -321,14 +452,14 @@ export function buildITR12HTML(opts: BuildOpts): string {
             <td>Home Office</td>
             <td>Rental Paid</td>
             <td class="num">${fmtZAR(homeOfficeSetup.amount)}</td>
-            ${includeVAT ? `<td class="num">—</td>` : ""}
+            ${includeVAT ? `<td class="num">–</td>` : ""}
             <td class="c">✓</td>
           </tr>`
           : "";
 
         const trs = rows
           .map((e) => {
-            const field = e.is_deductible ? sarsFieldFor(e) : null;
+            const field = e.is_deductible ? itr12FieldFor(e) : null;
             const cat = canonicalCategory(e.category);
             const medical = isMedicalCategory(cat);
             const medCode = medical ? validSarsField(MEDICAL_CATEGORY, e.sars_field) ?? MEDICAL_TYPES[0].field : null;
@@ -337,9 +468,9 @@ export function buildITR12HTML(opts: BuildOpts): string {
             <td>${fmtDate(e.expense_date)}</td>
             <td>${esc(maskCardNumbers(e.vendor))}</td>
             <td>${esc(cat)}</td>
-            <td>${medCode ? `Medical (${medCode})` : field ? esc(field) : e.is_deductible && cat === "Retirement Annuity" ? "Retirement annuity (4006)" : "—"}</td>
+            <td>${medCode ? `Medical (${medCode})` : field ? esc(field) : e.is_deductible && cat === "Retirement Annuity" ? "Retirement annuity (4006)" : "–"}</td>
             <td class="num">${fmtZAR(e.amount)}</td>
-            ${includeVAT ? `<td class="num">${e.vat_amount ? fmtZAR(e.vat_amount) : "—"}</td>` : ""}
+            ${includeVAT ? `<td class="num">${e.vat_amount ? fmtZAR(e.vat_amount) : "–"}</td>` : ""}
             <td class="c">${e.is_deductible || medical ? "✓" : "✗"}</td>
           </tr>`;
           })
@@ -426,21 +557,25 @@ export function buildITR12HTML(opts: BuildOpts): string {
   </div>
 
   <div class="taxpayer-bar">
-    <div><div class="taxpayer-label">Taxpayer</div><div class="taxpayer-value">${esc(profile.full_name || "—")}</div></div>
+    <div><div class="taxpayer-label">Taxpayer</div><div class="taxpayer-value">${esc(profile.full_name || "–")}</div></div>
     <div><div class="taxpayer-label">Taxpayer Ref</div><div class="taxpayer-value">${esc(profile.tax_number || "Not added yet")}</div></div>
     <div><div class="taxpayer-label">Return</div><div class="taxpayer-value">ITR12</div></div>
-    <div><div class="taxpayer-label">Work type</div><div class="taxpayer-value">${esc(workTypeLabel(profile.work_type))}</div></div>
+    <div><div class="taxpayer-label">Work type</div><div class="taxpayer-value">${esc(workTypeLabel(profile.work_type, profile.earning_type))}</div></div>
     <div><div class="taxpayer-label">VAT</div><div class="taxpayer-value">${vatStatus}</div></div>
   </div>
 
   <div class="content">
     <div class="intro">On eFiling, open the <strong>Local Business, Trade and Professional Income</strong> section of your ITR12 and copy each amount below into the box with the same name. eFiling only takes whole rands, so the amounts to enter have no cents.</div>
 
+    ${turnoverTax ? `<div class="aside">You are registered for turnover tax for this tax year. Your business income and expenses go on the TT03 turnover tax return, not on the ITR12, so they are left out here. Download the TT03 worksheet from your tax summary in MyExpense.</div>` : ""}
     ${overviewHTML}
     ${incomeHTML}
     ${expenditureHTML}
     ${vatHTML}
     ${profitHTML}
+    ${rentalHTML}
+    ${cgtHTML}
+    ${invHTML}
     ${raHTML}
     ${medicalHTML}
     ${estimateHTML}
@@ -468,27 +603,40 @@ export interface PDFExportOptions {
   includeVAT?: boolean;
   includePersonal?: boolean;
   summaryOnly?: boolean;
+  /** Registered for turnover tax for this tax year (Phase 2, F3). */
+  turnoverTax?: boolean;
 }
 
 export async function generateITR12PDF(opts: PDFExportOptions): Promise<void> {
-  const { userId, taxYear, includeVAT = false, includePersonal = false, summaryOnly = false } = opts;
+  const { userId, taxYear, includeVAT = false, includePersonal = false, summaryOnly = false, turnoverTax = false } = opts;
 
   // The tax liability estimate is optional (most users won't have filled in
   // the calculator) — a fetch failure there shouldn't block the export.
-  const [profile, expenses, income, taxLiabilityEstimate, setupClaim, logbook] = await Promise.all([
+  const [profile, expenses, income, taxLiabilityEstimate, setupClaim, logbook, p2] = await Promise.all([
     profileService.getProfile(userId),
     expenseService.getExpenses(userId, taxYear),
     incomeService.getIncome(userId, taxYear),
     taxLiabilityService.getEstimate(userId, taxYear).catch(() => null),
     expenseService.getHomeOfficeSetupClaim(userId, taxYear),
     loadVehicleLogbook(userId, taxYear),
+    // Phase 2 (F12): stock on hand; zero without the flag.
+    phase2Business(userId, taxYear, undefined).catch(() => null),
   ]);
+  // Phase 2 (extra 2): rental properties, people only, with the flag.
+  const rentalProperties = isEnabled("phase2_breaks") && !getActiveCompanyId()
+    ? await rentalService.list(userId).catch(() => [])
+    : undefined;
+  // Phase 2 (extra 4): things you own; null without the flag or with a company open.
+  const personalAssets = await assetService.personalFigures(userId, taxYear).catch(() => null);
+  // SARS coverage: things sold this year; null without the flag or with a company open.
+  const capitalGains = await capitalGainService.yearFigures(userId, taxYear).catch(() => null);
 
   const html = buildITR12HTML({
     profile: {
       full_name: profile?.full_name ?? null,
       tax_number: profile?.tax_number ?? null,
       work_type: profile?.work_type ?? null,
+      earning_type: profile?.earning_type ?? null,
       vat_registered: profile?.vat_registered ?? false,
       vat_number: profile?.vat_number ?? null,
       medical_aid_monthly: profile?.medical_aid_monthly ?? null,
@@ -503,6 +651,12 @@ export async function generateITR12PDF(opts: PDFExportOptions): Promise<void> {
     summaryOnly,
     taxLiabilityEstimate,
     logbook,
+    turnoverTax,
+    stock: p2 ? { opening: p2.opening, closing: p2.closing } : undefined,
+    rentalProperties,
+    personalAssets,
+    capitalGains,
+    investment: isEnabled("phase2_breaks") && !getActiveCompanyId() ? investmentFigures(income) : null,
   });
 
   const { uri } = await Print.printToFileAsync({ html, base64: false });

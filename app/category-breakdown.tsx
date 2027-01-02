@@ -58,6 +58,13 @@ const CATEGORY_META: Record<
   "Vehicle Expenses":           { icon: "car.fill",             color: C.navyDark,     itr12Code: "Page 24" },
   "Retirement Annuity":         { icon: "chart.bar.fill",       color: C.primary300,   itr12Code: "S11F" },
   "Personal / Other":           { icon: "person.fill",          color: C.textDisabled, itr12Code: "N/A" },
+  // Phase 2 (F12)
+  "Staff costs":                { icon: "person.badge.fill",    color: C.midNavy2,     itr12Code: "S11(a)" },
+  "Stock and materials":        { icon: "briefcase.fill",       color: C.accentDeep,   itr12Code: "S11(a)/S22" },
+  "Bad debts":                  { icon: "exclamationmark.circle", color: C.dangerMid,  itr12Code: "S11(i)" },
+  "Rental property":            { icon: "house.fill",           color: C.accentDeep,   itr12Code: "Rental" },
+  // Phase 2 (extra 4): allowances on the person's own asset list.
+  "Things you own":             { icon: "briefcase.fill",       color: C.midNavy2,     itr12Code: "S11(e)" },
 };
 
 const DEFAULT_META = { icon: "briefcase.fill", color: C.primary, itr12Code: "S11(a)" };
@@ -77,6 +84,11 @@ export default function CategoryBreakdownScreen() {
   const setExpenseFilters = useExpenseFilterStore((st) => st.setFilters);
   // Opens Expense history showing just this category for this tax year.
   const openCategoryExpenses = (name: string) => {
+    // Allowances on things you own are not expenses: open the list instead.
+    if (name === "Things you own") {
+      router.push("/assets" as any);
+      return;
+    }
     setExpenseFilters({
       category: canonicalCategory(name),
       deductible: "all",
@@ -394,7 +406,7 @@ export default function CategoryBreakdownScreen() {
                   onPress={() => openCategoryExpenses(selectedCat.name)}
                   style={{ flexDirection: "row", alignItems: "center", marginTop: space.md, gap: 4 }}
                 >
-                  <Text style={{ ...typography.labelS, color: C.onPrimary }}>See these expenses</Text>
+                  <Text style={{ ...typography.labelS, color: C.onPrimary }}>{selectedCat.name === "Things you own" ? "See the list" : "See these expenses"}</Text>
                   <IconSymbol name="chevron.right" size={12} color={C.onPrimary} />
                 </TouchableOpacity>
               </View>
@@ -446,7 +458,7 @@ export default function CategoryBreakdownScreen() {
                           onChangeText={setTotalKmStr}
                           onBlur={() => AsyncStorage.setItem(totalKmKey, totalKmStr)}
                           keyboardType="numeric"
-                          placeholder="e.g. 15000"
+                          placeholder="Total km for the year"
                           placeholderTextColor={C.textHint}
                           style={{ borderWidth: 1, borderColor: C.border, borderRadius: radius.sm, paddingHorizontal: space.sm, paddingVertical: 6, fontSize: 14, color: C.textPrimary }}
                         />
@@ -468,7 +480,7 @@ export default function CategoryBreakdownScreen() {
                         Work use: {(ratio * 100).toFixed(1)}% · you can claim {fmt(selectedCat.amount)} so far this year
                       </Text>
                       <Text style={{ ...typography.micro, color: C.textSecondary, marginTop: 4 }}>
-                        This % will be suggested automatically next time you log a Vehicle Expense — it only applies to expenses logged from now on, not ones already saved.
+                        This % will be suggested automatically next time you log a Vehicle Expense. It only applies to expenses logged from now on, not ones already saved.
                       </Text>
                     </View>
                   );
@@ -483,7 +495,7 @@ export default function CategoryBreakdownScreen() {
                   Home office deduction
                 </Text>
                 <Text style={{ ...typography.micro, color: C.textSecondary, marginBottom: space.sm }}>
-                  SARS S11(a): (office m² ÷ total property m²) × home costs
+                  How it's worked out: (office m² ÷ whole home m²) × home costs
                 </Text>
                 {homeOfficeSetting && homeOfficeSetting.totalM2 > 0 ? (
                   <View style={{ backgroundColor: C.successBg, borderRadius: radius.sm, padding: space.sm }}>

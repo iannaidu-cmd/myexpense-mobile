@@ -11,7 +11,10 @@ import {
   raDeductionCap,
   retirementSeveranceLumpSumTax,
   taxDataForYear,
+  DONATIONS_DEDUCTION_SHARE,
+  interestExemption,
 } from "@/lib/taxRules";
+import { foreignTaxCredit } from "@/lib/investmentIncome";
 
 export interface TaxLiabilityInput {
   taxYear: string;
@@ -36,13 +39,50 @@ export interface TaxLiabilityInput {
   /** The person, their spouse or a child has a disability (s6B 7.5% limit doesn't apply). */
   hasDisability?: boolean;
   /**
-   * Section 18A donations for the tax year. Accepted but NOT used in v1 —
-   * the deduction is always 0 (see donationsDeductible below). When S18A is
-   * built (v2), this becomes: min(donationsYtd, 0.10 * taxableIncomeBeforeDonations).
-   * Kept as an input now so v2 only needs to flip the calculation on, not
-   * add a new field/migration.
+   * Section 18A donations for the tax year. Deductible up to 10% of taxable
+   * income before donations (lib/taxRules.ts DONATIONS_DEDUCTION_SHARE).
    */
   donationsYtd: number;
+  /**
+   * Phase 2 (F12): the assessed loss carried forward on last year's SARS
+   * assessment (ITA34). Set off against this year's income before the
+   * retirement and donations limits are worked out, as SARS sets off a
+   * balance of assessed loss (s20) in working out taxable income. Omitted
+   * or 0 for everyone without one, which changes nothing.
+   */
+  assessedLossBroughtForward?: number;
+  /**
+   * SARS ring-fenced the loss (s20A, on the ITA34): it can only come off
+   * profit from the same business (tradeProfit), not salary or other income.
+   */
+  assessedLossRingFenced?: boolean;
+  /** Profit from the business alone (no salary), for a ring-fenced loss.
+   *  Omitted = businessTaxableIncome. */
+  tradeProfit?: number;
+  /**
+   * Phase 2: salary and other pay (remuneration). The retirement limit is
+   * 27.5% of the higher of remuneration and taxable income (s11F), and a
+   * loss from last year doesn't lower remuneration. Omitted = 0, which
+   * leaves the limit on taxable income as before.
+   */
+  remuneration?: number;
+  /**
+   * Phase 2: interest earned in South Africa that is inside business or
+   * other income. Up to the yearly amount is tax-free (s10(1)(i)) and comes
+   * off first. Omitted = 0, which changes nothing.
+   */
+  localInterest?: number;
+  /** 40% of the net capital gain (lib/capitalGains.ts). Counts towards
+   *  taxable income and the donations limit, not the retirement cap. */
+  taxableCapitalGain?: number;
+  /** Dividends inside business or other income that are tax-free: South
+   *  African dividends and 25/45 of overseas ones (lib/investmentIncome.ts).
+   *  Come off income like tax-free interest. Omitted = 0. */
+  exemptDividends?: number;
+  /** Overseas income SA taxes, for the limit on the overseas tax credit. */
+  foreignTaxableIncome?: number;
+  /** Tax paid overseas that can count (s6quat). Omitted = 0. */
+  foreignTaxPaid?: number;
   /** PAYE withheld or provisional tax paid to date for this tax year — include
    * any tax already withheld on the lump sum below (e.g. via a SARS tax
    * directive), since taxAlreadyPaid is one combined "total tax paid" figure. */
@@ -92,7 +132,18 @@ export interface TaxLiabilityResult {
   taxYear: string;
   retirementAnnuityDeductible: number;
   retirementAnnuityCap: number;
-  /** Always 0 in v1 — Section 18A donations deduction ships in v2. */
+  /** Tax-free part of South African interest (0 when none). */
+  interestExempt: number;
+  /** Tax-free dividends taken off income (0 when none). */
+  dividendsExempt: number;
+  /** Tax paid overseas taken off the tax (0 when none). */
+  foreignTaxCredit: number;
+  taxableCapitalGain: number;
+  /** Part of last year's loss used this year (0 when none). */
+  assessedLossUsed: number;
+  /** Part of last year's loss still to use after this year. */
+  assessedLossLeft: number;
+  /** Section 18A donations allowed this year (capped at 10%). */
   donationsDeductible: number;
   taxableIncome: number;
   grossTax: number;
@@ -208,19 +259,51 @@ export function calculateTaxLiability(input: TaxLiabilityInput): TaxLiabilityRes
   // S11F cap: 27.5% of the greater of remuneration or taxable income. v1 has
   // no separate "remuneration" input — freelancers' combined business + other
   // income stands in for it, which collapses to the same figure here.
-  const incomeForRaCap = input.businessTaxableIncome + input.otherTaxableIncome;
+  // Last year's loss (F12) comes off income first. 0 for everyone else.
+  const lossBroughtForward = Math.max(0, input.assessedLossBroughtForward ?? 0);
+  // Tax-free interest isn't taxable income, so it comes off first. 0 for
+  // everyone without interest.
+  const interestExempt = interestExemption(input.localInterest ?? 0, ageAtTaxYearEnd(input.dateOfBirth, input.taxYear));
+  const dividendsExempt = Math.min(
+    Math.max(0, input.exemptDividends ?? 0),
+    Math.max(0, input.businessTaxableIncome + input.otherTaxableIncome - interestExempt),
+  );
+  const incomeBeforeLoss = input.businessTaxableIncome + input.otherTaxableIncome - interestExempt - dividendsExempt;
+  // A ring-fenced loss only comes off the business's own profit (s20A).
+  // A taxable capital gain is taxable income too, so a loss can come off it.
+  const taxableCapitalGain = Math.max(0, input.taxableCapitalGain ?? 0);
+  const lossCanCome = input.assessedLossRingFenced
+    ? Math.min(Math.max(0, input.tradeProfit ?? input.businessTaxableIncome), Math.max(0, incomeBeforeLoss))
+    : Math.max(0, incomeBeforeLoss + taxableCapitalGain);
+  const assessedLossUsed = Math.min(lossBroughtForward, lossCanCome);
+  const assessedLossLeft = lossBroughtForward - assessedLossUsed;
+  // s11F: the higher of remuneration and taxable income before the
+  // retirement deduction (after last year's loss), leaving out the taxable
+  // capital gain.
+  const incomeWithoutGain = incomeBeforeLoss - assessedLossUsed;
+  const income = incomeWithoutGain + taxableCapitalGain;
+  const incomeForRaCap = Math.max(Math.max(0, input.remuneration ?? 0), incomeWithoutGain);
   const retirementAnnuityCap = raDeductionCap(incomeForRaCap, input.taxYear);
   const retirementAnnuityDeductible = Math.min(
     Math.max(input.retirementAnnuityContributions, 0),
     retirementAnnuityCap,
   );
 
-  // Section 18A — v2. Always 0 in v1 regardless of donationsYtd.
-  const donationsDeductible = 0;
+  // Section 18A: up to 10% of taxable income before donations (after
+  // retirement contributions). Only Phase 2 screens save donations, so for
+  // everyone else donationsYtd is 0 and this stays 0.
+  const beforeDonations = Math.max(
+    0,
+    income - retirementAnnuityDeductible,
+  );
+  const donationsDeductible = Math.min(
+    Math.max(input.donationsYtd ?? 0, 0),
+    Math.round(beforeDonations * DONATIONS_DEDUCTION_SHARE * 100) / 100,
+  );
 
   const taxableIncome = Math.max(
     0,
-    input.businessTaxableIncome + input.otherTaxableIncome - retirementAnnuityDeductible - donationsDeductible,
+    income - retirementAnnuityDeductible - donationsDeductible,
   );
 
   const grossTax = computeGrossTax(taxableIncome, yearData.brackets);
@@ -246,7 +329,14 @@ export function calculateTaxLiability(input: TaxLiabilityInput): TaxLiabilityRes
     olderOrDisabled: (age !== null && age >= 65) || !!input.hasDisability,
   });
   const medicalCreditApplied = medicalSchemeFeesCredit + additionalMedicalCredit;
-  const taxAfterCredits = Math.max(0, taxAfterRebates - medicalCreditApplied);
+  // Tax paid overseas (s6quat), capped at the SA tax on that income.
+  const foreignCredit = foreignTaxCredit({
+    countable: input.foreignTaxPaid ?? 0,
+    foreignTaxable: Math.max(0, input.foreignTaxableIncome ?? 0),
+    taxableIncome,
+    normalTax: taxAfterRebates,
+  });
+  const taxAfterCredits = Math.max(0, taxAfterRebates - medicalCreditApplied - foreignCredit);
 
   const { totalGross: lumpSumGrossTotal, totalTax: lumpSumTax, entries: lumpSumEntries } =
     computeLumpSumBreakdown(input);
@@ -256,6 +346,12 @@ export function calculateTaxLiability(input: TaxLiabilityInput): TaxLiabilityRes
   return {
     taxYear: input.taxYear,
     retirementAnnuityDeductible,
+    interestExempt,
+    dividendsExempt,
+    foreignTaxCredit: foreignCredit,
+    taxableCapitalGain,
+    assessedLossUsed,
+    assessedLossLeft,
     retirementAnnuityCap,
     donationsDeductible,
     taxableIncome,

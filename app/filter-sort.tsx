@@ -1,6 +1,7 @@
 import { MXHeader } from "@/components/MXHeader";
 import { MXTabBar } from "@/components/MXTabBar";
-import { CATEGORIES as EXPENSE_CATEGORIES } from "@/constants/categories";
+import { categoriesForWorkspace } from "@/constants/categories";
+import { isEnabled } from "@/lib/featureFlags";
 import { DateRow } from "@/components/DateRow";
 import { DATE_OPTIONS, type DateKey, type DeductibleKey, type SortKey } from "@/lib/expenseFilters";
 import { DEFAULT_EXPENSE_FILTERS, useExpenseFilterStore } from "@/stores/expenseFilterStore";
@@ -42,7 +43,8 @@ const SORT_OPTIONS: { key: SortKey; label: string; sub: string }[] = [
 
 // Canonical names only: the old hard-coded list had labels no expense uses.
 const ALL_CATEGORIES = "All categories";
-const CATEGORIES = [ALL_CATEGORIES, ...EXPENSE_CATEGORIES.map((c) => c.label)];
+// Phase 2 (F12): with phase2_breaks the three new business costs can be filtered too.
+const CATEGORIES = [ALL_CATEGORIES, ...categoriesForWorkspace(false, isEnabled("phase2_breaks")).map((c) => c.label)];
 const DEDUCTIBILITY: { key: DeductibleKey; label: string }[] = [
   { key: "all", label: "All" },
   { key: "deductible", label: "Deductible" },

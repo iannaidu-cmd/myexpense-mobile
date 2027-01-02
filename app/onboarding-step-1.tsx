@@ -12,6 +12,8 @@
 // ─────────────────────────────────────────────────────────────────────────────
 
 import { OnboardingHeroScene } from '@/components/illustrations/OnboardingHeroScene';
+import { Phase2Onboarding } from '@/components/Phase2Onboarding';
+import { isEnabled } from '@/lib/featureFlags';
 import { IconSymbol } from '@/components/ui/icon-symbol';
 import { logOnboardingDone, logOnboardingPage } from '@/lib/analytics';
 import { PENDING_WORK_TYPE_KEY } from '@/lib/workType';
@@ -47,7 +49,12 @@ const CHOICES = [
 
 type ChoiceId = (typeof CHOICES)[number]['id'];
 
+// Phase 2 builds show the intro and the three-way welcome (A0) instead.
 export default function OnboardingScreen() {
+  return isEnabled('phase2_roles') ? <Phase2Onboarding /> : <LiveOnboarding />;
+}
+
+function LiveOnboarding() {
   const router = useRouter();
   const scrollRef = useRef<ScrollViewInstance>(null);
   const [page, setPage] = useState(0);

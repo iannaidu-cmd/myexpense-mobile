@@ -1,18 +1,28 @@
 import { showNotice } from "@/components/NoticeHost";
+import { ClaimFromCompany } from "@/components/ClaimSheet";
 import { ConfirmModal } from "@/components/ConfirmModal";
 import { InfoBanner } from "@/components/InfoBanner";
 import { MXHeader } from "@/components/MXHeader";
 import { MXTabBar } from "@/components/MXTabBar";
 import { IconSymbol } from "@/components/ui/icon-symbol";
-import { taxYearForDate } from "@/lib/taxRules";
+import { BAD_DEBTS_CATEGORY, RENTAL_CATEGORY, STAFF_COSTS_CATEGORY, STOCK_CATEGORY } from "@/constants/categories";
+import { incomeName } from "@/lib/badDebts";
+import { isEnabled } from "@/lib/featureFlags";
+import { RETIREMENT_ANNUITY_CATEGORY, canonicalCategory } from "@/lib/itr12Summary";
+import { estimateTaxSaving, taxYearForDate } from "@/lib/taxRules";
+import { onTurnoverTaxFor } from "@/lib/tt03";
+import { profileService } from "@/services/profileService";
 import { expenseService } from "@/services/expenseService";
 import { incomeService } from "@/services/incomeService";
 import { cancelReceiptReminders } from "@/services/notificationService";
+import { taxLiabilityService } from "@/services/taxLiabilityService";
 import { useAuthStore } from "@/stores/authStore";
 import { colour, radius, space, typography } from "@/tokens";
 import { ACTIVE_TAX_YEAR } from "@/types/database";
-import { useLocalSearchParams, useRouter } from "expo-router";
-import React, { useEffect, useState } from "react";
+import { useFocusEffect, useLocalSearchParams, useRouter } from "expo-router";
+import React, { useCallback, useEffect, useState } from "react";
+import { assetService, type Asset } from "@/services/assetService";
+import { useActiveCompany, useSideRole } from "@/stores/companyStore";
 import {
   ActivityIndicator,
   Dimensions,
@@ -251,6 +261,8 @@ function ReceiptViewer({
 }
 
 // ─── Main screen ──────────────────────────────────────────────────────────────
+const F12_CATEGORIES = new Set([STAFF_COSTS_CATEGORY, STOCK_CATEGORY, BAD_DEBTS_CATEGORY]);
+
 export default function ExpenseDetailScreen() {
   const router = useRouter();
   const { user } = useAuthStore();
@@ -263,6 +275,30 @@ export default function ExpenseDetailScreen() {
   const [viewerVisible, setViewerVisible] = useState(false);
   const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
   const [showConvertConfirm, setShowConvertConfirm] = useState(false);
+  // F3: registered for turnover tax in this expense's tax year. Business
+  // expenses don't lower turnover tax; retirement annuity still lowers
+  // income tax on other income.
+  const [registeredOn, setRegisteredOn] = useState<string | null>(null);
+  // Extra 4: equipment can be claimed over the years on Things you own.
+  const activeCompany = useActiveCompany();
+  const side = useSideRole();
+  const assetsOn = !!user && !activeCompany && isEnabled("phase2_breaks") && side === "self_employed";
+  const [linkedAsset, setLinkedAsset] = useState<Asset | null | undefined>(undefined);
+  useFocusEffect(
+    useCallback(() => {
+      if (!assetsOn || !id) return;
+      let live = true;
+      assetService
+        .listPersonal(user!.id)
+        .then((l) => live && setLinkedAsset(l.find((a) => a.expense_id === id) ?? null))
+        .catch(() => live && setLinkedAsset(null));
+      return () => { live = false; };
+    }, [assetsOn, id, user]),
+  );
+  useEffect(() => {
+    if (!user || !isEnabled("phase2_breaks")) return;
+    profileService.getProfile(user.id).then((p) => setRegisteredOn(p?.turnover_tax_registered_on ?? null)).catch(() => {});
+  }, [user]);
 
   useEffect(() => {
     if (!id) return;
@@ -277,6 +313,33 @@ export default function ExpenseDetailScreen() {
         setLoading(false);
       });
   }, [id]);
+
+  // F12: Staff costs, Stock and materials and Bad debts show the tax they
+  // save as an estimate (never "refund"), and a bad debt shows its income.
+  const [linkedIncome, setLinkedIncome] = useState<string | null>(null);
+  const [taxSaved, setTaxSaved] = useState<number | null>(null);
+  useEffect(() => {
+    if (!user || !expense || !isEnabled("phase2_breaks")) return;
+    if (!expense.is_deductible || (expense as { company_id?: string | null }).company_id) return;
+    if (!F12_CATEGORIES.has(expense.category)) return;
+    if (expense.bad_debt_income_id) {
+      incomeService.getIncomeById(expense.bad_debt_income_id).then((i) => setLinkedIncome(incomeName(i))).catch(() => {});
+    }
+    (async () => {
+      const year = expense.tax_year ?? taxYearForDate(expense.expense_date);
+      const profile = await profileService.getProfile(user.id);
+      const vatRegistered = profile?.vat_registered ?? false;
+      const [estimate, income, totals] = await Promise.all([
+        taxLiabilityService.getEstimate(user.id, year).catch(() => null),
+        incomeService.getTotals(user.id, year),
+        expenseService.getTotals(user.id, year, vatRegistered),
+      ]);
+      const claimed = Number(expense.amount) - (vatRegistered ? Number(expense.vat_amount ?? 0) : 0);
+      // Income SARS taxes with this cost already taken off.
+      const after = estimate ? Number(estimate.taxable_income) : Math.max(0, income.totalIncome - totals.totalDeductions);
+      setTaxSaved(estimateTaxSaving(claimed, after + claimed, year));
+    })().catch(() => {});
+  }, [user, expense]);
 
   const handleDelete = () => setShowDeleteConfirm(true);
 
@@ -361,8 +424,21 @@ export default function ExpenseDetailScreen() {
 
   // System-managed s11(e) row (services/wearAndTearService.ts).
   const isWearAndTear = !!expense.wear_and_tear_vehicle_id;
+  // Phase 2 (extra 2): a rental property cost is changed on its property screen.
+  const isRentalCost = expense.category === RENTAL_CATEGORY;
+  const rentalHref = expense.rental_property_id ? `/rental-property?id=${expense.rental_property_id}` : "/rental-properties";
+  // A sole proprietor's payroll month makes its own Staff costs expense; it
+  // changes with the payroll, so it's changed there.
+  const isPayrollCost = !!expense.payroll_month_id;
+  const payrollHref = `/payroll?month=${(expense.expense_date ?? "").slice(0, 7)}`;
 
   const claimable = expense.is_deductible ? Number(expense.amount) : 0;
+  const noTurnoverEffect =
+    !!expense.is_deductible &&
+    !expense.company_id &&
+    canonicalCategory(expense.category) !== RETIREMENT_ANNUITY_CATEGORY &&
+    onTurnoverTaxFor(registeredOn, taxYearForDate(expense.expense_date));
+  const showTaxSaved = taxSaved !== null && !noTurnoverEffect;
   const itr12Code = expense.itr12_code ?? "S11(a)";
   const hasReceipt = !!storagePath || !!expense.receipt_url;
 
@@ -385,7 +461,7 @@ export default function ExpenseDetailScreen() {
         showBack
         right={isWearAndTear ? undefined : (
           <TouchableOpacity
-            onPress={() => router.push(`/edit-expense?id=${expense.id}` as any)}
+            onPress={() => router.push((isPayrollCost ? payrollHref : isRentalCost ? rentalHref : `/edit-expense?id=${expense.id}`) as any)}
             style={{ backgroundColor: colour.white, borderWidth: 1, borderColor: colour.border, borderRadius: radius.pill, paddingHorizontal: space.md, paddingVertical: space.xs }}
           >
             <Text style={{ ...typography.labelS, color: colour.text }}>Edit</Text>
@@ -457,15 +533,19 @@ export default function ExpenseDetailScreen() {
           >
             <View>
               <Text style={{ ...typography.eyebrow, color: colour.onNoir2, textTransform: "uppercase" }}>
-                {expense.is_deductible ? "Tax claimable" : "Not deductible"}
+                {noTurnoverEffect ? "Does not lower turnover tax" : showTaxSaved ? "Lowers the income you pay tax on" : expense.is_deductible ? "Tax claimable" : "Not deductible"}
               </Text>
               <Text style={{ fontSize: 11.5, fontWeight: "500", color: "rgba(255,255,255,0.5)", marginTop: 4 }}>
-                {expense.is_deductible ? `ITR12 · full amount` : "Cannot be claimed on your ITR12"}
+                {noTurnoverEffect
+                  ? "You are registered for turnover tax. Keep the slip anyway."
+                  : showTaxSaved
+                  ? "Tax saved. Estimate at your current tax rate. SARS does not pay this back to you."
+                  : expense.is_deductible ? `ITR12 · full amount` : "Cannot be claimed on your ITR12"}
               </Text>
             </View>
-            {expense.is_deductible && (
+            {expense.is_deductible && !noTurnoverEffect && (
               <Text style={{ ...typography.claimValue, color: colour.brandTeal }}>
-                {fmt(claimable)}
+                {fmt(showTaxSaved ? taxSaved : claimable)}
               </Text>
             )}
           </View>
@@ -492,8 +572,9 @@ export default function ExpenseDetailScreen() {
             marginBottom: space.xl,
           }}
         >
-          <Row label="Category" value={expense.category ?? "—"} />
-          <Row label="Vendor" value={expense.vendor ?? "—"} />
+          <Row label="Category" value={expense.category ?? "–"} />
+          {linkedIncome ? <Row label="Linked income" value={linkedIncome} /> : null}
+          <Row label="Vendor" value={expense.vendor ?? "–"} />
           <Row label="Date" value={formatDate(expense.expense_date)} />
           <Row label="Tax year" value={expense.tax_year ?? ACTIVE_TAX_YEAR} />
           <Row label="Currency" value={expense.currency ?? "ZAR"} />
@@ -605,7 +686,85 @@ export default function ExpenseDetailScreen() {
         )}
 
         {/* Actions */}
-        {!isWearAndTear && (<>
+        {/* Phase 2, D4: staff send a personal slip to their company. */}
+        {!isWearAndTear && !expense.company_id && expense.user_id === user?.id && Number(expense.amount) > 0 && (
+          <ClaimFromCompany
+            record={{
+              kind: "expense",
+              expenseId: expense.id,
+              description: expense.vendor || expense.category || "Work cost",
+              date: expense.expense_date,
+              amount: Number(expense.amount),
+              hasSlip: hasReceipt,
+            }}
+          />
+        )}
+        {isRentalCost && (
+          <TouchableOpacity
+            onPress={() => router.push(rentalHref as any)}
+            style={{
+              backgroundColor: colour.primary,
+              borderRadius: radius.pill,
+              height: 52,
+              alignItems: "center",
+              justifyContent: "center",
+              marginBottom: space.md,
+            }}
+          >
+            <Text style={{ ...typography.mBtn, color: colour.textOnPrimary }}>Open rental property</Text>
+          </TouchableOpacity>
+        )}
+        {assetsOn && linkedAsset !== undefined && canonicalCategory(expense.category) === "Equipment & Tools" && expense.is_deductible && (
+          <View style={{ marginBottom: space.md }}>
+            <Text style={{ fontSize: 13, color: colour.textSub, lineHeight: 19, marginBottom: space.sm }}>
+              {linkedAsset
+                ? `Claimed over the years on Things you own, as ${linkedAsset.name}. It is not claimed in full here.`
+                : Number(expense.amount) >= 7000
+                  ? "Items of R7,000 or more are claimed over the years they last, not all at once. Add it to Things you own to claim it the right way."
+                  : "If this lasts for years, you can add it to Things you own. Items under R7,000 are still claimed in full this year."}
+            </Text>
+            <TouchableOpacity
+              onPress={() =>
+                router.push(
+                  (linkedAsset ? { pathname: "/asset-form", params: { id: linkedAsset.id } } : { pathname: "/asset-form", params: { expenseId: expense.id } }) as any,
+                )
+              }
+              style={{
+                backgroundColor: colour.white,
+                borderWidth: 1,
+                borderColor: colour.border,
+                borderRadius: radius.pill,
+                height: 52,
+                alignItems: "center",
+                justifyContent: "center",
+              }}
+            >
+              <Text style={{ ...typography.mBtn, color: colour.text }}>{linkedAsset ? "Open in Things you own" : "Add to Things you own"}</Text>
+            </TouchableOpacity>
+          </View>
+        )}
+        {isPayrollCost && (
+          <View style={{ marginBottom: space.md }}>
+            <Text style={{ fontSize: 13, color: colour.textSub, lineHeight: 19, marginBottom: space.sm }}>
+              Made from your payroll. To change or remove it, change that month&apos;s payroll.
+            </Text>
+            <TouchableOpacity
+              onPress={() => router.push(payrollHref as any)}
+              style={{
+                backgroundColor: colour.white,
+                borderWidth: 1,
+                borderColor: colour.border,
+                borderRadius: radius.pill,
+                height: 52,
+                alignItems: "center",
+                justifyContent: "center",
+              }}
+            >
+              <Text style={{ ...typography.mBtn, color: colour.text }}>Open payroll</Text>
+            </TouchableOpacity>
+          </View>
+        )}
+        {!isWearAndTear && !isRentalCost && !isPayrollCost && (<>
         <TouchableOpacity
           onPress={() => router.push(`/edit-expense?id=${expense.id}` as any)}
           style={{

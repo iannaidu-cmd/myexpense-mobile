@@ -277,7 +277,7 @@ export default function DeleteConfirmationScreen() {
             }}
           >
             <Text style={[typography.btnL, { color: colour.textSecondary }]}>
-              Cancel — Keep Expense
+              Keep expense
             </Text>
           </TouchableOpacity>
         </View>

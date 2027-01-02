@@ -17,7 +17,7 @@ const WHAT_GETS_DELETED = [
   "All receipt images and OCR scans",
   "Mileage logs, bank account and home office details",
   "Your name, phone number, tax number and other profile details",
-  "Your login — you won't be able to sign back in",
+  "Your login: you won't be able to sign back in",
 ];
 
 export default function DeleteAccountConfirmScreen() {
@@ -98,8 +98,8 @@ export default function DeleteAccountConfirmScreen() {
             You'll have <Text style={{ fontWeight: "700", color: colour.text }}>30 days</Text> after
             confirming to export your data or cancel before this takes effect.{"\n\n"}
             Your expense and income transaction records are kept for a further 5 years after that, as
-            required by SARS record-keeping rules — everything else above is gone for good.{"\n\n"}
-            If you have an active Pro subscription, deleting your account does not cancel it — cancel
+            required by SARS record-keeping rules. Everything else above is gone for good.{"\n\n"}
+            If you have an active Pro subscription, deleting your account does not cancel it. Cancel
             separately via the App Store or Google Play to stop being billed.
           </Text>
         </View>

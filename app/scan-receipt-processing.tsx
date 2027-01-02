@@ -35,7 +35,7 @@ const STEPS = [
   {
     id: 2,
     label: "Reading receipt image",
-    detail: "Analysing the photo — retrying if busy",
+    detail: "Analysing the photo, retrying if busy",
     durationMs: 800,
   },
   {
@@ -246,7 +246,7 @@ export default function ScanReceiptProcessingScreen() {
             style={{
               paddingHorizontal: space.md,
               paddingVertical: space.xs,
-              backgroundColor: colour.surface1,
+              backgroundColor: colour.white, borderWidth: 1, borderColor: colour.borderLight,
               borderRadius: radius.pill,
             }}
           >

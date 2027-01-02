@@ -12,6 +12,8 @@ import { incomeService } from "@/services/incomeService";
 import { logItr12Export } from "@/services/itr12ExportService";
 import { profileService } from "@/services/profileService";
 import { generateITR12PDF } from "@/services/pdfExportService";
+import { isEnabled } from "@/lib/featureFlags";
+import { onTurnoverTaxFor } from "@/lib/tt03";
 import { estimateTaxSaving } from "@/lib/taxRules";
 import { useAuthStore } from "@/stores/authStore";
 import { useExpenseStore } from "@/stores/expenseStore";
@@ -130,6 +132,9 @@ export default function ITR12ExportSetupScreen() {
   const [receiptCount,    setReceiptCount]    = useState(0);
   const [categoryCount,   setCategoryCount]   = useState(0);
   const [taxYear,         setTaxYear]         = useState(() => activeTaxYear);
+  // F3: SARS's turnover tax registration date, from the profile.
+  const [registeredOn,    setRegisteredOn]    = useState<string | null>(null);
+  const onTurnover = isEnabled("phase2_breaks") && onTurnoverTaxFor(registeredOn, taxYear);
   const [includeVAT,      setIncludeVAT]      = useState(false);
   const [includePersonal, setIncludePersonal] = useState(false);
   const [summaryOnly,     setSummaryOnly]     = useState(false);
@@ -152,6 +157,7 @@ export default function ITR12ExportSetupScreen() {
         (async () => {
           const profile = await profileService.getProfile(userId);
           const vatRegistered = profile?.vat_registered ?? false;
+          setRegisteredOn(profile?.turnover_tax_registered_on ?? null);
           return Promise.all([
             expenseService.getTotals(userId, taxYear, vatRegistered),
             expenseService.getByCategory(userId, taxYear, vatRegistered),
@@ -213,6 +219,7 @@ export default function ITR12ExportSetupScreen() {
           includeVAT,
           includePersonal,
           summaryOnly,
+          turnoverTax: onTurnover,
         });
       }
       if (format === "csv" || format === "both") {
@@ -353,6 +360,31 @@ export default function ITR12ExportSetupScreen() {
               </View>
             </View>
 
+            {/* ── F3: on turnover tax for this year ── */}
+            {onTurnover && (
+              <View
+                style={{
+                  marginHorizontal: space.md,
+                  backgroundColor: colour.white,
+                  borderRadius: radius.md,
+                  padding: space.md,
+                  borderWidth: 1,
+                  borderColor: colour.borderLight,
+                  marginBottom: space.sm,
+                }}
+              >
+                <Text style={{ fontSize: 14, fontWeight: "700", color: colour.text }}>
+                  {`You are on turnover tax for ${taxYear}`}
+                </Text>
+                <Text style={{ fontSize: 13, color: colour.textSub, marginTop: 4, lineHeight: 19 }}>
+                  Your business income and expenses go on the TT03, so this pack leaves them out. It keeps your other income, retirement annuity and medical costs.
+                </Text>
+                <TouchableOpacity onPress={() => router.push("/turnover-tax-summary" as any)} style={{ marginTop: 10 }}>
+                  <Text style={{ fontSize: 13.5, fontWeight: "700", color: colour.primary }}>Open my turnover tax summary</Text>
+                </TouchableOpacity>
+              </View>
+            )}
+
             {/* ── Export format selector ── */}
             <View
               style={{
@@ -463,7 +495,7 @@ export default function ITR12ExportSetupScreen() {
             <View
               style={{
                 marginHorizontal: space.md,
-                backgroundColor: colour.surface1,
+                backgroundColor: colour.white,
                 borderRadius: radius.md,
                 padding: space.md,
                 marginBottom: space.lg,
@@ -562,7 +594,7 @@ export default function ITR12ExportSetupScreen() {
             <InfoBanner
               icon="info.circle.fill"
               title="Important notice"
-              body="MyExpense prepares your ITR12 data. You must file via SARS eFiling or a registered tax practitioner — MyExpense does not submit to SARS on your behalf."
+              body="MyExpense prepares your ITR12 data. You must file via SARS eFiling or a registered tax practitioner. MyExpense does not submit to SARS on your behalf."
               style={{ marginHorizontal: space.md }}
             />
           </>

@@ -395,7 +395,7 @@ export function SignupScreen() {
             <View style={{ gap: compact ? 10 : 14 }}>
               <AuthField
                 label="Full name" value={name} onChangeText={setName}
-                placeholder="e.g. Jessica Taylor" autoCapitalize="words"
+                placeholder="Your name and surname" autoCapitalize="words"
                 autoCorrect={false} autoComplete="name" error={errors.name} height={ctl}
               />
               <AuthField

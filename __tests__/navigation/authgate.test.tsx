@@ -19,6 +19,8 @@ const mockStore = create<S>(() => ({
   user: null, isInitialised: false, pendingEmailVerification: null,
   isAccessBlocked: false, isPendingDeletion: false,
 }));
+jest.mock("@/stores/travelCheckStore", () => ({ useKeepsLogbook: () => true, useMayTrackTrips: () => true }));
+jest.mock("@/stores/companyStore", () => ({ useActiveCompany: () => null, useSideRole: () => "self_employed" }));
 jest.mock("@/stores/authStore", () => ({ useAuthStore: (...a: any[]) => (mockStore as any)(...a) }));
 jest.mock("@/components/ui/icon-symbol", () => ({ IconSymbol: () => null }));
 

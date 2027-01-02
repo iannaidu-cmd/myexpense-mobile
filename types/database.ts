@@ -10,6 +10,23 @@ export interface Profile {
   phone: string | null;
   tax_number: string | null;
   work_type: string | null;
+  /** How they earn (lib/roles.ts). NULL = never picked; derived from work_type. */
+  earning_type: "self_employed" | "employee" | "employer" | null;
+  /** Phase 2 travel check (lib/travelCheck.ts). NULL until answered. */
+  travel_allowance_type?: "fixed" | "reimbursive" | "km_only" | "none" | null;
+  commission_over_half?: boolean | null;
+  has_company_car?: boolean | null;
+  /** Tax year the travel check was answered for; asked again each year. */
+  travel_check_tax_year?: string | null;
+  has_side_income?: boolean | null;
+  /** Phase 2 (F2): answers to the personal turnover tax check (lib/turnoverPersonal.ts). */
+  turnover_tax_answers?: Record<string, boolean | null> | null;
+  /** Phase 2 (F3): "YYYY-MM-DD" the person registered for turnover tax; null = not registered. */
+  turnover_tax_registered_on?: string | null;
+  /** Phase 2 (F2): "YYYY-MM-DD" the business started trading. */
+  turnover_business_started_on?: string | null;
+  /** Phase 2 (F2): "YYYY-MM-DD" the turnover tax application was sent to SARS. */
+  turnover_tax_applied_on?: string | null;
   /** "YYYY-MM-DD" — drives age-based rebate selection in lib/taxLiability.ts. */
   date_of_birth: string | null;
   medical_aid_monthly: number | null;
@@ -71,6 +88,12 @@ export interface Expense {
   /** ITR12 field picked for categories that span several fields (Professional
    *  Fees, Home Office); see SARS_FIELD_TYPES in lib/itr12Summary.ts. */
   sars_field?: string | null;
+  /** Phase 2 (F12): the income entry a "Bad debts" expense writes off. */
+  bad_debt_income_id?: string | null;
+  /** Phase 2 (extra 2): the rental property a "Rental property" cost is for. */
+  rental_property_id?: string | null;
+  /** The sole proprietor's payroll month that made this Staff costs expense. */
+  payroll_month_id?: string | null;
   created_at: string;
   updated_at: string;
 }
@@ -112,6 +135,21 @@ export interface TaxLiabilityEstimate {
   retirement_annuity_contributions: number;
   tax_already_paid: number;
   donations_ytd: number | null;
+  /** Phase 2 (F12): assessed loss carried forward on last year's ITA34.
+   *  NULL when not entered. */
+  assessed_loss_brought_forward?: number | null;
+  /** Phase 2 extra: the part of other_taxable_income that is interest earned
+   *  in South Africa (for the interest exemption). NULL when not entered. */
+  other_interest?: number | null;
+  /** Phase 2 (F12): SARS ring-fenced that loss (s20A). NULL = not answered. */
+  assessed_loss_ring_fenced?: boolean | null;
+  /** Phase 2 (F12): cost of stock still on hand on the last day of the tax
+   *  year. Next year's opening stock. NULL when not entered. */
+  closing_stock?: number | null;
+  /** Phase 2 working abroad (B7b), NULL until answered. */
+  days_abroad?: number | null;
+  longest_stretch_abroad?: number | null;
+  foreign_employment_income?: number | null;
   retirement_severance_lump_sum: number;
   prior_retirement_severance_lump_sums: number;
   /** Real tax from an issued SARS directive for retirement_severance_lump_sum, if known — overrides the estimate. */
@@ -135,6 +173,11 @@ export interface NewTaxLiabilityEstimate {
   retirement_annuity_contributions: number;
   tax_already_paid: number;
   donations_ytd?: number | null;
+  /** Phase 2 (F12). Undefined = not sent, so the saved value is kept. */
+  assessed_loss_brought_forward?: number | null;
+  assessed_loss_ring_fenced?: boolean | null;
+  closing_stock?: number | null;
+  other_interest?: number | null;
   retirement_severance_lump_sum: number;
   prior_retirement_severance_lump_sums: number;
   actual_lump_sum_tax?: number | null;
@@ -167,6 +210,10 @@ export interface NewExpense {
   business_use_pct?: number | null;
   vehicle_id?: string | null;
   sars_field?: string | null;
+  /** Only sent for a bad debt (app/bad-debt.tsx). */
+  bad_debt_income_id?: string | null;
+  /** Only sent for a rental cost (services/rentalService.ts). */
+  rental_property_id?: string | null;
 }
 
 export interface UpdateExpense extends Partial<NewExpense> {
@@ -212,6 +259,11 @@ export const ITR12_CATEGORIES: Record<
   Medical:                      { field: "Medical section",                code: "4005/4020/4034", section: "Medical credits – S6A/S6B" },
   "Retirement Annuity":         { field: "Total contributions",            code: "4006", section: "RA – Pg 23" },
   "Personal / Other":           { field: "Not Deductible",                 code: "",     section: "" },
+  // Phase 2 (F12). Stock and materials goes in Cost of Sales, above the
+  // expenditure fields (lib/itr12Summary.ts buildExpenditure).
+  "Staff costs":                { field: "Salaries and Wages",             code: "",     section: "S11(a) – Pg 11-12" },
+  "Stock and materials":        { field: "Cost of Sales",                  code: "",     section: "S11(a)/S22 – Pg 11-12" },
+  "Bad debts":                  { field: "Bad Debts",                      code: "",     section: "S11(i) – Pg 11-12" },
 };
 
 export const CATEGORY_LIST = Object.keys(ITR12_CATEGORIES);

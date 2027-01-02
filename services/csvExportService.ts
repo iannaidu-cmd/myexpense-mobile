@@ -5,7 +5,7 @@
 
 import { deductibleBase, expenseService, type HomeOfficeSetupClaim } from "@/services/expenseService";
 import { profileService } from "@/services/profileService";
-import { canonicalCategory, maskCardNumbers, sarsFieldFor } from "@/lib/itr12Summary";
+import { canonicalCategory, itr12FieldFor, maskCardNumbers } from "@/lib/itr12Summary";
 import { withLogbookShare, type VehicleLogbook } from "@/lib/vehicleClaim";
 import { loadVehicleLogbook } from "@/services/vehicleLogbookService";
 import { rangeLabel, taxYearsInRange, type DateRange } from "@/lib/vatPeriod";
@@ -29,9 +29,9 @@ function csvField(val: string | number | null | undefined): string {
 // mapped, retirement annuity has its own section, vehicle wear and tear is
 // Depreciation.
 function itr12Field(e: Pick<Expense, "category" | "is_deductible" | "wear_and_tear_vehicle_id">): string {
-  if (!e.is_deductible) return "—";
+  if (!e.is_deductible) return "–";
   if (canonicalCategory(e.category) === "Retirement Annuity") return "Retirement annuity contributions (4006)";
-  return sarsFieldFor(e) ?? "—";
+  return itr12FieldFor(e) ?? "–";
 }
 
 // ─── Core CSV generation ──────────────────────────────────────────────────────

@@ -1,372 +1,206 @@
+// Phase 2, F13 (Activity): recent activity from the person's own records,
+// newest first (lib/activityFeed.ts): receipts scanned, expenses and income
+// added, trips logged, downloads and SARS dates coming up. Filters: All,
+// Unread, Expenses, Alerts. "Mark all as read" is kept on the phone.
+// Opens from "See all" on Home's Recent list (phase2_breaks).
+import { MXHeader } from "@/components/MXHeader";
 import { MXTabBar } from "@/components/MXTabBar";
+import { showNotice } from "@/components/NoticeHost";
 import { IconSymbol } from "@/components/ui/icon-symbol";
-import { colour } from "@/tokens";
-import { NavigationProp } from "expo-router/react-navigation";
-import { useRouter } from "expo-router";
-import React, { useState } from "react";
-import { ScrollView, Text, TouchableOpacity, View } from "react-native";
-import { safeBack } from "@/lib/navigation";
+import {
+  filterActivity,
+  groupActivity,
+  isUnread,
+  timeLabel,
+  type ActivityFilter,
+  type ActivityItem,
+  type ActivityKind,
+} from "@/lib/activityFeed";
+import { sarsDatesFor } from "@/lib/sarsDates";
+import { isEnabled } from "@/lib/featureFlags";
+import { activityService } from "@/services/activityService";
+import { profileService } from "@/services/profileService";
+import { payrollService } from "@/services/payrollService";
+import { useSideRole } from "@/stores/companyStore";
+import { useAuthStore } from "@/stores/authStore";
+import { colour, radius, space } from "@/tokens";
+import { useFocusEffect, useRouter } from "expo-router";
+import React, { useCallback, useState } from "react";
+import { ActivityIndicator, ScrollView, StatusBar, Text, TouchableOpacity, View } from "react-native";
+import { SafeAreaView } from "react-native-safe-area-context";
 
-interface Props {
-  navigation?: NavigationProp<any>;
-}
+const FILTERS: ActivityFilter[] = ["All", "Unread", "Expenses", "Alerts"];
 
-// ─── Single alias so existing references compile unchanged ────────────────────
-const C = colour;
-
-function PhoneShell({
-  children,
-}: {
-  children: React.ReactNode;
-  navigation?: NavigationProp<any>;
-}) {
-  return (
-    <View style={{ flex: 1, backgroundColor: C.background }}>
-      <ScrollView style={{ flex: 1 }} showsVerticalScrollIndicator={false}>
-        {children}
-      </ScrollView>
-      <MXTabBar />
-    </View>
-  );
-}
-
-type ActivityType =
-  | "expense_added"
-  | "receipt_scanned"
-  | "report_generated"
-  | "deadline"
-  | "budget_alert"
-  | "export"
-  | "login";
-
-interface Activity {
-  id: number;
-  type: ActivityType;
-  title: string;
-  subtitle: string;
-  time: string;
-  date: string;
-  amount?: string;
-  read: boolean;
-  navTarget?: string;
-}
-
-// Phase 2 scaffold: no activity source is wired up yet, so the feed stays
-// empty rather than showing made-up entries. Fill this from real records.
-const ACTIVITIES: Activity[] = [];
-
-const TYPE_META: Record<
-  ActivityType,
-  { icon: string; color: string; bg: string }
-> = {
-  expense_added:    { icon: "doc.fill",                      color: C.primary,  bg: "transparent"  },
-  receipt_scanned:  { icon: "camera.fill",                   color: C.brandTeal,  bg: "transparent" },
-  report_generated: { icon: "chart.bar.fill",                color: C.textSub,    bg: "transparent"         },
-  deadline:         { icon: "calendar",                      color: C.warning,    bg: "transparent"        },
-  budget_alert:     { icon: "exclamationmark.triangle.fill", color: C.danger,     bg: "transparent"         },
-  export:           { icon: "square.and.arrow.up.fill",      color: C.accentDeep, bg: "transparent"       },
-  login:            { icon: "lock.fill",                     color: C.textSub,  bg: "transparent"   },
+const ICON: Record<ActivityKind, string> = {
+  receipt: "camera.fill",
+  expense: "doc.text.fill",
+  income: "arrow.down.circle.fill",
+  trip: "car.fill",
+  logbook_export: "square.and.arrow.up",
+  tax_pack_export: "square.and.arrow.up",
+  sars_date: "calendar",
 };
 
-function ActivityRow({
-  item,
-  onPress,
-}: {
-  item: Activity;
-  onPress: () => void;
-}) {
-  const meta = TYPE_META[item.type];
+const rand = (n: number) => `R ${Math.round(n).toLocaleString("en-ZA")}`;
+
+function Row({ item, unread, now, onPress, last }: { item: ActivityItem; unread: boolean; now: Date; onPress: () => void; last: boolean }) {
   return (
     <TouchableOpacity
       onPress={onPress}
+      activeOpacity={0.8}
       style={{
-        flexDirection: "row",
-        alignItems: "flex-start",
-        paddingHorizontal: 16,
-        paddingVertical: 13,
-        borderBottomWidth: 1,
-        borderBottomColor: C.border,
-        backgroundColor: C.white,
+        flexDirection: "row", alignItems: "flex-start", gap: 12,
+        paddingVertical: 13, paddingHorizontal: 16,
+        borderBottomWidth: last ? 0 : 1, borderBottomColor: colour.borderLight,
       }}
     >
-      <View style={{ position: "relative", marginRight: 14 }}>
-        <View
-          style={{
-            width: 42,
-            height: 42,
-            borderRadius: 12,
-            backgroundColor: meta.bg,
-            alignItems: "center",
-            justifyContent: "center",
-          }}
-        >
-          <IconSymbol name={meta.icon as any} size={18} color={meta.color} />
-        </View>
-        {!item.read && (
-          <View
-            style={{
-              position: "absolute",
-              top: -2,
-              right: -2,
-              width: 10,
-              height: 10,
-              borderRadius: 5,
-              backgroundColor: C.brandTeal,
-              borderWidth: 2,
-              borderColor: C.white,
-            }}
-          />
-        )}
+      <View style={{ width: 22, alignItems: "center", paddingTop: 1 }}>
+        <IconSymbol name={ICON[item.kind] as any} size={18} color={item.kind === "sars_date" ? colour.warning : colour.primary} />
       </View>
-
       <View style={{ flex: 1 }}>
-        <View
-          style={{
-            flexDirection: "row",
-            justifyContent: "space-between",
-            alignItems: "flex-start",
-          }}
-        >
-          <Text
-            style={{
-              fontSize: 13,
-              fontWeight: item.read ? "600" : "800",
-              color: C.text,
-              flex: 1,
-              marginRight: 8,
-            }}
-          >
+        <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
+          {unread && <View style={{ width: 7, height: 7, borderRadius: 4, backgroundColor: colour.primary }} />}
+          <Text style={{ flex: 1, fontSize: 14, fontWeight: unread ? "700" : "600", color: colour.text }} numberOfLines={1}>
             {item.title}
           </Text>
-          <Text style={{ fontSize: 11, color: C.textSub }}>{item.time}</Text>
+          <Text style={{ fontSize: 12, color: colour.textSub }}>{timeLabel(item.at, now)}</Text>
         </View>
-        <Text
-          style={{
-            fontSize: 12,
-            color: C.textSub,
-            marginTop: 3,
-            lineHeight: 17,
-          }}
-        >
-          {item.subtitle}
-        </Text>
-        {item.amount && (
-          <View
-            style={{
-              marginTop: 6,
-              alignSelf: "flex-start",
-              backgroundColor: C.white, borderWidth: 1, borderColor: C.border,
-              borderRadius: 8,
-              paddingHorizontal: 8,
-              paddingVertical: 3,
-            }}
-          >
-            <Text style={{ fontSize: 11, fontWeight: "700", color: C.primary }}>
-              {item.amount}
-            </Text>
-          </View>
-        )}
+        <View style={{ flexDirection: "row", alignItems: "center", marginTop: 3, gap: 8 }}>
+          <Text style={{ flex: 1, fontSize: 12.5, color: colour.textSub }} numberOfLines={1}>{item.subtitle}</Text>
+          {item.amount != null && item.amount > 0 && (
+            <Text style={{ fontSize: 13, fontWeight: "700", color: colour.text }}>{rand(item.amount)}</Text>
+          )}
+        </View>
       </View>
     </TouchableOpacity>
   );
 }
 
-export default function RecentActivityFeedScreen({ navigation }: Props) {
+export default function RecentActivityFeedScreen() {
   const router = useRouter();
-  const [filter, setFilter] = useState<
-    "All" | "Unread" | "Expenses" | "Alerts"
-  >("All");
-  const filters = ["All", "Unread", "Expenses", "Alerts"] as const;
+  const { user, hasSideIncome } = useAuthStore();
+  const side = useSideRole();
+  const [items, setItems] = useState<ActivityItem[] | null>(null);
+  const [failed, setFailed] = useState(false);
+  const [readAt, setReadAt] = useState<Date | null>(null);
+  const [filter, setFilter] = useState<ActivityFilter>("All");
+  const [now, setNow] = useState(() => new Date());
 
-  const unreadCount = ACTIVITIES.filter((a) => !a.read).length;
+  const load = useCallback(async () => {
+    if (!user) return;
+    try {
+      const at = new Date();
+      // F3: a tax year on turnover tax shows the TT02 payments instead of IRP6.
+      const prof = isEnabled("phase2_breaks") ? await profileService.getProfile(user.id).catch(() => null) : null;
+      const ttRegisteredOn = prof?.turnover_tax_registered_on ?? null;
+      const vatCategory = prof?.vat_registered ? (prof.vat_category ?? null) : null;
+      const payroll = isEnabled("phase2_breaks") && side === "self_employed"
+        ? await payrollService.personPayrollDates(user.id).catch(() => null)
+        : null;
+      const dates = sarsDatesFor({ earningType: side, hasSideIncome, turnoverTaxRegisteredOn: ttRegisteredOn, payroll, vatCategory });
+      const [list, read] = await Promise.all([activityService.load(user.id, dates, at), activityService.readAt(user.id)]);
+      setNow(at);
+      setItems(list);
+      setReadAt(read);
+      setFailed(false);
+    } catch {
+      setFailed(true);
+    }
+  }, [user, side, hasSideIncome]);
+  useFocusEffect(useCallback(() => { load(); }, [load]));
 
-  const filtered = ACTIVITIES.filter((a) => {
-    if (filter === "Unread") return !a.read;
-    if (filter === "Expenses")
-      return a.type === "expense_added" || a.type === "receipt_scanned";
-    if (filter === "Alerts")
-      return a.type === "budget_alert" || a.type === "deadline";
-    return true;
-  });
+  const unreadCount = (items ?? []).filter((a) => isUnread(a, readAt)).length;
+  const shown = items ? filterActivity(items, filter, readAt) : [];
+  const groups = groupActivity(shown, now);
 
-  // Group by date
-  const groups: { date: string; items: Activity[] }[] = [];
-  filtered.forEach((a) => {
-    const last = groups[groups.length - 1];
-    if (last && last.date === a.date) last.items.push(a);
-    else groups.push({ date: a.date, items: [a] });
-  });
+  const markAll = async () => {
+    if (!user) return;
+    const at = new Date();
+    await activityService.markAllRead(user.id, at).catch(() => {});
+    setReadAt(at);
+    showNotice({ title: "All marked as read.", tone: "success" });
+  };
 
   return (
-    <PhoneShell navigation={navigation}>
-      {/* ── Header ─────────────────────────────────────────────────────────── */}
-      <View
-        style={{
-          backgroundColor: C.primary,
-          paddingTop: 47,
-          paddingBottom: 28,
-          paddingHorizontal: 20,
-        }}
-      >
-        <TouchableOpacity
-          onPress={() => safeBack(router)}
-          style={{ marginBottom: 10 }}
-        >
-          <Text style={{ color: C.brandTeal, fontSize: 13 }}>‹ Home</Text>
-        </TouchableOpacity>
-        <View style={{ flexDirection: "row", alignItems: "center" }}>
-          <View style={{ flex: 1 }}>
-            <Text
-              style={{
-                color: C.brandTeal,
-                fontSize: 12,
-                fontWeight: "600",
-                letterSpacing: 1,
-              }}
-            >
-              DASHBOARD
-            </Text>
-            <Text
-              style={{
-                color: C.white,
-                fontSize: 22,
-                fontWeight: "800",
-                marginTop: 4,
-              }}
-            >
-              Activity Feed
-            </Text>
-          </View>
-          {unreadCount > 0 && (
-            <View
-              style={{
-                backgroundColor: C.brandTeal,
-                borderRadius: 12,
-                paddingHorizontal: 10,
-                paddingVertical: 4,
-              }}
-            >
-              <Text
-                style={{ color: C.white, fontSize: 12, fontWeight: "700" }}
-              >
-                {unreadCount} new
-              </Text>
-            </View>
-          )}
-        </View>
-      </View>
-
-      {/* ── Body ───────────────────────────────────────────────────────────── */}
-      <View
-        style={{
-          backgroundColor: C.background,
-          borderTopLeftRadius: 24,
-          borderTopRightRadius: 24,
-          marginTop: -16,
-          paddingBottom: 30,
-        }}
-      >
-        {/* Filter tabs */}
-        <View
-          style={{ paddingHorizontal: 16, paddingTop: 20, marginBottom: 12 }}
-        >
-          <ScrollView horizontal showsHorizontalScrollIndicator={false}>
-            <View style={{ flexDirection: "row", gap: 8 }}>
-              {filters.map((f) => (
+    <SafeAreaView edges={["top"]} style={{ flex: 1, backgroundColor: colour.background }}>
+      <StatusBar barStyle="dark-content" />
+      <MXHeader title="Activity" showBack />
+      <ScrollView contentContainerStyle={{ padding: space.lg, paddingBottom: space["5xl"] }}>
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginBottom: space.md }}>
+          <View style={{ flexDirection: "row", gap: 8 }}>
+            {FILTERS.map((f) => {
+              const on = filter === f;
+              return (
                 <TouchableOpacity
                   key={f}
                   onPress={() => setFilter(f)}
+                  accessibilityRole="button"
+                  accessibilityState={{ selected: on }}
                   style={{
-                    paddingHorizontal: 14,
-                    paddingVertical: 7,
-                    borderRadius: 20,
-                    backgroundColor: filter === f ? C.primary : C.surface2,
+                    paddingHorizontal: 14, paddingVertical: 7, borderRadius: radius.pill,
+                    backgroundColor: on ? colour.primary : colour.white,
+                    borderWidth: 1, borderColor: on ? colour.primary : colour.border,
                   }}
                 >
-                  <Text
-                    style={{
-                      fontSize: 12,
-                      fontWeight: "600",
-                      color: filter === f ? C.white : C.textSub,
-                    }}
-                  >
-                    {f}
-                    {f === "Unread" && unreadCount > 0
-                      ? ` (${unreadCount})`
-                      : ""}
+                  <Text style={{ fontSize: 13, fontWeight: "600", color: on ? colour.white : colour.text }}>
+                    {f === "Unread" && unreadCount > 0 ? `Unread (${unreadCount})` : f}
                   </Text>
                 </TouchableOpacity>
-              ))}
-            </View>
-          </ScrollView>
-        </View>
+              );
+            })}
+          </View>
+        </ScrollView>
 
-        {/* Mark all read */}
-        {unreadCount > 0 && (
-          <TouchableOpacity style={{ paddingHorizontal: 16, marginBottom: 8 }}>
-            <Text style={{ fontSize: 12, color: C.accentDeep, fontWeight: "600" }}>
-              Mark all as read
-            </Text>
+        {items && unreadCount > 0 && (
+          <TouchableOpacity onPress={markAll} style={{ alignSelf: "flex-start", marginBottom: space.sm }}>
+            <Text style={{ fontSize: 13, fontWeight: "600", color: colour.primary }}>Mark all as read</Text>
           </TouchableOpacity>
         )}
 
-        {/* Activity groups */}
-        {groups.length === 0 ? (
-          <View style={{ alignItems: "center", paddingVertical: 40 }}>
-            <IconSymbol name="tray.fill" size={36} color={C.textHint} style={{ marginBottom: 12 } as any} />
-            <Text
-              style={{
-                fontSize: 15,
-                fontWeight: "700",
-                color: C.text,
-                marginTop: 12,
-              }}
-            >
-              No activity
-            </Text>
-            <Text style={{ fontSize: 13, color: C.textSub, marginTop: 6 }}>
-              Nothing here for this filter.
+        {items === null && !failed && <ActivityIndicator color={colour.primary} style={{ marginTop: space.xl }} />}
+
+        {failed && (
+          <View style={{ paddingVertical: space.xl }}>
+            <Text style={{ fontSize: 14, color: colour.text }}>We couldn&apos;t load your activity. Check your internet connection and try again.</Text>
+            <TouchableOpacity onPress={load} style={{ marginTop: space.md }}>
+              <Text style={{ fontSize: 14, fontWeight: "600", color: colour.primary }}>Try again</Text>
+            </TouchableOpacity>
+          </View>
+        )}
+
+        {items && items.length === 0 && (
+          <View style={{ alignItems: "center", paddingVertical: 48 }}>
+            <IconSymbol name="tray.full.fill" size={32} color={colour.textHint} />
+            <Text style={{ fontSize: 16, fontWeight: "700", color: colour.text, marginTop: 14 }}>No activity yet</Text>
+            <Text style={{ fontSize: 13.5, color: colour.textSub, marginTop: 6, textAlign: "center" }}>
+              Add income, an expense or a trip and it shows up here.
             </Text>
           </View>
-        ) : (
-          groups.map((group) => (
-            <View key={group.date} style={{ marginBottom: 6 }}>
-              <Text
-                style={{
-                  fontSize: 11,
-                  fontWeight: "700",
-                  color: C.textSub,
-                  letterSpacing: 0.8,
-                  paddingHorizontal: 16,
-                  paddingTop: 14,
-                  paddingBottom: 8,
-                }}
-              >
-                {group.date}
-              </Text>
-              <View
-                style={{
-                  backgroundColor: C.white,
-                  borderTopWidth: 1,
-                  borderBottomWidth: 1,
-                  borderColor: C.border,
-                  overflow: "hidden",
-                }}
-              >
-                {group.items.map((item) => (
-                  <ActivityRow
-                    key={item.id}
-                    item={item}
-                    onPress={() =>
-                      item.navTarget && router.push(item.navTarget as any)
-                    }
-                  />
-                ))}
-              </View>
-            </View>
-          ))
         )}
-      </View>
-    </PhoneShell>
+
+        {items && items.length > 0 && groups.length === 0 && (
+          <Text style={{ fontSize: 13.5, color: colour.textSub, paddingVertical: space.xl }}>Nothing here for this filter.</Text>
+        )}
+
+        {groups.map((g) => (
+          <View key={g.label} style={{ marginBottom: space.md }}>
+            <Text style={{ fontSize: 12, fontWeight: "700", color: colour.textSub, marginBottom: 8, marginTop: 4 }}>{g.label}</Text>
+            <View style={{ backgroundColor: colour.white, borderRadius: radius.lg, borderWidth: 1, borderColor: colour.borderLight }}>
+              {g.items.map((a, i) => (
+                <Row
+                  key={a.key}
+                  item={a}
+                  unread={isUnread(a, readAt)}
+                  now={now}
+                  last={i === g.items.length - 1}
+                  onPress={() => router.push(a.route as any)}
+                />
+              ))}
+            </View>
+          </View>
+        ))}
+      </ScrollView>
+      <MXTabBar />
+    </SafeAreaView>
   );
 }

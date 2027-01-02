@@ -70,6 +70,12 @@ export const colour = {
   // ── Brand Teal (logo smile arc) ───────────────────────────────────────────
   brandTeal: "#4DC9C4", // teal/cyan — logo smile arc
 
+  // ── Opening screen (AS, Phase 2) ─────────────────────────────────────────
+  splashCream: "#F1EDE2", // opening screen and native splash background
+  brandNavy: "#29255F", // the two bars of the "e" mark
+  smileTeal: "#35BCB5", // smile gradient start
+  smileBlue: "#2CA9E1", // smile gradient end
+
   // ── Navigation bar ────────────────────────────────────────────────────────
   navBg: "#F2EDE3", // tab bar background (matches page bg)
   navInactive: "#9A97B0", // inactive tab icon/label
@@ -83,6 +89,25 @@ export const colour = {
   midNavy2: "#8A89E8", // mid periwinkle accent
   navyDark: "#4E4DB8", // deep periwinkle
   gold: "#E8B16A", // warm amber / gold accent
+  // Phase 2 status text on white tiles (Reports): ready or qualifies, and due.
+  statusGood: "#1F8F86",
+  statusDue: "#B87A1E",
+
+  // ── Phase 2: Home hero per earning type (brief 5.2) ───────────────────────
+  // Card, large circle (75%) and small circle (90%) behind each Home's hero.
+  heroSelfBg: "#171629",
+  heroSelfLarge: "#4B48A8",
+  heroSelfSmall: "#2C2A5C",
+  heroEmployeeBg: "#171629",
+  heroEmployeeLarge: "#1F7C78",
+  heroEmployeeSmall: "#163B40",
+  heroEmployerBg: "#2E2A66",
+  heroEmployerLarge: "#4A46A6",
+  heroEmployerSmall: "#3B3787",
+
+  // ── Phase 2: SARS dates list ──────────────────────────────────────────────
+  sarsNextBg: "#2E2A66", // the next date's dark blue card
+  tealSoft: "#DDF4F3", // year-end date box
 } as const;
 
 export type ColourKey = keyof typeof colour;

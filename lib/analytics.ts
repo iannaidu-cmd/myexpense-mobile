@@ -99,8 +99,10 @@ export function logOnboardingPage(page: number) {
 }
 
 /** Onboarding finished with a work type picked, just before sign-up. */
-export function logOnboardingDone(workType: string) {
-  log("onboarding_done", { work_type: workType });
+export function logOnboardingDone(workType: string, earningType?: string) {
+  // Phase 2 builds also send earning_type (self_employed, employee, employer).
+  // work_type keeps its old values so existing reports still group correctly.
+  log("onboarding_done", earningType ? { work_type: workType, earning_type: earningType } : { work_type: workType });
 }
 
 /** Once per install, on the first receipt saved from a scan. */

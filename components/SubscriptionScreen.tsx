@@ -60,7 +60,11 @@ const FEATURES = [
 
 // Shown only until the store prices load. Must match the real Play Console /
 // App Store Connect prices: R99/month, R1,099/year.
-const FALLBACK_PRICE: Record<Plan, string> = { monthly: "R99", annual: "R1,099" };
+// Prices only ever come from the store. While they load the plan shows
+// "Loading price"; if they can't be loaded it says so, and no trial or
+// renewal wording is shown without a real store price.
+const PRICE_LOADING = "Loading price";
+const PRICE_FAILED = "Price not available. Try again.";
 
 // The webhook syncs profiles.subscription shortly after a purchase, not at the
 // same moment, check once now and once more after a short wait.
@@ -222,10 +226,17 @@ function PlanOption({
           <View style={{ width: 20, height: 20, borderRadius: 10, borderWidth: 2, borderColor: colour.border }} />
         )}
       </View>
-      <Text style={{ ...typography.amountM, fontFamily: typography.h1.fontFamily, color: colour.text }} numberOfLines={1} adjustsFontSizeToFit>
-        {price}
-      </Text>
-      <Text style={{ ...typography.bodyS, color: colour.textSub }}>{period}</Text>
+      {period ? (
+        <>
+          <Text style={{ ...typography.amountM, fontFamily: typography.h1.fontFamily, color: colour.text }} numberOfLines={1} adjustsFontSizeToFit>
+            {price}
+          </Text>
+          <Text style={{ ...typography.bodyS, color: colour.textSub }}>{period}</Text>
+        </>
+      ) : (
+        // No store price yet: "Loading price" or "Price not available. Try again."
+        <Text style={{ ...typography.bodyM, color: colour.textSub }}>{price}</Text>
+      )}
     </TouchableOpacity>
   );
 }
@@ -249,7 +260,7 @@ function LinkButton({ label, onPress, disabled, tone = "primary" }: { label: str
 
 export function SubscriptionScreen({ defaultFrom }: { defaultFrom: string }) {
   const router = useRouter();
-  const { user, isDevUser, hasPaidSubscription, isPromo, promoExpiresAt, billingIssueDetectedAt, refreshPremiumStatus } =
+  const { user, isDevUser, hasPaidSubscription, hasCompanyPro, isPromo, promoExpiresAt, billingIssueDetectedAt, refreshPremiumStatus } =
     useAuthStore();
   const { customerInfo, isPro, packages, trials, loading, purchasePackage, restorePurchases, refresh } =
     useSubscriptionStore();
@@ -264,7 +275,7 @@ export function SubscriptionScreen({ defaultFrom }: { defaultFrom: string }) {
   // and iOS swipe-back bypass the buttons, so anything unrecorded is "back".
   const params = useLocalSearchParams<{ from?: string }>();
   const from = (Array.isArray(params.from) ? params.from[0] : params.from) || defaultFrom;
-  const tracked = useRef(!hasPaidSubscription && !isDevUser);
+  const tracked = useRef(!hasPaidSubscription && !isDevUser && !hasCompanyPro);
   const [openedAt] = useState(() => Date.now());
   const viewedSent = useRef(false);
   const closeVia = useRef("back");
@@ -391,8 +402,10 @@ export function SubscriptionScreen({ defaultFrom }: { defaultFrom: string }) {
   // ── Derived data ─────────────────────────────────────────────────────────
   const monthlyPkg = packages.find((p) => p.identifier === PACKAGE_MONTHLY);
   const annualPkg = packages.find((p) => p.identifier === PACKAGE_ANNUAL);
-  const priceFor = (plan: Plan) =>
-    (plan === "monthly" ? monthlyPkg : annualPkg)?.product.priceString ?? FALLBACK_PRICE[plan];
+  /** The store price, or null when the store hasn't given one. */
+  const priceFor = (plan: Plan): string | null =>
+    (plan === "monthly" ? monthlyPkg : annualPkg)?.product.priceString ?? null;
+  const priceLabel = (plan: Plan) => priceFor(plan) ?? (loading ? PRICE_LOADING : PRICE_FAILED);
 
   const entitlement = customerInfo?.entitlements?.active?.[ENTITLEMENT_PRO];
   const storeName = storeNameFor(customerInfo);
@@ -438,7 +451,9 @@ export function SubscriptionScreen({ defaultFrom }: { defaultFrom: string }) {
   const storePlatform = Platform.OS === "ios" ? "ios" : "android";
   // Paying through a store free trial (not the sign-up promo, that's isPromo).
   const onStoreTrial = !isDevUser && hasPaidSubscription && isStoreTrial(entitlement);
-  const trialPlanPrice = paidPlan ? `${priceFor(paidPlan)} per ${paidPlan === "annual" ? "year" : "month"}` : null;
+  const paidPlanPrice = paidPlan ? priceFor(paidPlan) : null;
+  const trialPlanPrice = paidPlan && paidPlanPrice ? `${paidPlanPrice} per ${paidPlan === "annual" ? "year" : "month"}` : null;
+  const selectedPrice = priceFor(selectedPlan);
 
   // ── Actions ──────────────────────────────────────────────────────────────
   const handleBack = () => {
@@ -569,7 +584,16 @@ export function SubscriptionScreen({ defaultFrom }: { defaultFrom: string }) {
   // Pro member view: paying (Supabase) or a dev account. Promo users get the
   // free plan view so they can upgrade.
   const showPro = hasPaidSubscription || isDevUser;
-  const headline = isDevUser ? "You have developer access" : showPro ? "You're on Pro" : "You're on the free plan";
+  // Pro through a company plan (Growth owner, or anyone on Plus), not paid for
+  // personally: the Pro view with no billing, buying or store management.
+  const companyPro = hasCompanyPro && !showPro && !storeOnlyPro;
+  const headline = isDevUser
+    ? "You have developer access"
+    : showPro
+    ? "You're on Pro"
+    : companyPro
+    ? "You have Pro through your company plan"
+    : "You're on the free plan";
 
   return (
     <SafeAreaView edges={["top"]} style={{ flex: 1, backgroundColor: colour.background }}>
@@ -619,6 +643,8 @@ export function SubscriptionScreen({ defaultFrom }: { defaultFrom: string }) {
               <Chip label="Pro trial" />
             ) : showPro ? (
               <Chip label="Paid" check />
+            ) : companyPro ? (
+              <Chip label="Company plan" check />
             ) : isPromo ? (
               <Chip label="Free trial" />
             ) : (
@@ -626,16 +652,24 @@ export function SubscriptionScreen({ defaultFrom }: { defaultFrom: string }) {
             )}
           </View>
 
-          {showPro ? (
+          {companyPro ? (
+            <>
+              <Text style={{ ...typography.h1, fontSize: 22, lineHeight: 28, color: colour.text }}>Unlimited uses</Text>
+              <ProgressBar fill={1} />
+              <Text style={{ ...typography.bodyM, lineHeight: 21, color: colour.textSub }}>
+                Pro comes with your company plan, so there is nothing to pay. Scan, add, track and export as much as you need.
+              </Text>
+            </>
+          ) : showPro ? (
             <>
               <Text style={{ ...typography.h1, fontSize: 22, lineHeight: 28, color: colour.text }}>Unlimited uses</Text>
               <ProgressBar fill={1} />
               <Text style={{ ...typography.bodyM, lineHeight: 21, color: colour.textSub }}>
                 {onStoreTrial
                   ? willRenew
-                    ? `Your free trial ends${nextDate ? ` on ${nextDate}` : " soon"}. After that, ${
-                        trialPlanPrice ?? "your plan"
-                      } is charged unless you cancel in ${storeName}.`
+                    ? trialPlanPrice
+                      ? `Your free trial ends${nextDate ? ` on ${nextDate}` : " soon"}. After that, ${trialPlanPrice} is charged unless you cancel in ${storeName}.`
+                      : `Your free trial ends${nextDate ? ` on ${nextDate}` : " soon"}. Manage it in ${storeName}.`
                     : `Your free trial ends${nextDate ? ` on ${nextDate}` : " soon"} and won't renew. You keep Pro until then.`
                   : "Scan, add, track and export as much as you need. Thank you for supporting MyExpense."}
               </Text>
@@ -686,7 +720,7 @@ export function SubscriptionScreen({ defaultFrom }: { defaultFrom: string }) {
         {/* Features */}
         <View style={{ gap: space.md }}>
           <Text style={{ ...typography.h3, fontSize: 17, color: colour.text }}>
-            {showPro ? "Your Pro plan includes" : "Pro gives you"}
+            {showPro || companyPro ? "Your Pro plan includes" : "Pro gives you"}
           </Text>
           <View style={{ gap: 10 }}>
             {FEATURES.map((f) => (
@@ -712,21 +746,21 @@ export function SubscriptionScreen({ defaultFrom }: { defaultFrom: string }) {
               sub={entitlement?.willRenew ? "Manage it in the store" : "Buy Pro again after this"}
             />
           </View>
-        ) : !showPro ? (
+        ) : companyPro ? null : !showPro ? (
           <View style={{ flexDirection: "row", gap: space.md }}>
             <PlanOption
               label="Monthly"
-              price={priceFor("monthly")}
-              period="per month"
+              price={priceLabel("monthly")}
+              period={priceFor("monthly") ? "per month" : ""}
               selected={selectedPlan === "monthly"}
-              onPress={() => selectPlan("monthly")}
+              onPress={() => (priceFor("monthly") || loading ? selectPlan("monthly") : refresh("paywall_retry").catch(() => {}))}
             />
             <PlanOption
               label="Annual"
-              price={priceFor("annual")}
-              period="per year"
+              price={priceLabel("annual")}
+              period={priceFor("annual") ? "per year" : ""}
               selected={selectedPlan === "annual"}
-              onPress={() => selectPlan("annual")}
+              onPress={() => (priceFor("annual") || loading ? selectPlan("annual") : refresh("paywall_retry").catch(() => {}))}
             />
           </View>
         ) : isDevUser ? null : (
@@ -734,7 +768,7 @@ export function SubscriptionScreen({ defaultFrom }: { defaultFrom: string }) {
             <InfoTile
               label="Billing"
               value={paidPlan === "annual" ? "Annual" : paidPlan === "monthly" ? "Monthly" : "Pro"}
-              sub={paidPlan ? `${priceFor(paidPlan)} per ${paidPlan === "annual" ? "year" : "month"}` : `Through ${storeLabel(storeName)}`}
+              sub={trialPlanPrice ?? `Through ${storeLabel(storeName)}`}
             />
             <InfoTile
               label={willRenew ? (onStoreTrial ? "First payment" : "Next payment") : onStoreTrial ? "Trial ends" : "Pro ends"}
@@ -763,17 +797,17 @@ export function SubscriptionScreen({ defaultFrom }: { defaultFrom: string }) {
         <View style={{ flexGrow: 1 }} />
 
         {/* Actions */}
-        {!isDevUser && (
+        {!isDevUser && !companyPro && (
           <View style={{ gap: space.md }}>
-            {!showPro && !storeOnlyPro && selectedTrial && (
+            {!showPro && !storeOnlyPro && selectedTrial && selectedPrice && (
               <Text style={{ ...typography.bodyM, fontFamily: typography.h2.fontFamily, color: colour.text, textAlign: "center" }}>
-                {trialHeadline(selectedTrial, priceFor(selectedPlan), selectedPlan)}
+                {trialHeadline(selectedTrial, selectedPrice, selectedPlan)}
               </Text>
             )}
             {!showPro && !storeOnlyPro ? (
               <TouchableOpacity
                 onPress={handlePurchase}
-                disabled={busy}
+                disabled={busy || !selectedPrice}
                 activeOpacity={0.85}
                 style={{
                   height: 56,
@@ -781,14 +815,14 @@ export function SubscriptionScreen({ defaultFrom }: { defaultFrom: string }) {
                   backgroundColor: colour.primary,
                   alignItems: "center",
                   justifyContent: "center",
-                  opacity: busy ? 0.6 : 1,
+                  opacity: busy || !selectedPrice ? 0.6 : 1,
                 }}
               >
                 {busy ? (
                   <ActivityIndicator color={colour.onPrimary} />
                 ) : (
                   <Text style={{ ...typography.btnL, fontSize: 17, fontFamily: typography.h2.fontFamily, color: colour.onPrimary }}>
-                    {selectedTrial ? "Start free trial" : "Upgrade to Pro"}
+                    {selectedTrial && selectedPrice ? "Start free trial" : "Upgrade to Pro"}
                   </Text>
                 )}
               </TouchableOpacity>
@@ -822,10 +856,10 @@ export function SubscriptionScreen({ defaultFrom }: { defaultFrom: string }) {
               Billed through {entitlement ? storeName : deviceStore}. Cancel anytime.
             </Text>
 
-            {!showPro && !storeOnlyPro && (
+            {!showPro && !storeOnlyPro && selectedPrice && (
               <Text style={{ ...typography.bodyS, color: colour.textSub, textAlign: "center", lineHeight: 18 }}>
                 {selectedTrial
-                  ? `${trialTerms(selectedTrial, priceFor(selectedPlan), selectedPlan, storePlatform)} By starting your free trial you ask for Pro to start straight away, and agree to our `
+                  ? `${trialTerms(selectedTrial, selectedPrice, selectedPlan, storePlatform)} By starting your free trial you ask for Pro to start straight away, and agree to our `
                   : "Renews automatically until cancelled. By upgrading you ask for Pro to start straight away, and agree to our "}
                 <Text style={{ color: colour.accentDeep, textDecorationLine: "underline" }} onPress={() => router.push("/terms" as any)}>
                   Terms

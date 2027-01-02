@@ -31,15 +31,20 @@ import {
 } from "@/lib/vat";
 import { validateVATNumber } from "@/lib/validation";
 import { shareCsvFile } from "@/services/csvExportService";
+import { assetService } from "@/services/assetService";
+import { vehicleLabel, vehicleService } from "@/services/vehicleService";
+import { shareVat201PDF } from "@/services/vat201Service";
 import { expenseService } from "@/services/expenseService";
 import { loadVehicleLogbook } from "@/services/vehicleLogbookService";
 import { withLogbookShare, type VehicleLogbook } from "@/lib/vehicleClaim";
 import { incomeService } from "@/services/incomeService";
 import { profileService } from "@/services/profileService";
 import { useAuthStore } from "@/stores/authStore";
+import { useActiveCompany, useCompanyStore } from "@/stores/companyStore";
 import { useExpenseStore } from "@/stores/expenseStore";
 import { colour, radius, space, typography } from "@/tokens";
 import { useFocusEffect, useRouter } from "expo-router";
+import { isEnabled } from "@/lib/featureFlags";
 import { useAppForeground } from "@/hooks/use-app-foreground";
 import React, { useCallback, useMemo, useState } from "react";
 import {
@@ -97,11 +102,19 @@ export default function VATSummaryScreen() {
   const { notice, showNotice } = useNotice();
   const [vatSaved, setVatSaved] = useState(false);
   const { activeTaxYear } = useExpenseStore();
+  // C12: in a company workspace the VAT status is the company's, not the
+  // owner's own (income and expenses already come from the open workspace).
+  const company = useActiveCompany();
+  const updateCompany = useCompanyStore((s) => s.update);
   const [loading, setLoading] = useState(true);
   const [expenses, setExpenses] = useState<any[]>([]);
   const [expensesLoading, setExpensesLoading] = useState(true);
   // Income entries that include VAT (output tax), any date.
   const [vatIncome, setVatIncome] = useState<any[]>([]);
+  // Company only (L5): every income entry, for the VAT201 worksheet's check
+  // of income without VAT, and the company's assets, for any sold.
+  const [allIncomeRows, setAllIncomeRows] = useState<any[]>([]);
+  const [makingVat201, setMakingVat201] = useState(false);
   // null until the user taps a chip: then the default follows VAT status.
   const [period, setPeriod] = useState<Period | null>(null);
   const [vatCategory, setVatCategory] = useState<VatCategory | null>(null);
@@ -111,6 +124,8 @@ export default function VATSummaryScreen() {
   const [trailing12Revenue, setTrailing12Revenue] = useState(0);
   const [vatRegistered, setVatRegistered] = useState(false);
   const [vatNumber, setVatNumber] = useState("");
+  // Name on a VAT-registered person's VAT201 worksheet.
+  const [ownerName, setOwnerName] = useState("");
   const [savingVat, setSavingVat] = useState(false);
 
   // See lib/vat.ts for the source (R2.3 million from 1 April 2026).
@@ -149,9 +164,18 @@ export default function VATSummaryScreen() {
         profileService.getProfile(user.id),
       ]);
       setVatIncome(allIncome.filter((i) => incomeVat(i) > 0));
-      setVatRegistered(profile?.vat_registered ?? false);
-      setVatNumber(profile?.vat_number ?? "");
-      setVatCategory(profile?.vat_category ?? null);
+      if (company || isEnabled("phase2_breaks")) setAllIncomeRows(allIncome);
+      setOwnerName(profile?.business_name || profile?.full_name || "");
+      if (company) {
+        // A company counts as VAT registered when it has a VAT number.
+        setVatRegistered(!!company.vat_number);
+        setVatNumber(company.vat_number ?? "");
+        setVatCategory(company.vat_category ?? null);
+      } else {
+        setVatRegistered(profile?.vat_registered ?? false);
+        setVatNumber(profile?.vat_number ?? "");
+        setVatCategory(profile?.vat_category ?? null);
+      }
 
       // Rolling 12-month business turnover for the VAT threshold. Salary and
       // other employment income aren't business turnover (VAT 404), and nor
@@ -168,7 +192,7 @@ export default function VATSummaryScreen() {
     } finally {
       setLoading(false);
     }
-  }, [user]);
+  }, [user, company]);
 
   const loadExpenses = useCallback(async () => {
     if (!user || !rangeStart || !rangeEnd) {
@@ -214,7 +238,8 @@ export default function VATSummaryScreen() {
     setVatPeriodOffset(0);
     if (!user) return;
     try {
-      await profileService.updateProfile(user.id, { vat_category: category });
+      if (company) await updateCompany(company.id, { vat_category: category });
+      else await profileService.updateProfile(user.id, { vat_category: category });
     } catch {
       showNotice({
         title: "Couldn't save your VAT months",
@@ -234,11 +259,18 @@ export default function VATSummaryScreen() {
     }
     setSavingVat(true);
     try {
-      await profileService.updateProfile(user.id, {
-        vat_registered: vatRegistered,
-        vat_number: vatRegistered ? vatNumber.trim() : null,
-        vat_category: vatRegistered ? vatCategory : null,
-      });
+      if (company) {
+        await updateCompany(company.id, {
+          vat_number: vatRegistered ? vatNumber.trim() : null,
+          vat_category: vatRegistered ? vatCategory : null,
+        });
+      } else {
+        await profileService.updateProfile(user.id, {
+          vat_registered: vatRegistered,
+          vat_number: vatRegistered ? vatNumber.trim() : null,
+          vat_category: vatRegistered ? vatCategory : null,
+        });
+      }
       setVatSaved(true);
     } catch {
       showNotice({
@@ -262,7 +294,9 @@ export default function VATSummaryScreen() {
   // Vehicle running costs: only the logbook share of the VAT (lib/vehicleClaim.ts).
   const entryClaimable = (e: any) => {
     if (!vatRegistered) return 0;
-    const logbook = logbooks[e.tax_year ?? taxYearForDate(e.expense_date)];
+    // The owner's own logbook never applies to the company's costs (as on
+    // the company Home's VAT card).
+    const logbook = company ? null : logbooks[e.tax_year ?? taxYearForDate(e.expense_date)];
     return claimableInputVat(logbook ? withLogbookShare(e, logbook) : e);
   };
   const claimableVAT = filtered.reduce((s, e) => s + entryClaimable(e), 0);
@@ -355,6 +389,44 @@ export default function VATSummaryScreen() {
     }
   };
 
+  // L5: the company's VAT201 worksheet for the VAT period on screen.
+  // Freelancers and sole proprietors who are VAT vendors get it too (phase2_breaks).
+  const canVat201 = (!!company || isEnabled("phase2_breaks")) && vatRegistered && effectivePeriod === "vatPeriod" && !!vatCategory && !!range && vatPeriodOffset <= 0;
+  const handleVat201 = async () => {
+    if (!range || !user) return;
+    setMakingVat201(true);
+    try {
+      const [assets, vehicles] = await Promise.all([
+        (company ? assetService.list(company.id) : assetService.listPersonal(user.id)).catch(() => []),
+        vehicleService.getVehicles(user.id),
+      ]);
+      await shareVat201PDF({
+        companyName: company ? company.name : ownerName,
+        vatNumber,
+        period: range,
+        periodLabel: vatPeriodLabel(range),
+        income: allIncomeRows.filter((i) => isInRange(i.date, range)),
+        expenses: filtered,
+        vehicles: vehicles.map((v) => ({
+          label: vehicleLabel(v),
+          vehicleType: v.vehicleType,
+          purchasePrice: v.purchasePrice,
+          vatClaimed: v.vatClaimed,
+          acquiredDate: v.acquiredDate,
+        })),
+        assetsSold: assets
+          .filter((a) => a.sold_on && isInRange(a.sold_on, range) && a.sold_for != null)
+          .map((a) => ({ name: a.name, sold_for: Number(a.sold_for), sold_on: a.sold_on! })),
+        generatedOn: new Date().toLocaleDateString("en-ZA", { day: "numeric", month: "long", year: "numeric" }),
+      });
+      showNotice({ title: "Your VAT201 figures are ready to type into eFiling." });
+    } catch {
+      showNotice({ title: "Couldn't make the VAT201 worksheet", message: "Please try again." });
+    } finally {
+      setMakingVat201(false);
+    }
+  };
+
   const periods: { key: Period; label: string }[] = [
     vatRegistered
       ? { key: "vatPeriod", label: "VAT period" }
@@ -371,14 +443,14 @@ export default function VATSummaryScreen() {
     >
       <StatusBar barStyle="dark-content" />
       <MXHeader
-        title="VAT summary"
+        title={company ? "VAT position" : "VAT summary"}
         subtitle={
           vatRegistered
             ? `VAT at ${(VAT_RATE * 100).toFixed(0)}% · Registered vendor${vatNumber ? ` · ${vatNumber}` : ""}`
             : `VAT at ${(VAT_RATE * 100).toFixed(0)}% · Not registered`
         }
         showBack
-        backLabel="Reports"
+        backLabel={company ? "Home" : "Reports"}
       />
 
       <ScrollView
@@ -417,7 +489,7 @@ export default function VATSummaryScreen() {
           <View style={{ flexDirection: "row", gap: space.sm }}>
             {[
               { label: "Not registered", value: false },
-              { label: "Yes — registered", value: true },
+              { label: "Yes, registered", value: true },
             ].map((opt) => (
               <TouchableOpacity
                 key={String(opt.value)}
@@ -460,7 +532,7 @@ export default function VATSummaryScreen() {
                 style={{ ...typography.bodyM, color: colour.text, paddingVertical: 4 }}
               />
               <Text style={{ fontSize: 11, color: colour.textSub, marginTop: 4 }}>
-                10 digits, starting with 4 — as issued by SARS
+                10 digits, starting with 4, as issued by SARS
               </Text>
 
               <Text style={{ ...typography.captionM, color: colour.textHint, letterSpacing: 0.5, marginTop: space.md, marginBottom: space.sm }}>
@@ -573,6 +645,15 @@ export default function VATSummaryScreen() {
               <Text style={{ fontSize: 10, color: colour.onNoir2, marginTop: 4, opacity: 0.8 }}>
                 Salary from a job doesn't count towards this.
               </Text>
+              {isEnabled("phase2_breaks") && !company && !vatRegistered && (
+                <Text
+                  onPress={() => router.push("/sars-guide?id=vat" as any)}
+                  accessibilityRole="link"
+                  style={{ fontSize: 12.5, fontWeight: "700", color: colour.primary, marginTop: space.sm }}
+                >
+                  How to register for VAT
+                </Text>
+              )}
             </View>
           );
         })()}
@@ -803,7 +884,9 @@ export default function VATSummaryScreen() {
                   <GroupRow label="VAT you can claim back" value={fmt(claimableVAT)} last />
                 </View>
                 <GroupTotal
-                  label={netVAT >= 0 ? "VAT to pay SARS" : "SARS owes you"}
+                  label={company
+                    ? netVAT >= 0 ? "VAT you owe SARS" : "SARS owes you VAT"
+                    : netVAT >= 0 ? "VAT to pay SARS" : "SARS owes you"}
                   value={fmt(Math.abs(netVAT))}
                   accent={netVAT < 0}
                 />
@@ -819,14 +902,14 @@ export default function VATSummaryScreen() {
               <InfoBanner
                 icon="checkmark.seal.fill"
                 title="Registered VAT vendor"
-                body={`You can claim back the VAT on your work costs. For costs that are partly personal (like your phone or car), you can only claim the work part. You can never claim VAT on entertainment or on buying a car.${vatNumber ? ` VAT number: ${vatNumber}.` : ""}`}
+                body={company ? `The company can claim back the VAT on its business costs. It can never claim VAT on entertainment or on buying a car.${vatNumber ? ` VAT number: ${vatNumber}.` : ""}` : `You can claim back the VAT on your work costs. For costs that are partly personal (like your phone or car), you can only claim the work part. You can never claim VAT on entertainment or on buying a car.${vatNumber ? ` VAT number: ${vatNumber}.` : ""}`}
                 style={{ marginBottom: space.xl }}
               />
             ) : (
               <InfoBanner
                 icon="percent"
                 title="Not VAT registered"
-                body={`You can't claim back any of this VAT until you're registered. It's shown as a cost, not a refund. You can choose to register once your business income is over ${fmtRand(VAT_VOLUNTARY_THRESHOLD)} a year, and you must register once it's over ${fmtRand(VAT_COMPULSORY_THRESHOLD)}. Change your status above once you're registered.`}
+                body={company ? `The company can't claim back any of this VAT until it's registered. It's shown as a cost, not a refund. A company can choose to register once its income is over ${fmtRand(VAT_VOLUNTARY_THRESHOLD)} a year, and must register once it's over ${fmtRand(VAT_COMPULSORY_THRESHOLD)}. Change the status above once it's registered.` : `You can't claim back any of this VAT until you're registered. It's shown as a cost, not a refund. You can choose to register once your business income is over ${fmtRand(VAT_VOLUNTARY_THRESHOLD)} a year, and you must register once it's over ${fmtRand(VAT_COMPULSORY_THRESHOLD)}. Change your status above once you're registered.`}
                 style={{ marginBottom: space.xl }}
               />
             )}
@@ -945,6 +1028,26 @@ export default function VATSummaryScreen() {
               ))
             )}
 
+            {canVat201 && (
+              <TouchableOpacity
+                onPress={handleVat201}
+                disabled={makingVat201}
+                accessibilityRole="button"
+                style={{
+                  marginTop: space.xl,
+                  borderRadius: radius.pill,
+                  backgroundColor: colour.primary,
+                  height: 52,
+                  alignItems: "center",
+                  justifyContent: "center",
+                  opacity: makingVat201 ? 0.6 : 1,
+                }}
+              >
+                <Text style={{ ...typography.btnL, color: colour.textOnPrimary }}>
+                  {makingVat201 ? "Making the worksheet..." : "Get my VAT201 figures"}
+                </Text>
+              </TouchableOpacity>
+            )}
             <TouchableOpacity
               onPress={handleExport}
               style={{

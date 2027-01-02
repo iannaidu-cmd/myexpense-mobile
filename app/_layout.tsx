@@ -1,6 +1,8 @@
 import { ErrorBoundary } from "@/components/ErrorBoundary";
 import { NoticeHost } from "@/components/NoticeHost";
 import { AuthGate } from "@/components/AuthGate";
+import { AnimatedSplash } from "@/components/AnimatedSplash";
+import { isEnabled } from "@/lib/featureFlags";
 import { FacebookOAuthModal } from "@/components/auth/FacebookOAuthModal";
 import { useColorScheme } from "@/hooks/use-color-scheme";
 import { configurePurchases } from "@/lib/purchases";
@@ -16,6 +18,7 @@ import {
     syncScheduledReminders,
 } from "@/services/notificationService";
 import { isWorkTypeId, PENDING_WORK_TYPE_KEY } from "@/lib/workType";
+import { isEarningType, PENDING_EARNING_TYPE_KEY } from "@/lib/roles";
 import { profileService } from "@/services/profileService";
 import { useAuthStore } from "@/stores/authStore";
 import { useExpenseStore } from "@/stores/expenseStore";
@@ -123,6 +126,22 @@ function ProfileSetupPrompt() {
     const key = `profileSetupPrompted:${user.id}`;
     (async () => {
       const profile = await profileService.getProfile(user.id);
+      // Phase 2: the welcome screen choice (A0). Saved once, for an account
+      // that hasn't picked yet; kept on the device to retry if the save fails.
+      const pendingEarning = await AsyncStorage.getItem(PENDING_EARNING_TYPE_KEY).catch(() => null);
+      if (isEarningType(pendingEarning)) {
+        if (!profile?.earning_type) {
+          try {
+            await useAuthStore.getState().setEarningType(pendingEarning);
+            await AsyncStorage.removeItem(PENDING_EARNING_TYPE_KEY).catch(() => {});
+            useVehicleStore.getState().syncWearAndTear(user.id, useExpenseStore.getState().activeTaxYear);
+          } catch {
+            checkedFor.current = null;
+          }
+        } else {
+          await AsyncStorage.removeItem(PENDING_EARNING_TYPE_KEY).catch(() => {});
+        }
+      }
       // Kept on the device if the save fails, so Profile setup (or the next
       // launch) can still use it.
       const pending = await AsyncStorage.getItem(PENDING_WORK_TYPE_KEY).catch(() => null);
@@ -366,6 +385,9 @@ function NotificationSetup() {
 
 const SPLASH_MIN_MS = 4000;
 const SPLASH_MAX_MS = 15000;
+// Phase 2 builds show the animated opening screen (AS); it runs its own
+// timing and fades out once the session check below has finished.
+const ANIMATED_SPLASH = isEnabled("phase2_roles");
 
 // Overlay opacity is controlled by RootLayout so it can fade out smoothly.
 // InlineSplash only handles the logo entrance animation.
@@ -387,6 +409,7 @@ function RootLayout() {
   const colorScheme = useColorScheme();
   const { initialise } = useAuthStore();
   const [splashDone, setSplashDone] = useState(false);
+  const [sessionReady, setSessionReady] = useState(false);
   const [splashOpacity] = useState(() => new Animated.Value(1));
   useFonts({
     Inter_400Regular,
@@ -401,6 +424,10 @@ function RootLayout() {
     SplashScreen.hideAsync();
     const timeout = new Promise<void>((resolve) => setTimeout(resolve, SPLASH_MAX_MS));
     Promise.race([initialise(), timeout]).then(() => {
+      if (ANIMATED_SPLASH) {
+        setSessionReady(true);
+        return;
+      }
       const elapsed = Date.now() - startMs;
       const remaining = Math.max(0, SPLASH_MIN_MS - elapsed);
       setTimeout(() => {
@@ -423,7 +450,10 @@ function RootLayout() {
       <FunnelTracker />
       <NotificationSetup />
       <FacebookOAuthModal />
-      <Stack>
+      {/* Every screen draws its own header (MXHeader). The default here stops a
+          screen that isn't listed below from showing its route name as a
+          header (company-setup, company-plans, company-details, sbc-check did). */}
+      <Stack screenOptions={{ headerShown: false }}>
         {/* ── Entry ── */}
         <Stack.Screen
           name="onboarding-step-1"
@@ -452,10 +482,6 @@ function RootLayout() {
         <Stack.Screen name="provisional-tax" options={{ headerShown: false }} />
         <Stack.Screen name="income-history" options={{ headerShown: false }} />
         <Stack.Screen name="income-detail" options={{ headerShown: false }} />
-        <Stack.Screen
-          name="income-vs-expenses"
-          options={{ headerShown: false }}
-        />
         {/* ── Expense Management ── */}
         <Stack.Screen name="add-expense-manual" options={{ headerShown: false }} />
         <Stack.Screen name="expense-detail" options={{ headerShown: false }} />
@@ -522,6 +548,32 @@ function RootLayout() {
         <Stack.Screen name="bank-accounts" options={{ headerShown: false }} />
         <Stack.Screen name="bank-import" options={{ headerShown: false }} />
         <Stack.Screen name="profile" options={{ headerShown: false }} />
+        {/* ── Phase 2 ── */}
+        <Stack.Screen name="role-change" options={{ headerShown: false }} />
+        <Stack.Screen name="sars-dates" options={{ headerShown: false }} />
+        <Stack.Screen name="my-irp5s" options={{ headerShown: false }} />
+          <Stack.Screen name="travel-check" options={{ headerShown: false }} />
+          <Stack.Screen name="travel-claim" options={{ headerShown: false }} />
+          <Stack.Screen name="deductions" options={{ headerShown: false }} />
+          <Stack.Screen name="retirement-medical" options={{ headerShown: false }} />
+          <Stack.Screen name="home-office-check" options={{ headerShown: false }} />
+          <Stack.Screen name="donations" options={{ headerShown: false }} />
+          <Stack.Screen name="working-abroad" options={{ headerShown: false }} />
+          <Stack.Screen name="tax-break" options={{ headerShown: false }} />
+          <Stack.Screen name="turnover-check" options={{ headerShown: false }} />
+          <Stack.Screen name="turnover-register" options={{ headerShown: false }} />
+          <Stack.Screen name="sars-guide" options={{ headerShown: false }} />
+          <Stack.Screen name="turnover-tax-summary" options={{ headerShown: false }} />
+          <Stack.Screen name="bad-debt" options={{ headerShown: false }} />
+          <Stack.Screen name="rental-properties" options={{ headerShown: false }} />
+          <Stack.Screen name="rental-property" options={{ headerShown: false }} />
+          <Stack.Screen name="rental-entry" options={{ headerShown: false }} />
+          <Stack.Screen name="owner-loans" options={{ headerShown: false }} />
+          <Stack.Screen name="owner-loan" options={{ headerShown: false }} />
+          <Stack.Screen name="things-sold" options={{ headerShown: false }} />
+          <Stack.Screen name="staff-certificates" options={{ headerShown: false }} />
+          <Stack.Screen name="balance-sheet" options={{ headerShown: false }} />
+          <Stack.Screen name="thing-sold" options={{ headerShown: false }} />
         <Stack.Screen
           name="notifications-settings"
           options={{ headerShown: false }}
@@ -580,7 +632,12 @@ function RootLayout() {
       {/* App-wide in-app notices (replaces native Alert.alert) */}
       <NoticeHost />
     </ThemeProvider>
-    {!splashDone && <InlineSplash opacity={splashOpacity} />}
+    {!splashDone &&
+      (ANIMATED_SPLASH ? (
+        <AnimatedSplash ready={sessionReady} onDone={() => setSplashDone(true)} />
+      ) : (
+        <InlineSplash opacity={splashOpacity} />
+      ))}
     </View>
     </ErrorBoundary>
   );

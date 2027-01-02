@@ -3,7 +3,16 @@ import { Text } from "react-native";
 import { Stack } from "expo-router";
 import { renderRouter, screen, act } from "expo-router/testing-library";
 
+jest.mock("@/stores/travelCheckStore", () => ({ useKeepsLogbook: () => true, useMayTrackTrips: () => true }));
+jest.mock("@/stores/companyStore", () => ({ useActiveCompany: () => null, useSideRole: () => "self_employed" }));
 jest.mock("@/components/ui/icon-symbol", () => ({ IconSymbol: () => null }));
+// The tab bars read how the person earns (lib/roles.ts) from the auth store.
+jest.mock("@/stores/authStore", () => ({
+  useAuthStore: (sel?: (s: { earningType: string }) => unknown) => {
+    const state = { earningType: "self_employed" };
+    return sel ? sel(state) : state;
+  },
+}));
 const TabsLayout = require("@/app/(tabs)/_layout").default;
 const TrackTab = require("@/app/(tabs)/add-expense").default;
 const ScanTab = require("@/app/(tabs)/scan").default;

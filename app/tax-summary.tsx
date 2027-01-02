@@ -788,7 +788,7 @@ export default function TaxSummaryScreen() {
                   }}
                 >
                   <Text style={{ fontSize: 13, fontWeight: "700", color: colour.text, marginBottom: 10 }}>
-                    Retirement Annuity (S11F)
+                    Retirement annuity
                   </Text>
                   {[
                     { label: "RA contributions", value: fmt(raContributions) },
@@ -822,7 +822,7 @@ export default function TaxSummaryScreen() {
                   }}
                 >
                   <Text style={{ fontSize: 13, fontWeight: "700", color: colour.text, marginBottom: 4 }}>
-                    Medical Aid Tax Credits (S6A)
+                    Medical aid tax credits
                   </Text>
                   <Text style={{ fontSize: 11, color: colour.text, marginBottom: 12, backgroundColor: colour.white, borderWidth: 1, borderColor: colour.border, borderRadius: 6, padding: 8 }}>
                     Medical Aid is a tax credit (reduces your tax bill directly), not a deduction from income. It is NOT included in your total deductions above.

@@ -29,6 +29,18 @@
 // once the 5-year retention period itself has elapsed — not built yet, see
 // the TODO below.
 //
+// What is removed and what is kept, table by table, is in
+// ../_shared/purgeAccount.ts.
+//
+// Modes (JSON body):
+// - {} (the daily cron): accounts whose grace period has passed.
+// - {"mode":"cleanup_purged"}: runs the current steps again on accounts
+//   already purged by an older version of this job (which left receipt
+//   files in sub-folders and some profile fields behind). Keeps each
+//   account's original purged_at and doesn't touch the login again.
+// - add "dry_run": true to either: lists the accounts and counts the files
+//   and rows that would change, and changes nothing.
+//
 // Five of the eight user-owned tables (expenses, income, profiles, receipts,
 // tax_summary) predate migration tracking and have no CREATE TABLE in this
 // repo, so cascade behavior was verified directly against the live schema
@@ -40,6 +52,14 @@
 // lifecycle by finally cascading away the retained expenses/income.
 
 import { createClient } from "npm:@supabase/supabase-js";
+import {
+  FULLY_DELETED_TABLES,
+  KEPT_CLAIM_STATUSES,
+  REMOVED_CLAIM_STATUSES,
+  listAllFiles,
+  purgeUserData,
+  type PurgeClient,
+} from "../_shared/purgeAccount.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -47,12 +67,29 @@ const corsHeaders = {
 };
 
 const GRACE_PERIOD_DAYS = 30;
-const RECEIPTS_BUCKET = "receipts";
 
-// Fully deleted — not part of the "transaction/expense record" retained per policy.
-// Order matters: mileage_trips before vehicles (FK). Odometer readings
-// cascade away with their vehicle.
-const FULLY_DELETED_TABLES = ["mileage_trips", "vehicles", "bank_accounts", "home_office_settings", "tax_summary"] as const;
+const json = (body: unknown, status = 200) =>
+  new Response(JSON.stringify(body), { status, headers: { ...corsHeaders, "Content-Type": "application/json" } });
+
+/** Rows and files that would change for one account (dry run). */
+async function preview(supabase: any, userId: string) {
+  const count = async (table: string, build: (q: any) => any) => {
+    const { count: n, error } = await build(supabase.from(table).select("*", { count: "exact", head: true }));
+    if (error) throw new Error(`${table}: ${error.message}`);
+    return n ?? 0;
+  };
+  const rows: Record<string, number> = {};
+  rows.receipts = await count("receipts", (q) => q.eq("user_id", userId));
+  for (const t of FULLY_DELETED_TABLES) rows[t] = await count(t, (q) => q.eq("user_id", userId));
+  rows.claims_removed = await count("claims", (q) => q.eq("user_id", userId).in("status", [...REMOVED_CLAIM_STATUSES]));
+  rows.claims_kept = await count("claims", (q) => q.eq("user_id", userId).in("status", [...KEPT_CLAIM_STATUSES]));
+  rows.company_members = await count("company_members", (q) => q.eq("user_id", userId));
+  rows.renewal_notices = await count("annual_renewal_notices", (q) => q.eq("user_id", userId).not("sent_to", "is", null));
+  rows.funnel_events = await count("funnel_events", (q) => q.eq("user_id", userId));
+  rows.expenses_with_slip = await count("expenses", (q) => q.eq("user_id", userId).not("storage_path", "is", null));
+  const files = await listAllFiles(supabase as PurgeClient, userId);
+  return { id: userId, files: files.length, rows };
+}
 
 Deno.serve(
   async (req) => {
@@ -64,11 +101,12 @@ Deno.serve(
     const providedSecret = authHeader.startsWith("Bearer ") ? authHeader.slice(7) : authHeader;
     const expectedSecret = Deno.env.get("ACCOUNT_DELETION_SECRET");
     if (!expectedSecret || providedSecret !== expectedSecret) {
-      return new Response(JSON.stringify({ error: "Unauthorized" }), {
-        status: 401,
-        headers: { ...corsHeaders, "Content-Type": "application/json" },
-      });
+      return json({ error: "Unauthorized" }, 401);
     }
+
+    const opts = await req.json().catch(() => ({}));
+    const cleanup = opts?.mode === "cleanup_purged";
+    const dryRun = opts?.dry_run === true;
 
     const supabaseUrl = Deno.env.get("SUPABASE_URL")!;
     const serviceKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
@@ -78,77 +116,44 @@ Deno.serve(
     const failed: { id: string; error: string }[] = [];
 
     try {
-      const cutoff = new Date(Date.now() - GRACE_PERIOD_DAYS * 86_400_000).toISOString();
-      const { data: dueProfiles, error: queryError } = await supabase
-        .from("profiles")
-        .select("id")
-        .not("deletion_requested_at", "is", null)
-        .is("purged_at", null)
-        .lte("deletion_requested_at", cutoff);
-
+      let query = supabase.from("profiles").select("id, purged_at");
+      if (cleanup) {
+        query = query.not("purged_at", "is", null);
+      } else {
+        const cutoff = new Date(Date.now() - GRACE_PERIOD_DAYS * 86_400_000).toISOString();
+        query = query.not("deletion_requested_at", "is", null).is("purged_at", null).lte("deletion_requested_at", cutoff);
+      }
+      const { data: due, error: queryError } = await query;
       if (queryError) throw new Error(queryError.message);
 
-      for (const { id: userId } of dueProfiles ?? []) {
+      if (dryRun) {
+        const accounts = [];
+        for (const { id } of due ?? []) accounts.push(await preview(supabase, id));
+        return json({ mode: cleanup ? "cleanup_purged" : "daily", dry_run: true, accounts });
+      }
+
+      for (const { id: userId, purged_at } of due ?? []) {
         try {
-          // Storage cleanup — receipt photos/OCR scans are fully deleted,
-          // only the underlying expense record (vendor, amount, category,
-          // date) is retained.
-          const { data: files } = await supabase.storage.from(RECEIPTS_BUCKET).list(userId, {
-            limit: 1000,
-          });
-          if (files && files.length > 0) {
-            const paths = files.map((f) => `${userId}/${f.name}`);
-            await supabase.storage.from(RECEIPTS_BUCKET).remove(paths);
+          // A clean-up keeps the original purge date: the 5-year retention
+          // clock runs from it.
+          const summary = await purgeUserData(supabase as unknown as PurgeClient, userId, purged_at ?? new Date().toISOString());
+
+          if (!cleanup) {
+            // Anonymise + permanently ban rather than delete — deleting the
+            // auth user would CASCADE away profiles and, through it, the
+            // expenses/income rows we just retained. Email and password are
+            // gone (satisfies the 30-day promise); the account can never sign
+            // in again (ban_duration comfortably outlasts the 5-year
+            // retention window this function itself enforces).
+            const { error: authUpdateError } = await supabase.auth.admin.updateUserById(userId, {
+              email: `deleted-${userId}@myexpense.co.za`,
+              password: crypto.randomUUID() + crypto.randomUUID(),
+              ban_duration: "87600h", // 10 years — the eventual 5-year final-purge job deletes the row long before this would ever expire
+            });
+            if (authUpdateError) throw new Error(`auth.updateUserById: ${authUpdateError.message}`);
           }
 
-          const { error: receiptsError } = await supabase.from("receipts").delete().eq("user_id", userId);
-          if (receiptsError) throw new Error(`receipts: ${receiptsError.message}`);
-
-          for (const table of FULLY_DELETED_TABLES) {
-            const { error } = await supabase.from(table).delete().eq("user_id", userId);
-            if (error) throw new Error(`${table}: ${error.message}`);
-          }
-
-          // Retain expenses — strip only the receipt/OCR references, which
-          // point at files just deleted above.
-          const { error: expensesError } = await supabase
-            .from("expenses")
-            .update({ receipt_url: null, storage_path: null, ocr_raw: null })
-            .eq("user_id", userId);
-          if (expensesError) throw new Error(`expenses: ${expensesError.message}`);
-
-          // income is retained as-is — no receipt/OCR fields on that table.
-
-          // Strip PII from the profile but keep the row alive: expenses/
-          // income/receipts/tax_summary all CASCADE from profiles.id, so
-          // deleting it would take the retained records down with it.
-          const { error: profileError } = await supabase
-            .from("profiles")
-            .update({
-              full_name: null,
-              business_name: null,
-              phone: null,
-              tax_number: null,
-              work_type: null,
-              push_token: null,
-              purged_at: new Date().toISOString(),
-            })
-            .eq("id", userId);
-          if (profileError) throw new Error(`profiles: ${profileError.message}`);
-
-          // Anonymise + permanently ban rather than delete — deleting the
-          // auth user would CASCADE away profiles and, through it, the
-          // expenses/income rows we just retained. Email and password are
-          // gone (satisfies the 30-day promise); the account can never sign
-          // in again (ban_duration comfortably outlasts the 5-year
-          // retention window this function itself enforces).
-          const { error: authUpdateError } = await supabase.auth.admin.updateUserById(userId, {
-            email: `deleted-${userId}@myexpense.co.za`,
-            password: crypto.randomUUID() + crypto.randomUUID(),
-            ban_duration: "87600h", // 10 years — the eventual 5-year final-purge job deletes the row long before this would ever expire
-          });
-          if (authUpdateError) throw new Error(`auth.updateUserById: ${authUpdateError.message}`);
-
+          console.log(`purge-deleted-accounts: ${userId} done, ${summary.filesRemoved} files removed, ${summary.slipsKept} claim slips kept`);
           purged.push(userId);
         } catch (e) {
           console.error(`purge-deleted-accounts: failed for user ${userId}:`, e);
@@ -156,15 +161,10 @@ Deno.serve(
         }
       }
 
-      return new Response(JSON.stringify({ purged, failed }), {
-        headers: { ...corsHeaders, "Content-Type": "application/json" },
-      });
+      return json({ mode: cleanup ? "cleanup_purged" : "daily", purged, failed });
     } catch (e) {
       console.error("purge-deleted-accounts error:", e);
-      return new Response(JSON.stringify({ error: e instanceof Error ? e.message : String(e) }), {
-        status: 500,
-        headers: { ...corsHeaders, "Content-Type": "application/json" },
-      });
+      return json({ error: e instanceof Error ? e.message : String(e) }, 500);
     }
   },
   { verifyJWT: false },

@@ -1,7 +1,9 @@
 import { MXHeader } from "@/components/MXHeader";
+import { ClaimFromCompany } from "@/components/ClaimSheet";
 import { MXTabBar } from "@/components/MXTabBar";
 import { IconSymbol } from "@/components/ui/icon-symbol";
-import { claimsVehicleCostsAsBusiness, EMPLOYEE_VEHICLE_NOTE } from "@/lib/workType";
+import { claimsVehicleCostsAsBusiness, employeeVehicleNote } from "@/lib/workType";
+import { useCanClaimTravel } from "@/stores/travelCheckStore";
 import { profileService } from "@/services/profileService";
 import { useAuthStore } from "@/stores/authStore";
 import { useExpenseStore } from "@/stores/expenseStore";
@@ -52,6 +54,7 @@ export default function MileageTripSummaryScreen() {
   const { user } = useAuthStore();
   // Salaried employees can't claim vehicle costs themselves (lib/workType.ts).
   const [isEmployee, setIsEmployee] = useState(false);
+  const canClaimTravel = useCanClaimTravel();
   useEffect(() => {
     if (!user) return;
     profileService
@@ -76,7 +79,6 @@ export default function MileageTripSummaryScreen() {
   const distanceKm = parseFloat(params.distanceKm ?? "0");
   const elapsed = parseInt(params.elapsed ?? "0", 10);
   const purpose = params.purpose ?? "Business Travel";
-  const itr12 = params.itr12 ?? "S11(a)";
   const note = params.note ?? "";
   const startTime = params.startTime ? new Date(params.startTime) : new Date();
 
@@ -300,7 +302,6 @@ export default function MileageTripSummaryScreen() {
             ITR12 compliance detail
           </Text>
           <DetailRow icon="tag.fill" label="Purpose" value={purpose} />
-          <DetailRow icon="doc.text.fill" label="SARS reference" value={itr12} />
           <DetailRow icon="calendar" label="Tax year" value={activeTaxYear} />
           {note ? <DetailRow icon="pencil" label="Reason" value={note} /> : null}
         </View>
@@ -313,6 +314,19 @@ export default function MileageTripSummaryScreen() {
             gap: space.sm,
           }}
         >
+          {/* Phase 2, D4: staff send the trip to their company. */}
+          {!!params.tripId && (
+            <ClaimFromCompany
+              record={{
+                kind: "trip",
+                tripId: params.tripId,
+                description: note.trim() || purpose,
+                date: startTime.toISOString(),
+                km: distanceKm,
+              }}
+            />
+          )}
+
           {/* View in history */}
           <TouchableOpacity
             onPress={() => router.replace("/mileage-history")}
@@ -375,7 +389,7 @@ export default function MileageTripSummaryScreen() {
         >
           <Text style={{ ...typography.bodyXS, color: colour.text }}>
             {isEmployee
-              ? `${EMPLOYEE_VEHICLE_NOTE} Check with a tax practitioner before you file.`
+              ? `${employeeVehicleNote(canClaimTravel)} Check with a tax practitioner before you file.`
               : "If you work for yourself, you claim the work share of what your vehicle really costs you: fuel, insurance, repairs, licence, finance charges and wear & tear. The work share is your work km from this logbook compared to all the km you drove. Check with a tax practitioner before you file."}
           </Text>
         </View>

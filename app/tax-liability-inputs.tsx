@@ -4,15 +4,19 @@ import { MXHeader } from "@/components/MXHeader";
 import { MXInput } from "@/components/MXInput";
 import { MXTabBar } from "@/components/MXTabBar";
 import { IconSymbol } from "@/components/ui/icon-symbol";
+import { isEnabled } from "@/lib/featureFlags";
 import { displayDateToISO, formatDateInputDDMMYYYY, isoToDisplayDate } from "@/lib/dateInput";
 import { firstError, validateDateOfBirth, validateNonNegativeAmount } from "@/lib/validation";
 import { expenseService } from "@/services/expenseService";
 import { incomeService } from "@/services/incomeService";
 import { profileService } from "@/services/profileService";
-import { taxLiabilityService } from "@/services/taxLiabilityService";
+import { phase2Business, phase2LocalInterest, priorTaxYear, taxLiabilityService } from "@/services/taxLiabilityService";
+import { STOCK_CATEGORY } from "@/constants/categories";
+import { INTEREST_EXEMPTION_FROM_65, INTEREST_EXEMPTION_UNDER_65 } from "@/lib/taxRules";
 import { useAuthStore } from "@/stores/authStore";
 import { useExpenseStore } from "@/stores/expenseStore";
 import { irp5TotalPAYE, useIRP5Store } from "@/stores/irp5Store";
+import { deductionsFor, employeeEstimateAdjustments } from "@/services/travelClaimService";
 import { colour, radius, space, typography } from "@/tokens";
 import { useFocusEffect, useRouter } from "expo-router";
 import React, { useCallback, useEffect, useRef, useState } from "react";
@@ -28,6 +32,8 @@ import {
   View,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
+
+const rand = (n: number) => `R ${n.toLocaleString("en-ZA")}`;
 
 // ─── Tax Liability — Inputs ───────────────────────────────────────────────────
 // Collects everything lib/taxLiability.ts needs beyond logged income/expenses:
@@ -184,6 +190,17 @@ export default function TaxLiabilityInputsScreen() {
   const [lumpSumEntries, setLumpSumEntries] = useState<LumpSumEntryState[]>([emptyLumpSumEntry(0)]);
   const nextLumpSumId = useRef(1);
   const [priorLumpSums, setPriorLumpSums] = useState("");
+  // Phase 2 (F12): last year's assessed loss, from the ITA34.
+  const showLoss = isEnabled("phase2_breaks");
+  const [assessedLoss, setAssessedLoss] = useState("");
+  const [lossRingFenced, setLossRingFenced] = useState(false);
+  // Interest earned in South Africa inside "Other income" (interest exemption).
+  const [otherInterest, setOtherInterest] = useState("");
+  // Stock on hand on the last day of the year (s22). Asked only when stock
+  // was logged this year or there was stock on hand at the start of it.
+  const [closingStock, setClosingStock] = useState("");
+  const [openingStock, setOpeningStock] = useState(0);
+  const [stockLogged, setStockLogged] = useState(0);
 
   // Accordion state for the staged wizard — starts expanded for whichever
   // sections are still empty, collapsed for ones already filled. Set once
@@ -222,6 +239,11 @@ export default function TaxLiabilityInputsScreen() {
       setMedicalAidMonthly(profile?.medical_aid_monthly ? String(profile.medical_aid_monthly) : "");
       setMedicalAidDependants(profile?.medical_aid_dependants ?? 0);
       setVatRegistered(profile?.vat_registered ?? false);
+      if (showLoss) {
+        setStockLogged(breakdown[STOCK_CATEGORY] ?? 0);
+        const prior = await taxLiabilityService.getEstimate(user.id, priorTaxYear(activeTaxYear)).catch(() => null);
+        setOpeningStock(Math.max(0, Number(prior?.closing_stock ?? 0)));
+      }
 
       // IRP5 gross salary is already counted automatically (it's saved into
       // the income table when logged via Add IRP5 Income — see
@@ -257,6 +279,10 @@ export default function TaxLiabilityInputsScreen() {
         setPriorLumpSums(
           existing.prior_retirement_severance_lump_sums ? String(existing.prior_retirement_severance_lump_sums) : "",
         );
+        setAssessedLoss(existing.assessed_loss_brought_forward ? String(existing.assessed_loss_brought_forward) : "");
+        setLossRingFenced(!!existing.assessed_loss_ring_fenced);
+        setOtherInterest(existing.other_interest ? String(existing.other_interest) : "");
+        setClosingStock(existing.closing_stock != null ? String(existing.closing_stock) : "");
         setRaPrefilled(false);
         setPaidPrefilled(false);
       } else {
@@ -273,7 +299,7 @@ export default function TaxLiabilityInputsScreen() {
     } finally {
       setLoading(false);
     }
-  }, [user, activeTaxYear, loadIRP5]);
+  }, [user, activeTaxYear, loadIRP5, showLoss]);
 
   useFocusEffect(useCallback(() => { loadData(); }, [loadData]));
 
@@ -286,6 +312,9 @@ export default function TaxLiabilityInputsScreen() {
     const raNorm = raContributions.trim() || "0";
     const paidNorm = taxAlreadyPaid.trim() || "0";
     const priorLumpSumsNorm = priorLumpSums.trim() || "0";
+    const assessedLossNorm = assessedLoss.trim() || "0";
+    const closingStockNorm = closingStock.trim() || "0";
+    const otherInterestNorm = otherInterest.trim() || "0";
 
     const normalisedLumpSumEntries = lumpSumEntries.map((entry) => ({
       ...entry,
@@ -315,6 +344,12 @@ export default function TaxLiabilityInputsScreen() {
       validateNonNegativeAmount(paidNorm, "Tax already paid"),
       ...lumpSumErrors,
       validateNonNegativeAmount(priorLumpSumsNorm, "Earlier retirement or severance lump sums"),
+      showLoss ? validateNonNegativeAmount(assessedLossNorm, "Loss from last year") : null,
+      showStock ? validateNonNegativeAmount(closingStockNorm, "Stock you still had") : null,
+      showLoss ? validateNonNegativeAmount(otherInterestNorm, "Interest earned in South Africa") : null,
+      showLoss && parseFloat(otherInterestNorm) > parseFloat(otherIncomeNorm)
+        ? "Interest earned in South Africa can't be more than your other income."
+        : null,
     );
     if (error) {
       showNotice({ title: "Check your entries", message: error });
@@ -332,7 +367,17 @@ export default function TaxLiabilityInputsScreen() {
           medical_aid_dependants: medicalAidDependants,
         }),
       ]);
-      const businessTaxableIncome = Math.max(0, incomeTotals.totalIncome - expenseTotals.totalDeductions);
+      // Phase 2 employees: travel claim off, IRP5 PAYE as the floor for tax
+      // already paid. No change for anyone else (services/travelClaimService.ts).
+      const savedRow = await taxLiabilityService.getEstimate(user.id, activeTaxYear);
+      const adj = await employeeEstimateAdjustments(user.id, activeTaxYear, parseFloat(paidNorm), savedRow);
+      // Phase 2 (F12): the stock change and salary. Zero without the flag.
+      const closingValue = showStock ? parseFloat(closingStockNorm) : savedRow?.closing_stock ?? null;
+      const p2 = await phase2Business(user.id, activeTaxYear, closingValue);
+      const businessTaxableIncome = Math.max(
+        0,
+        incomeTotals.totalIncome - deductionsFor(expenseTotals, adj) - adj.travelClaim - adj.foreignExempt + p2.stockChange + (p2.assetRecoupments ?? 0),
+      );
 
       const [primaryLumpSum, ...additionalLumpSumEntries] = normalisedLumpSumEntries;
 
@@ -340,8 +385,23 @@ export default function TaxLiabilityInputsScreen() {
         tax_year: activeTaxYear,
         other_taxable_income: parseFloat(otherIncomeNorm),
         retirement_annuity_contributions: parseFloat(raNorm),
-        tax_already_paid: parseFloat(paidNorm),
-        donations_ytd: null,
+        tax_already_paid: adj.taxAlreadyPaid,
+        // Donations are saved on the Deductions screen (Phase 2); keep them.
+        donations_ytd: savedRow?.donations_ytd ?? null,
+        // Only Phase 2 builds send it; others keep whatever is saved.
+        assessed_loss_brought_forward: showLoss
+          ? (parseFloat(assessedLossNorm) > 0 ? parseFloat(assessedLossNorm) : null)
+          : undefined,
+        assessed_loss_ring_fenced: showLoss ? (parseFloat(assessedLossNorm) > 0 ? lossRingFenced : null) : undefined,
+        closing_stock: showStock ? (closingStock.trim() ? parseFloat(closingStockNorm) : null) : undefined,
+        other_interest: showLoss ? (parseFloat(otherInterestNorm) > 0 ? parseFloat(otherInterestNorm) : null) : undefined,
+        remuneration: p2.remuneration,
+        tradeProfit: Math.max(0, businessTaxableIncome - (p2.remuneration ?? 0) - (p2.otherSection ?? 0)),
+        localInterest: phase2LocalInterest(p2, parseFloat(otherInterestNorm), parseFloat(otherIncomeNorm)),
+        taxableCapitalGain: p2.taxableCapitalGain,
+        exemptDividends: p2.exemptDividends,
+        foreignTaxableIncome: p2.foreignTaxableIncome,
+        foreignTaxPaid: p2.foreignTaxPaid,
         retirement_severance_lump_sum: parseFloat(primaryLumpSum.amountNorm),
         prior_retirement_severance_lump_sums: parseFloat(priorLumpSumsNorm),
         actual_lump_sum_tax: primaryLumpSum.useActualTax ? parseFloat(primaryLumpSum.actualTaxNorm) : null,
@@ -352,6 +412,7 @@ export default function TaxLiabilityInputsScreen() {
             actualTax: entry.useActualTax ? parseFloat(entry.actualTaxNorm) : null,
           })),
         businessTaxableIncome,
+        extraRetirementContributions: adj.retirementFromWork,
         dateOfBirth: dobIso,
         medicalAidDependants,
       });
@@ -373,9 +434,12 @@ export default function TaxLiabilityInputsScreen() {
   const retirementAnnuityDone = raContributions.trim() !== "";
   const lumpSumDone = lumpSumEntries.some((e) => e.amount.trim() !== "") || priorLumpSums.trim() !== "";
   const taxPaidDone = taxAlreadyPaid.trim() !== "";
-  const sectionsDone = [personalDone, true, otherIncomeDone, medicalAidDone, retirementAnnuityDone, lumpSumDone, taxPaidDone]
+  const lossDone = assessedLoss.trim() !== "";
+  const showStock = showLoss && (stockLogged > 0 || openingStock > 0 || closingStock.trim() !== "");
+  const stockDone = closingStock.trim() !== "";
+  const sectionsDone = [personalDone, true, otherIncomeDone, medicalAidDone, retirementAnnuityDone, lumpSumDone, taxPaidDone, ...(showLoss ? [lossDone] : []), ...(showStock ? [stockDone] : [])]
     .filter(Boolean).length;
-  const totalSections = 7;
+  const totalSections = 7 + (showLoss ? 1 : 0) + (showStock ? 1 : 0);
 
   // Expand whatever's still empty, collapse whatever's already filled — once,
   // right after the initial load finishes (see the accordion state comment
@@ -390,6 +454,8 @@ export default function TaxLiabilityInputsScreen() {
       retirementAnnuity: !retirementAnnuityDone,
       lumpSum: !lumpSumDone,
       taxPaid: !taxPaidDone,
+      loss: !lossDone,
+      stock: !stockDone,
     });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [loading]);
@@ -471,7 +537,7 @@ export default function TaxLiabilityInputsScreen() {
                   </Text>
                   <Text style={{ ...typography.hintText, color: colour.textSub, marginTop: 2 }}>
                     As a registered vendor you claim VAT back separately via VAT201, so your business expenses are
-                    deducted excluding VAT — this changes the refund or bill estimate below. Manage your
+                    deducted excluding VAT. This changes the refund or bill estimate below. Manage your
                     registration in the VAT area.
                   </Text>
                 </View>
@@ -493,8 +559,18 @@ export default function TaxLiabilityInputsScreen() {
                 onChangeText={setOtherIncome}
                 placeholder="0"
                 keyboardType="decimal-pad"
-                hint="Money you earned that is NOT already in this app — for example rental income, or money from another country. If you already added a salary using Add Income or Add IRP5 Income, do not add it again here."
+                hint="Money you earned that is NOT already in this app, for example rental income, or money from another country. If you already added a salary using Add Income or Add IRP5 Income, do not add it again here."
               />
+              {showLoss && otherIncome.trim() !== "" && parseFloat(otherIncome) > 0 && (
+                <MXInput
+                  label="Of this, interest earned in South Africa"
+                  value={otherInterest}
+                  onChangeText={setOtherInterest}
+                  placeholder="0"
+                  keyboardType="decimal-pad"
+                  hint={`Interest from South African banks and investments. The first ${rand(INTEREST_EXEMPTION_UNDER_65)} a year is tax-free (${rand(INTEREST_EXEMPTION_FROM_65)} from age 65). Interest you added with Add Income is counted already.`}
+                />
+              )}
             </AccordionSection>
 
             <AccordionSection
@@ -576,7 +652,7 @@ export default function TaxLiabilityInputsScreen() {
               onToggle={() => toggleSection("lumpSum")}
             >
               <Text style={{ ...typography.hintText, color: colour.textSub }}>
-                A once-off payout from retirement, retrenchment (severance), or death — look for IRP5 source code
+                A once-off payout from retirement, retrenchment (severance), or death. Look for IRP5 source code
                 3901 (retirement), 3907 or 3922 (severance), or 3915 (death benefit). SARS taxes this on its own
                 separate table, with the first R550,000 (lifetime) tax-free, so keep it out of Other income above.
               </Text>
@@ -608,7 +684,7 @@ export default function TaxLiabilityInputsScreen() {
                     onChangeText={(t) => updateLumpSumEntry(entry.id, { amount: t })}
                     placeholder="0"
                     keyboardType="decimal-pad"
-                    hint="The GROSS amount before tax was taken off — the figure next to the source code on your IRP5, not the amount that actually landed in your bank account."
+                    hint="The GROSS amount before tax was taken off: the figure next to the source code on your IRP5, not the amount that actually landed in your bank account."
                   />
                   <View
                     style={{
@@ -623,10 +699,10 @@ export default function TaxLiabilityInputsScreen() {
                         I know the actual tax from a SARS directive
                       </Text>
                       <Text style={{ ...typography.hintText, color: colour.textSub, marginTop: 2 }}>
-                        Retirement/severance lump sums usually come with a SARS tax directive (form IRP3(a)) — a
+                        Retirement/severance lump sums usually come with a SARS tax directive (form IRP3(a)): a
                         letter from SARS to your employer or fund saying exactly how much tax to deduct. If you have
-                        one, switch this on and enter that exact amount instead of using our R550,000-table estimate
-                        — the directive is more accurate because SARS can see things this app cannot, like every
+                        one, switch this on and enter that exact amount instead of using our R550,000-table estimate.
+                        The directive is more accurate because SARS can see things this app cannot, like every
                         lump sum you have ever received.
                       </Text>
                     </View>
@@ -644,7 +720,7 @@ export default function TaxLiabilityInputsScreen() {
                       onChangeText={(t) => updateLumpSumEntry(entry.id, { actualTax: t })}
                       placeholder="0"
                       keyboardType="decimal-pad"
-                      hint="The exact 'tax on lump sum' figure shown on your SARS tax directive (IRP3(a)) or IRP5 — not the amount you received after tax was already deducted."
+                      hint="The exact 'tax on lump sum' figure shown on your SARS tax directive (IRP3(a)) or IRP5, not the amount you received after tax was already deducted."
                     />
                   )}
                 </View>
@@ -683,10 +759,76 @@ export default function TaxLiabilityInputsScreen() {
                 hint={
                   paidPrefilled
                     ? "We used the tax already taken from your salary. If you also paid SARS directly, add that too. You can change this number."
-                    : "Tax already taken from your pay, or tax you paid to SARS yourself. This is not VAT — VAT is shown in VAT Summary."
+                    : "Tax already taken from your pay, or tax you paid to SARS yourself. This is not VAT. VAT is shown in VAT Summary."
                 }
               />
             </AccordionSection>
+
+            {showLoss && (
+              <AccordionSection
+                title="Loss from last year you can still use"
+                summary={assessedLoss.trim() ? `R ${assessedLoss}` : undefined}
+                done={lossDone}
+                stepNumber={8}
+                expanded={!!expanded.loss}
+                onToggle={() => toggleSection("loss")}
+              >
+                <MXInput
+                  label="Loss from last year you can still use"
+                  value={assessedLoss}
+                  onChangeText={setAssessedLoss}
+                  placeholder="0"
+                  keyboardType="decimal-pad"
+                  hint="On your SARS assessment (ITA34) for last year, shown as the assessed loss carried forward. Leave it empty if there is none."
+                />
+                <Text style={{ ...typography.hintText, color: colour.textSub, marginTop: space.sm }}>
+                  This lowers the income you pay tax on in your Home estimate, tax summary and ITR12 pack. You don&apos;t type it into your ITR12: SARS takes it off from its own records.
+                </Text>
+                {assessedLoss.trim() !== "" && parseFloat(assessedLoss) > 0 && (
+                  <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", paddingTop: space.md }}>
+                    <View style={{ flex: 1, marginRight: space.md }}>
+                      <Text style={{ fontSize: 13, fontWeight: "600", color: colour.text }}>
+                        SARS ring-fenced this loss
+                      </Text>
+                      <Text style={{ ...typography.hintText, color: colour.textSub, marginTop: 2 }}>
+                        Your assessment says so if it did. Then the loss only comes off profit from the same business, not your salary or other income.
+                      </Text>
+                    </View>
+                    <Switch
+                      value={lossRingFenced}
+                      onValueChange={setLossRingFenced}
+                      trackColor={{ false: colour.border, true: colour.accent }}
+                      thumbColor={colour.white}
+                    />
+                  </View>
+                )}
+              </AccordionSection>
+            )}
+
+            {showStock && (
+              <AccordionSection
+                title="Stock you still have"
+                summary={closingStock.trim() ? `R ${closingStock}` : undefined}
+                done={stockDone}
+                stepNumber={showLoss ? 9 : 8}
+                expanded={!!expanded.stock}
+                onToggle={() => toggleSection("stock")}
+              >
+                <MXInput
+                  label="Stock you still had on the last day of the tax year"
+                  value={closingStock}
+                  onChangeText={setClosingStock}
+                  placeholder="0"
+                  keyboardType="decimal-pad"
+                  hint="What you paid for the stock and materials you had not sold or used by the end of February. Count it on that day. Leave it at 0 if you had none."
+                />
+                <Text style={{ ...typography.hintText, color: colour.textSub, marginTop: space.sm }}>
+                  {openingStock > 0
+                    ? `You had R ${openingStock.toLocaleString("en-ZA")} of stock at the start of this year (last year's figure). It is added to this year's cost, and what you still have is taken off.`
+                    : "What you still have is taken off this year's cost. You claim it next year, when you sell or use it."}
+                </Text>
+              </AccordionSection>
+            )}
 
             <MXButton
               label="Calculate my estimate"

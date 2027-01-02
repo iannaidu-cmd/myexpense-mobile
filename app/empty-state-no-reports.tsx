@@ -114,7 +114,7 @@ function QuickAction({
       activeOpacity={0.8}
       style={{
         flex: 1,
-        backgroundColor: colour.surface1,
+        backgroundColor: colour.white,
         borderRadius: radius.md,
         alignItems: "center",
         paddingVertical: space.md,

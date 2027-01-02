@@ -448,8 +448,8 @@ function IdleState({ onPick, loading }: { onPick: () => void; loading: boolean }
           SUPPORTED FORMATS
         </Text>
         {[
-          ["CSV (.csv)", "Comma-separated values — most common bank export"],
-          ["OFX / QFX (.ofx, .qfx)", "Open Financial Exchange — downloadable from most SA banks"],
+          ["CSV (.csv)", "Comma-separated values, the most common bank export"],
+          ["OFX / QFX (.ofx, .qfx)", "Open Financial Exchange, downloadable from most SA banks"],
         ].map(([fmt, desc]) => (
           <View
             key={fmt}
@@ -1059,7 +1059,7 @@ export default function BankImportScreen() {
               onPress={handleImport}
               disabled={importing || selectedCount === 0 || phonePctMissing}
               style={{
-                backgroundColor: selectedCount > 0 && !phonePctMissing ? colour.primary : colour.surface2,
+                backgroundColor: selectedCount > 0 && !phonePctMissing ? colour.primary : colour.border,
                 paddingVertical: 14,
                 alignItems: "center",
                 flexDirection: "row",

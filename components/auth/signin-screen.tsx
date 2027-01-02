@@ -208,7 +208,8 @@ export function SigninScreen() {
       }
       await saveBiometricSession(data.session.user.email ?? stored.email, data.session.access_token, data.session.refresh_token);
       logLogin("biometric");
-      useAuthStore.setState({ user: { id: data.session.user.id, email: data.session.user.email ?? "" }, isAuthenticated: true });
+      // Loads the profile first, so Home opens on the right role.
+      await useAuthStore.getState().finishSignIn(data.session.user.id, data.session.user.email ?? "");
       router.replace("/(tabs)");
     } catch {
       showNotice({ title: "Couldn't sign you in", message: "Please sign in with your email and password." });

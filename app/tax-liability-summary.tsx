@@ -1,3 +1,4 @@
+import { CGT_ANNUAL_EXCLUSION, CGT_INCLUSION_RATE_PERSON } from "@/lib/taxRules";
 import { MXButton } from "@/components/MXButton";
 import { MXHeader } from "@/components/MXHeader";
 import { MXTabBar } from "@/components/MXTabBar";
@@ -57,6 +58,9 @@ export default function TaxLiabilitySummaryScreen() {
   const [result, setResult] = useState<TaxLiabilityResult | null>(null);
   const [businessTaxableIncome, setBusinessTaxableIncome] = useState(0);
   const [otherIncome, setOtherIncome] = useState(0);
+  const [travelClaim, setTravelClaim] = useState(0);
+  const [foreignExempt, setForeignExempt] = useState(0);
+  const [retirementFromWork, setRetirementFromWork] = useState(0);
   const [showWhyModal, setShowWhyModal] = useState(false);
 
   const loadData = useCallback(async () => {
@@ -75,6 +79,9 @@ export default function TaxLiabilitySummaryScreen() {
       setResult(calculateTaxLiability(refreshed.input));
       setBusinessTaxableIncome(refreshed.input.businessTaxableIncome);
       setOtherIncome(refreshed.input.otherTaxableIncome);
+      setTravelClaim(refreshed.travelClaim);
+      setForeignExempt(refreshed.foreignExempt);
+      setRetirementFromWork(refreshed.adjustments.retirementFromWork);
     } catch (e) {
       console.error("TaxLiabilitySummary load error:", e);
     } finally {
@@ -195,9 +202,42 @@ export default function TaxLiabilitySummaryScreen() {
             <Row label="Income added in MyExpense" value={fmt(businessTaxableIncome)} />
             <Text style={{ ...typography.hintText, color: colour.textHint, marginBottom: 8 }}>
               Your freelance income and expenses, plus any salary you added using Add Income or Add IRP5 Income.
+              {travelClaim > 0 ? ` Your travel claim of ${fmt(travelClaim)} is already taken off.` : ""}
+              {foreignExempt > 0 ? ` ${fmt(foreignExempt)} you earned working abroad is left out, as it may be tax-free.` : ""}
             </Text>
             <Row label="Other income" value={fmt(otherIncome)} />
-            <Row label="Less: Retirement annuity" value={`− ${fmt(result.retirementAnnuityDeductible)}`} neg />
+            {result.interestExempt > 0 && (
+              <Row label="Less: Tax-free interest" value={`− ${fmt(result.interestExempt)}`} neg />
+            )}
+            {(result.dividendsExempt ?? 0) > 0 && (
+              <Row label="Less: Tax-free dividends" value={`− ${fmt(result.dividendsExempt)}`} neg />
+            )}
+            {(result.taxableCapitalGain ?? 0) > 0 && (
+              <>
+                <Row label="Plus: Taxed part of things you sold" value={fmt(result.taxableCapitalGain)} />
+                <Text style={{ ...typography.hintText, color: colour.textHint, marginBottom: 8 }}>
+                  {`${Math.round(CGT_INCLUSION_RATE_PERSON * 100)}% of your profit on things you sold this year, after the first ${fmt(CGT_ANNUAL_EXCLUSION)}. See Me, Things you sold.`}
+                </Text>
+              </>
+            )}
+            {result.assessedLossUsed > 0 && (
+              <>
+                <Row label="Less: Loss from last year" value={`− ${fmt(result.assessedLossUsed)}`} neg />
+                {result.assessedLossLeft > 0 && (
+                  <Text style={{ ...typography.hintText, color: colour.textHint, marginBottom: 8 }}>
+                    {`${fmt(result.assessedLossLeft)} of the loss is left to use next year.`}
+                  </Text>
+                )}
+              </>
+            )}
+            <Row
+              label={retirementFromWork > 0 ? "Less: Retirement savings" : "Less: Retirement annuity"}
+              value={`− ${fmt(result.retirementAnnuityDeductible)}`}
+              neg
+            />
+            {result.donationsDeductible > 0 && (
+              <Row label="Less: Donations" value={`− ${fmt(result.donationsDeductible)}`} neg />
+            )}
             <View style={{ height: 1, backgroundColor: colour.borderLight, marginVertical: 8 }} />
             <Row label="Income SARS will tax" value={fmt(result.taxableIncome)} bold />
 
@@ -219,6 +259,9 @@ export default function TaxLiabilitySummaryScreen() {
             )}
             {result.additionalMedicalCredit > 0 && (
               <Row label="Less: Extra medical costs discount" value={`− ${fmt(result.additionalMedicalCredit)}`} neg />
+            )}
+            {(result.foreignTaxCredit ?? 0) > 0 && (
+              <Row label="Less: Tax paid overseas" value={`− ${fmt(result.foreignTaxCredit)}`} neg />
             )}
             <View style={{ height: 1, backgroundColor: colour.borderLight, marginVertical: 8 }} />
             <Row label="Tax on your normal income" value={fmt(result.taxAfterCredits)} bold />

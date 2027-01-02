@@ -1,4 +1,5 @@
 import { trackFunnel, trackFirstAction } from "@/services/funnelService";
+import { ClaimFromCompany } from "@/components/ClaimSheet";
 import { ConfirmModal } from "@/components/ConfirmModal";
 import { MXButton } from "@/components/MXButton";
 import { MXHeader } from "@/components/MXHeader";
@@ -10,7 +11,11 @@ import { useNotice } from "@/components/useNotice";
 import { VehiclePicker } from "@/components/VehiclePicker";
 import { FREE_USE_LIMIT, FREE_USES_DONE_MESSAGE, FREE_USES_DONE_TITLE } from "@/constants/freeTier";
 import { countFreeUses } from "@/services/freeUsageService";
-import { TRIP_PURPOSES } from "@/constants/tripPurposes";
+import { TRIP_PURPOSES as LIVE_TRIP_PURPOSES, WORK_TRIP_PURPOSES } from "@/constants/tripPurposes";
+import { isEnabled } from "@/lib/featureFlags";
+
+// The same trip types as the tracker's New trip sheet.
+const TRIP_PURPOSES: { label: string }[] = isEnabled("phase2_roles") ? WORK_TRIP_PURPOSES : LIVE_TRIP_PURPOSES;
 import {
   displayDateToISO,
   formatDateInputDDMMYYYY,
@@ -455,6 +460,18 @@ export default function MileageTripEditScreen() {
               </View>
             </SectionCard>
 
+            {/* Phase 2, D4: staff send a saved trip to their company. */}
+            {!isNew && trip && (
+              <ClaimFromCompany
+                record={{
+                  kind: "trip",
+                  tripId: trip.id,
+                  description: trip.notes?.trim() || trip.purpose || "Work trip",
+                  date: trip.trip_date,
+                  km: Number(trip.distance_km) || 0,
+                }}
+              />
+            )}
             <MXButton
               label={saving ? "Saving…" : isNew ? "Add trip to logbook" : "Save trip"}
               variant="primary"
