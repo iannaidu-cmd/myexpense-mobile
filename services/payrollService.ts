@@ -10,6 +10,7 @@
 // services/emp201Service.ts) and the EMP501 summary (PDF or CSV).
 // ─────────────────────────────────────────────────────────────────────────────
 
+import { cleanParts, employerContributions, type PayLineParts } from "@/lib/payLineParts";
 import {
   emp501Csv,
   emp501HTML,
@@ -57,6 +58,8 @@ export interface PayrollMonthRow extends StoredPayrollMonth {
   pay_lines: number[];
   /** The name on each pay line, same order as pay_lines. Empty before names were kept. */
   pay_line_names: string[];
+  /** Each line's pay details (bonus, benefits, pension...), same order as pay_lines. */
+  pay_line_parts: (PayLineParts | null)[];
   gross_pay: number;
   staff_count: number;
   paye_from_payroll: boolean;
@@ -82,6 +85,7 @@ function clean(r: any): PayrollMonthRow {
   out.amount_paid = r.amount_paid == null ? null : Number(r.amount_paid);
   out.pay_lines = (r.pay_lines ?? []).map(Number);
   out.pay_line_names = (r.pay_line_names ?? []).map((n: unknown) => String(n ?? ""));
+  out.pay_line_parts = Array.isArray(r.pay_line_parts) ? r.pay_line_parts.map(cleanParts) : [];
   return out;
 }
 
@@ -104,11 +108,13 @@ export const payrollService = {
   saveMonth: async (
     employer: EmployerKey,
     ym: YearMonth,
-    v: { lines: number[]; names?: string[]; payeOverride: number | null; etiCalculated: number; etiBroughtForward: number },
+    v: { lines: number[]; names?: string[]; parts?: (PayLineParts | null)[]; payeOverride: number | null; etiCalculated: number; etiBroughtForward: number },
   ): Promise<{ row: PayrollMonthRow; figures: PayrollFigures }> => {
-    const f = payrollFigures(ym, v.lines, v.payeOverride);
-    // Keep each name with its amount; lines of 0 are dropped together.
-    const kept = v.lines.map((n, i) => ({ n, name: (v.names?.[i] ?? "").trim().replace(/\s+/g, " ").slice(0, 80) })).filter((l) => l.n > 0);
+    const f = payrollFigures(ym, v.lines, v.payeOverride, v.parts ?? []);
+    // Keep each name and its pay details with its amount; lines of 0 are dropped together.
+    const kept = v.lines
+      .map((n, i) => ({ n, name: (v.names?.[i] ?? "").trim().replace(/\s+/g, " ").slice(0, 80), parts: cleanParts(v.parts?.[i]) }))
+      .filter((l) => l.n > 0);
     const t = emp201Totals(ym, f, { calculated: v.etiCalculated, broughtForward: v.etiBroughtForward });
     const { data, error } = await supabase
       .from("payroll_months")
@@ -118,6 +124,7 @@ export const payrollService = {
           month: ymIso(ym),
           pay_lines: kept.map((l) => l.n),
           pay_line_names: kept.map((l) => l.name),
+          pay_line_parts: kept.map((l) => l.parts),
           gross_pay: f.gross,
           staff_count: f.staff,
           paye: f.paye,
@@ -249,22 +256,23 @@ export const payrollService = {
   },
 };
 
-/** The sole proprietor's cost for a saved month: gross pay, plus their half
- *  of the UIF and the SDL. Salaries are paid by month end, so it's dated the
- *  month's last day. */
-export function staffCostFor(row: { month: string; gross_pay: number; uif: number; sdl: number }) {
+/** The sole proprietor's cost for a saved month: gross pay, any medical aid
+ *  or pension they pay for staff, plus their half of the UIF and the SDL.
+ *  Salaries are paid by month end, so it's dated the month's last day. */
+export function staffCostFor(row: { month: string; gross_pay: number; uif: number; sdl: number; pay_line_parts?: (PayLineParts | null)[] | null }) {
   const y = Number(row.month.slice(0, 4));
   const m = Number(row.month.slice(5, 7));
   const last = new Date(Date.UTC(y, m, 0)).toISOString().slice(0, 10);
   const levies = Math.round((row.uif / 2 + row.sdl) * 100) / 100;
-  const amount = Math.round((row.gross_pay + levies) * 100) / 100;
+  const contributions = Math.round((row.pay_line_parts ?? []).reduce((s, p) => s + employerContributions(p), 0) * 100) / 100;
+  const amount = Math.round((row.gross_pay + contributions + levies) * 100) / 100;
   const name = `${MONTH_NAMES[m - 1]} ${y}`;
   return {
     expense_date: last,
     tax_year: taxYearForDate(last),
     amount,
     vendor: `Payroll for ${name}`,
-    notes: `Made from your ${name} payroll: gross pay R${row.gross_pay.toFixed(2)}, your UIF share and SDL R${levies.toFixed(2)}. Change it on the payroll screen.`,
+    notes: `Made from your ${name} payroll: gross pay R${row.gross_pay.toFixed(2)}${contributions > 0 ? `, medical aid and pension you pay for staff R${contributions.toFixed(2)}` : ""}, your UIF share and SDL R${levies.toFixed(2)}. Change it on the payroll screen.`,
   };
 }
 

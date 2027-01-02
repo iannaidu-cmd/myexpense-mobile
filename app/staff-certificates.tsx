@@ -13,6 +13,7 @@ import { showNotice } from "@/components/NoticeHost";
 import { Sheet, randCents } from "@/components/TeamUi";
 import { safeBack } from "@/lib/navigation";
 import { emp501YearFor } from "@/lib/payroll";
+import { CODE_LABEL, PART_CODES } from "@/lib/payLineParts";
 import {
   CERTIFICATE_CHECKED,
   CERTIFICATE_SOURCE,
@@ -123,7 +124,9 @@ export default function StaffCertificatesScreen() {
         {year && year.people.length > 0 && (
           <>
             <Card>
-              <Row label="Salaries (3601)" value={randCents(year.gross)} />
+              {PART_CODES.filter((c) => c === "3601" || year.people.some((p) => p.codes[c] > 0)).map((c) => (
+                <Row key={c} label={`${CODE_LABEL[c]} (${c})`} value={randCents(year.people.reduce((s, p) => s + p.codes[c], 0))} />
+              ))}
               <Row label="PAYE (4102)" value={randCents(year.paye)} />
               <Row label="UIF (4141)" value={randCents(year.uif)} />
               <Row label="SDL (4142)" value={randCents(year.sdl)} />
@@ -157,7 +160,7 @@ export default function StaffCertificatesScreen() {
         )}
 
         <Text style={{ fontSize: 13, color: colour.textSub, lineHeight: 19, marginTop: space.md }}>
-          The gross pay you saved goes on the certificate as salary. If part of it was a bonus, an allowance or a benefit like a company car, or if you took off pension or medical aid, put those amounts under their own codes when you issue the certificates. PAYE is split between people in line with the tax tables, so use your payslips if you typed PAYE from a payroll system.
+          Gross pay goes on the certificate as salary, less any bonus, commission, overtime or travel allowance you added as pay details on the payroll. Benefits and pension, annuity or medical aid go under their own codes too. PAYE is split between people in line with the tax tables, so use your payslips if you typed PAYE from a payroll system.
         </Text>
         <SourceLine source={CERTIFICATE_SOURCE} checked={CERTIFICATE_CHECKED} />
       </ScrollView>
@@ -198,7 +201,9 @@ function PersonSheet({
 
   return (
     <Sheet visible title={cert.name} sub={`${cert.kind} · ${monthsLabel(cert.months)}`} onClose={onClose}>
-      <Row label="Salary (3601)" value={randCents(cert.gross)} />
+      {PART_CODES.filter((c) => c === "3601" || cert.codes[c] > 0).map((c) => (
+        <Row key={c} label={`${CODE_LABEL[c]} (${c})`} value={randCents(cert.codes[c])} />
+      ))}
       <Row label="PAYE (4102)" value={randCents(cert.paye)} />
       <Row label="UIF (4141)" value={randCents(cert.uif)} />
       <Row label="SDL (4142)" value={randCents(cert.sdl)} />

@@ -19,10 +19,13 @@
 //
 // IRP5/IT3(a) source codes used (SARS source code list):
 // 3601 taxable income (salary), 4102 PAYE, 4141 UIF (employee and employer),
-// 4142 SDL, 4149 total of PAYE, SDL and UIF.
+// 4142 SDL, 4149 total of PAYE, SDL and UIF. Each line's pay details
+// (pay_line_parts, lib/payLineParts.ts) add bonus, commission, overtime,
+// travel allowance, benefits and pension, annuity and medical aid codes.
 // ─────────────────────────────────────────────────────────────────────────────
 
 import { payeForPay, payeYearOf, uifForPay, ymFromIso, ymLabel, type YearMonth } from "@/lib/payroll";
+import { CODE_LABEL, INCOME_CODES, PART_CODES, partCodes, payeBase, sdlBase, type PartCode, type PayLineParts } from "@/lib/payLineParts";
 
 export const CERTIFICATE_SOURCE = "SARS IRP5 source codes and EMP501 guide";
 export const CERTIFICATE_CHECKED = "1 Jan 2027";
@@ -33,6 +36,7 @@ export interface CertificateMonth {
   month: string;
   pay_lines: number[];
   pay_line_names?: string[] | null;
+  pay_line_parts?: (PayLineParts | null)[] | null;
   paye: number;
   uif: number;
   sdl: number;
@@ -53,8 +57,10 @@ export interface StaffCertificate {
   kind: CertificateKind;
   /** Months in the year this person was paid, oldest first. */
   months: YearMonth[];
-  /** 3601 */
+  /** All cash pay for the year (3601 plus bonus, commission, overtime and travel allowance). */
   gross: number;
+  /** Amounts by SARS code, from the pay details. 3601 is salary only. */
+  codes: Record<PartCode, number>;
   /** 4102 */
   paye: number;
   /** 4141: employee and employer together. */
@@ -113,21 +119,23 @@ export function certificateYear(endYear: number, months: CertificateMonth[], peo
     .sort((a, b) => a.month.localeCompare(b.month));
   const details = new Map(people.map((p) => [personKey(p.full_name), p]));
 
-  type Acc = { name: string; months: YearMonth[]; gross: number; paye: number; uif: number; sdl: number };
+  type Acc = { name: string; months: YearMonth[]; gross: number; paye: number; uif: number; sdl: number; codes: Record<PartCode, number> };
+  const noCodes = () => Object.fromEntries(PART_CODES.map((c) => [c, 0])) as Record<PartCode, number>;
   const acc = new Map<string, Acc>();
   const unnamed = { months: [] as YearMonth[], gross: 0, lines: 0 };
 
   for (const m of inYear) {
     const ym = ymFromIso(m.month);
     const names = m.pay_line_names ?? [];
-    const lines = m.pay_lines.map((g, i) => ({ g: Number(g), name: (names[i] ?? "").trim() })).filter((l) => l.g > 0);
+    const parts = m.pay_line_parts ?? [];
+    const lines = m.pay_lines.map((g, i) => ({ g: Number(g), name: (names[i] ?? "").trim(), p: parts[i] ?? null })).filter((l) => l.g > 0);
     if (!lines.length) continue;
     const payeYear = payeYearOf(ym);
-    const estimates = lines.map((l) => payeForPay(l.g, payeYear));
+    const estimates = lines.map((l) => payeForPay(payeBase(l.g, l.p, payeYear), payeYear));
     const payeWeights = estimates.some((e) => e > 0) ? estimates : lines.map((l) => l.g);
     const paye = allocate(m.paye, payeWeights);
     const uif = allocate(m.uif, lines.map((l) => uifForPay(l.g)));
-    const sdl = allocate(m.sdl, lines.map((l) => l.g));
+    const sdl = allocate(m.sdl, lines.map((l) => sdlBase(l.g, l.p)));
 
     lines.forEach((l, i) => {
       if (!l.name) {
@@ -137,7 +145,9 @@ export function certificateYear(endYear: number, months: CertificateMonth[], peo
         return;
       }
       const key = personKey(l.name);
-      const a = acc.get(key) ?? { name: l.name.replace(/\s+/g, " "), months: [], gross: 0, paye: 0, uif: 0, sdl: 0 };
+      const a = acc.get(key) ?? { name: l.name.replace(/\s+/g, " "), months: [], gross: 0, paye: 0, uif: 0, sdl: 0, codes: noCodes() };
+      const lc = partCodes(l.g, l.p);
+      for (const c of PART_CODES) a.codes[c] = round2(a.codes[c] + lc[c]);
       if (!a.months.some((x) => x.year === ym.year && x.month === ym.month)) a.months.push(ym);
       a.gross = round2(a.gross + l.g);
       a.paye = round2(a.paye + paye[i]);
@@ -162,6 +172,7 @@ export function certificateYear(endYear: number, months: CertificateMonth[], peo
         kind,
         months: a.months,
         gross: a.gross,
+        codes: a.codes,
         paye: a.paye,
         uif: a.uif,
         sdl: a.sdl,
@@ -201,20 +212,26 @@ const csv = (v: string | number) => {
   return /[",\r\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
 };
 
+/** The codes with an amount for anyone this year; 3601 always. */
+export const codesUsed = (y: CertificateYear): PartCode[] =>
+  PART_CODES.filter((c) => c === "3601" || y.people.some((p) => p.codes[c] > 0));
+
 /** All the certificates as one CSV, one row per person, with the SARS codes. */
 export function certificatesCsv(y: CertificateYear, companyName: string, generatedOn: string): string {
-  const head = ["Name", "Certificate", "ID or passport number", "Tax number", "Months paid", "3601 Salary", "4102 PAYE", "4141 UIF", "4142 SDL", "4149 Total"];
+  const used = codesUsed(y);
+  const codeTotal = (c: PartCode) => round2(y.people.reduce((s, p) => s + p.codes[c], 0));
+  const head = ["Name", "Certificate", "ID or passport number", "Tax number", "Months paid", ...used.map((c) => `${c} ${CODE_LABEL[c]}`), "4102 PAYE", "4141 UIF", "4142 SDL", "4149 Total"];
   const lines = [
     ["Staff tax certificates", companyName].map(csv).join(","),
     ["Tax year", `March ${y.endYear - 1} to February ${y.endYear}`].map(csv).join(","),
     "",
     head.map(csv).join(","),
     ...y.people.map((c) =>
-      [c.name, c.kind, c.idNumber ?? "", c.taxNumber ?? "", monthsLabel(c.months), c.gross.toFixed(2), c.paye.toFixed(2), c.uif.toFixed(2), c.sdl.toFixed(2), c.total.toFixed(2)]
+      [c.name, c.kind, c.idNumber ?? "", c.taxNumber ?? "", monthsLabel(c.months), ...used.map((k) => c.codes[k].toFixed(2)), c.paye.toFixed(2), c.uif.toFixed(2), c.sdl.toFixed(2), c.total.toFixed(2)]
         .map(csv)
         .join(","),
     ),
-    ["Total", "", "", "", "", y.gross.toFixed(2), y.paye.toFixed(2), y.uif.toFixed(2), y.sdl.toFixed(2), y.total.toFixed(2)].map(csv).join(","),
+    ["Total", "", "", "", "", ...used.map((k) => codeTotal(k).toFixed(2)), y.paye.toFixed(2), y.uif.toFixed(2), y.sdl.toFixed(2), y.total.toFixed(2)].map(csv).join(","),
     ...(y.unnamed.lines ? ["", csv(`Pay without a name: ${y.unnamed.gross.toFixed(2)} in ${monthsLabel(y.unnamed.months)}. Add names to those months so it goes on the right certificate.`)] : []),
     "",
     csv(`Prepared with MyExpense from your payroll on ${generatedOn}. Not issued by SARS. Issue the certificates through e@syFile or your payroll software.`),
@@ -229,6 +246,8 @@ export function certificatesHTML(
   generatedOn: string,
   c: { text: string; textSub: string; border: string },
 ): string {
+  const row = (p: StaffCertificate, c: PartCode) =>
+    c === "3601" || p.codes[c] > 0 ? `<tr><td>${c}</td><td>${esc(CODE_LABEL[c])}</td><td class="n">${money(p.codes[c])}</td></tr>` : "";
   const page = (p: StaffCertificate, i: number) => `
 <section${i > 0 ? ' class="brk"' : ""}>
 <h1>${p.kind} figures: ${esc(p.name)}</h1>
@@ -241,9 +260,10 @@ export function certificatesHTML(
 </table>
 <h2>Income (R)</h2>
 <table><tr><th>Code</th><th>Description</th><th class="n">Amount</th></tr>
-<tr><td>3601</td><td>Salary</td><td class="n">${money(p.gross)}</td></tr></table>
+${INCOME_CODES.map((c) => row(p, c)).join("")}</table>
 <h2>Deductions and contributions (R)</h2>
 <table><tr><th>Code</th><th>Description</th><th class="n">Amount</th></tr>
+${PART_CODES.filter((c) => !INCOME_CODES.includes(c)).map((c) => row(p, c)).join("")}
 <tr><td>4102</td><td>PAYE</td><td class="n">${money(p.paye)}</td></tr>
 <tr><td>4141</td><td>UIF (employee and employer)</td><td class="n">${money(p.uif)}</td></tr>
 <tr><td>4142</td><td>SDL</td><td class="n">${money(p.sdl)}</td></tr>

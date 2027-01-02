@@ -77,7 +77,7 @@ export default function EtiTrackerScreen() {
         year: ym.year,
         month: ym.month,
         employees: list,
-        payroll: saved ? payrollFigures(ym, saved.pay_lines, saved.paye_from_payroll ? saved.paye : null) : null,
+        payroll: saved ? payrollFigures(ym, saved.pay_lines, saved.paye_from_payroll ? saved.paye : null, saved.pay_line_parts) : null,
         etiBroughtForward: saved?.eti_brought_forward ?? 0,
         generatedOn: new Date().toLocaleDateString("en-ZA", { day: "numeric", month: "long", year: "numeric" }),
       });

@@ -43,6 +43,7 @@ import {
   type YearMonth,
 } from "@/lib/payroll";
 import { fmtShortDate } from "@/lib/sarsDates";
+import { PART_FIELDS, cleanParts, partsFit, type PartKey, type PayLineParts } from "@/lib/payLineParts";
 import { shareEmp201WorksheetPDF } from "@/services/emp201Service";
 import { expenseService } from "@/services/expenseService";
 import { broughtForwardFrom, payrollService, staffCostFor, type PayrollMonthRow, type PayrollReconciliation } from "@/services/payrollService";
@@ -153,7 +154,7 @@ export default function PayrollScreen() {
         etiBroughtForward={broughtForwardFrom(ym, previousMonthRow)}
         onBack={() => setEditing(false)}
         person={person}
-        onSave={async (lines, names, payeOverride) => {
+        onSave={async (lines, names, parts, payeOverride) => {
           // A sole proprietor's month adds a Staff costs expense, so it counts
           // as one of the free plan's uses, like any other expense.
           if (person && !isPremium && userId && !saved) {
@@ -165,7 +166,7 @@ export default function PayrollScreen() {
             }
           }
           const bf = broughtForwardFrom(ym, previousMonthRow);
-          const { figures } = await payrollService.saveMonth(employer.key, ym, { lines, names, payeOverride, etiCalculated: etiThisMonth, etiBroughtForward: bf });
+          const { figures } = await payrollService.saveMonth(employer.key, ym, { lines, names, parts, payeOverride, etiCalculated: etiThisMonth, etiBroughtForward: bf });
           setEditing(false);
           await load();
           const t = emp201Totals(ym, figures, { calculated: etiThisMonth, broughtForward: bf });
@@ -228,7 +229,7 @@ export default function PayrollScreen() {
         month: ym.month,
         employees: eti,
         generatedOn: new Date().toLocaleDateString("en-ZA", { day: "numeric", month: "long", year: "numeric" }),
-        payroll: payrollFigures(ym, saved.pay_lines, saved.paye_from_payroll ? saved.paye : null),
+        payroll: payrollFigures(ym, saved.pay_lines, saved.paye_from_payroll ? saved.paye : null, saved.pay_line_parts),
         etiBroughtForward: saved.eti_brought_forward,
       });
       showNotice({ title: "Your EMP201 figures are ready to type into eFiling." });
@@ -499,8 +500,8 @@ function Monthly({
       </Text>
       <Text style={{ fontSize: 13.5, color: colour.text, lineHeight: 20, marginTop: 8 }}>
         {person
-          ? `Your tax return counts this payroll as a ${costLabel} expense of ${randCents(staffCostFor(saved).amount)} for ${name}: the pay plus your share of UIF and the SDL.`
-          : `Company tax uses this payroll for ${name}: ${rand(saved.gross_pay)} in salaries, plus the company's share of UIF and the SDL.`}
+          ? `Your tax return counts this payroll as a ${costLabel} expense of ${randCents(staffCostFor(saved).amount)} for ${name}: the pay, any medical aid or pension you pay for staff, and your share of UIF and the SDL.`
+          : `Company tax uses this payroll for ${name}: ${rand(saved.gross_pay)} in salaries, plus any medical aid or pension the company pays for staff and its share of UIF and the SDL.`}
         {hasSalaryExpenses
           ? person
             ? ` You also have other ${costLabel} expenses of ${randCents(salaries!)} for ${name}. If they're the same pay, delete them so it isn't counted twice.`
@@ -536,8 +537,25 @@ function EditPayroll({
   etiCalculated: number;
   etiBroughtForward: number;
   onBack: () => void;
-  onSave: (lines: number[], names: string[], payeOverride: number | null) => Promise<void>;
+  onSave: (lines: number[], names: string[], parts: (PayLineParts | null)[], payeOverride: number | null) => Promise<void>;
 }) {
+  // Each person's pay details as typed. Copied months keep only what repeats
+  // (travel allowance, benefits, pension, annuity, medical aid), not a bonus,
+  // commission or overtime.
+  const [parts, setParts] = useState<Partial<Record<PartKey, string>>[]>(() =>
+    start?.pay_lines.length
+      ? start.pay_lines.map((_, i) => {
+          const p = start.pay_line_parts?.[i] ?? {};
+          const out: Partial<Record<PartKey, string>> = {};
+          for (const { key } of PART_FIELDS) {
+            if (copiedFrom && (key === "bonus" || key === "commission" || key === "overtime")) continue;
+            if (p[key]) out[key] = String(p[key]);
+          }
+          return out;
+        })
+      : [{}],
+  );
+  const [detailsOpen, setDetailsOpen] = useState<number | null>(null);
   const [lines, setLines] = useState<string[]>(() => (start?.pay_lines.length ? start.pay_lines.map((n) => String(n)) : [""]));
   const [names, setNames] = useState<string[]>(() => (start?.pay_lines.length ? start.pay_lines.map((_, i) => start.pay_line_names?.[i] ?? "") : [""]));
   const [paye, setPaye] = useState(start?.paye_from_payroll && !copiedFrom ? String(start.paye) : "");
@@ -545,10 +563,13 @@ function EditPayroll({
   const amounts = lines.map((l) => Number(l));
   const keys = names.map((n) => n.trim().toLowerCase().replace(/\s+/g, " "));
   const duplicate = keys.findIndex((k, i) => k !== "" && keys.indexOf(k) !== i);
-  const valid = amounts.every((n) => l2ok(n)) && amounts.some((n) => n > 0) && duplicate < 0;
+  const parsed = parts.map((p) => cleanParts(Object.fromEntries(Object.entries(p).map(([k, x]) => [k, Number(x)]))));
+  const partsBad = parts.map((p) => Object.values(p).some((x) => x !== "" && x != null && !l2ok(Number(x))));
+  const overGross = amounts.map((n, i) => !partsFit(n, parsed[i]));
+  const valid = amounts.every((n) => l2ok(n)) && amounts.some((n) => n > 0) && duplicate < 0 && !partsBad.some(Boolean) && !overGross.some(Boolean);
   const payeValue = paye.trim() === "" ? null : Number(paye);
   const payeOk = payeValue == null || (Number.isFinite(payeValue) && payeValue >= 0 && payeValue <= 9_999_999_999.99);
-  const f = payrollFigures(ym, amounts.filter((n) => n > 0), payeOk ? payeValue : null);
+  const f = payrollFigures(ym, amounts, payeOk ? payeValue : null, parsed);
   const t = emp201Totals(ym, f, { calculated: etiCalculated, broughtForward: etiBroughtForward });
   const name = monthName(ym.month);
 
@@ -579,12 +600,56 @@ function EditPayroll({
                 placeholder="0"
                 error={l && !l2ok(Number(l)) ? "Enter an amount up to R9 999 999.99" : null}
               />
+              <TouchableOpacity
+                onPress={() => setDetailsOpen((o) => (o === i ? null : i))}
+                accessibilityRole="button"
+                hitSlop={8}
+                style={{ marginBottom: space.md }}
+              >
+                <Text style={{ fontSize: 14, fontWeight: "700", color: colour.primary }}>
+                  {detailsOpen === i ? "Hide pay details" : parsed[i] ? "Pay details added: change" : "Add pay details (bonus, allowance, benefits, pension)"}
+                </Text>
+              </TouchableOpacity>
+              {detailsOpen === i && (
+                <View style={{ marginBottom: space.md }}>
+                  <Text style={{ fontSize: 13, color: colour.textSub, lineHeight: 19, marginBottom: space.sm }}>
+                    Part of the gross pay above, if any:
+                  </Text>
+                  {PART_FIELDS.map((fld, k) => (
+                    <View key={fld.key}>
+                      {k > 0 && PART_FIELDS[k - 1].group !== fld.group && (
+                        <Text style={{ fontSize: 13, color: colour.textSub, lineHeight: 19, marginBottom: space.sm }}>
+                          {fld.group === "benefit" ? "On top of their pay, if any:" : "Taken off their pay, if any:"}
+                        </Text>
+                      )}
+                      <TextField
+                        label={fld.label}
+                        value={parts[i]?.[fld.key] ?? ""}
+                        onChange={(v) => setParts((ps) => ps.map((x, j) => (j === i ? { ...x, [fld.key]: v.replace(/[^0-9.]/g, "") } : x)))}
+                        keyboardType="decimal-pad"
+                        placeholder="0"
+                        error={(() => {
+                          const raw = parts[i]?.[fld.key];
+                          return raw && !l2ok(Number(raw)) ? "Enter an amount up to R9 999 999.99" : null;
+                        })()}
+                      />
+                    </View>
+                  ))}
+                  {overGross[i] && (
+                    <Text style={{ fontSize: 13, color: colour.danger, lineHeight: 19 }}>
+                      Bonus, commission, overtime and travel allowance are part of the gross pay, so together they can't be more than it.
+                    </Text>
+                  )}
+                </View>
+              )}
             </View>
             {lines.length > 1 && (
               <TouchableOpacity
                 onPress={() => {
                   setLines((ls) => ls.filter((_, j) => j !== i));
                   setNames((ns) => ns.filter((_, j) => j !== i));
+                  setParts((ps) => ps.filter((_, j) => j !== i));
+                  setDetailsOpen(null);
                 }}
                 accessibilityLabel={`Remove person ${i + 1}`}
                 hitSlop={8}
@@ -600,6 +665,7 @@ function EditPayroll({
             onPress={() => {
               setLines((ls) => [...ls, ""]);
               setNames((ns) => [...ns, ""]);
+              setParts((ps) => [...ps, {}]);
             }}
             hitSlop={8}
             style={{ marginBottom: space.lg }}
@@ -610,7 +676,7 @@ function EditPayroll({
 
         <TextField
           label="PAYE from your payroll (optional)"
-          hint="Leave this empty and we'll estimate PAYE from the SARS tax tables."
+          hint="Leave this empty and we'll estimate PAYE from the SARS tax tables. The estimate leaves out medical aid tax credits, so type your payroll's PAYE if anyone has medical aid."
           value={paye}
           onChange={(v) => setPaye(v.replace(/[^0-9.]/g, ""))}
           keyboardType="decimal-pad"
@@ -639,8 +705,8 @@ function EditPayroll({
           onPress={async () => {
             setSaving(true);
             try {
-              const kept = amounts.map((n, i) => ({ n, name: names[i] ?? "" })).filter((x) => x.n > 0);
-              await onSave(kept.map((x) => x.n), kept.map((x) => x.name), payeValue);
+              const kept = amounts.map((n, i) => ({ n, name: names[i] ?? "", p: parsed[i] })).filter((x) => x.n > 0);
+              await onSave(kept.map((x) => x.n), kept.map((x) => x.name), kept.map((x) => x.p), payeValue);
             } catch {
               showNotice({ title: "Couldn't save the payroll", message: "Please check your internet connection and try again." });
             } finally {

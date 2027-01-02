@@ -28,6 +28,7 @@
 
 import { lastBusinessDayOnOrBefore } from "@/lib/publicHolidays";
 import { computeGrossTax, TAX_DATA_BY_YEAR, taxDataForYear } from "@/lib/taxRules";
+import { payeBase, sdlBase, type PayLineParts } from "@/lib/payLineParts";
 
 export const UIF_CEILING_MONTH = 17712;
 export const UIF_RATE = 0.01;
@@ -114,20 +115,29 @@ export interface PayrollFigures {
   tablesYear: string;
 }
 
-/** The month's PAYE, UIF and SDL from each person's gross pay. */
-export function payrollFigures(ym: YearMonth, lines: number[], payeOverride: number | null = null): PayrollFigures {
-  const pay = lines.filter((n) => Number.isFinite(n) && n > 0);
+/** The month's PAYE, UIF and SDL from each person's gross pay, and their pay
+ *  details (same order as lines) when given. */
+export function payrollFigures(
+  ym: YearMonth,
+  lines: number[],
+  payeOverride: number | null = null,
+  parts: (PayLineParts | null | undefined)[] = [],
+): PayrollFigures {
+  const kept = lines.map((n, i) => ({ n, p: parts[i] ?? null })).filter((l) => Number.isFinite(l.n) && l.n > 0);
+  const pay = kept.map((l) => l.n);
   const payeYear = payeYearOf(ym);
   const tablesYear = TAX_DATA_BY_YEAR[payeYear]
     ? payeYear
     : Object.keys(TAX_DATA_BY_YEAR).sort().reverse()[0];
   const gross = round2(pay.reduce((s, n) => s + n, 0));
-  const payeEstimate = round2(pay.reduce((s, n) => s + payeForPay(n, payeYear), 0));
+  const payeEstimate = round2(kept.reduce((s, l) => s + payeForPay(payeBase(l.n, l.p, payeYear), payeYear), 0));
   const payeFromPayroll = payeOverride != null && Number.isFinite(payeOverride) && payeOverride >= 0;
   const paye = payeFromPayroll ? round2(payeOverride!) : payeEstimate;
   const uif = round2(pay.reduce((s, n) => s + uifForPay(n), 0));
-  const sdlApplies = gross * 12 > SDL_THRESHOLD;
-  const sdl = sdlApplies ? round2(gross * SDL_RATE) : 0;
+  // SDL is on pay plus benefits (company car, medical aid or pension paid for them).
+  const leviable = round2(kept.reduce((s, l) => s + sdlBase(l.n, l.p), 0));
+  const sdlApplies = leviable * 12 > SDL_THRESHOLD;
+  const sdl = sdlApplies ? round2(leviable * SDL_RATE) : 0;
   return {
     gross,
     staff: pay.length,

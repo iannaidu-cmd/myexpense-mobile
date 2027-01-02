@@ -18,6 +18,7 @@
 // ─────────────────────────────────────────────────────────────────────────────
 
 import { CATEGORY_PARTIAL_CAPS } from "@/constants/categories";
+import { employerContributions, type PayLineParts } from "@/lib/payLineParts";
 import { companyTaxBasis, companyTaxEstimate, sbcResult, turnoverTaxEstimate, type SbcAnswers, type SbcResult } from "@/lib/companyTax";
 import { inCompanyYear, type CompanyYear } from "@/lib/companyYear";
 import { isMedicalCategory } from "@/lib/itr12Summary";
@@ -98,7 +99,14 @@ export function companyYearTotals(
 export const SALARIES_CATEGORY = "Salaries and wages";
 export const UIF_SDL_CATEGORY = "UIF and SDL";
 
-export type PayrollMonthInput = { month: string; gross_pay: number | string; uif: number | string; sdl: number | string };
+export type PayrollMonthInput = {
+  month: string;
+  gross_pay: number | string;
+  uif: number | string;
+  sdl: number | string;
+  /** Pay details per line: medical aid or pension the company pays for staff are salaries too. */
+  pay_line_parts?: (PayLineParts | null)[] | null;
+};
 
 export type PayrollExpenseRow = {
   id: string;
@@ -148,7 +156,8 @@ export function withPayroll<E extends { expense_date: string; category: string }
       receipt_url: null,
       from_payroll: true as const,
     };
-    rows.push({ ...base, id: `payroll-${key}-salaries`, amount: round2(Number(p.gross_pay)), category: SALARIES_CATEGORY, vendor: `Payroll for ${name}` });
+    const contributions = (p.pay_line_parts ?? []).reduce((s, x) => s + employerContributions(x), 0);
+    rows.push({ ...base, id: `payroll-${key}-salaries`, amount: round2(Number(p.gross_pay) + contributions), category: SALARIES_CATEGORY, vendor: `Payroll for ${name}` });
     const levies = round2(Number(p.uif) / 2 + Number(p.sdl));
     if (levies > 0)
       rows.push({ ...base, id: `payroll-${key}-levies`, amount: levies, category: UIF_SDL_CATEGORY, vendor: `UIF and SDL for ${name}` });
